@@ -97,7 +97,12 @@ The root `extensions` object **MAY** contain a `VSEKAI_interactivity_relations` 
 ### KHR\_interactivity operations
 
 Every `KHR_interactivity` operation keeps its meaning. `flow/sequence` is the conjunction of its output flows
-in the socket order of `KHR_interactivity`; an unconnected output flow ends the flow, successfully;
+in the socket order of `KHR_interactivity`; an unconnected output flow ends the flow, successfully. A flow is a
+conjunction along a path, and where paths part they are alternatives. Where the arms of a `flow/choose` or a
+`flow/branch` meet again, at the node every one of their paths reaches (the choice's immediate post-dominator; a
+path that fails counts as reaching every node), the choice is the conjunction of the disjunction of its arms, each
+up to that node, with the flow from that node: `conj(disj(arm ...), rest)`, written once and run once per answer
+of the choice. This fixes the order of answers, so it is part of the semantics;
 `variable/get` and `variable/set` act on the custom variables of the state, so each answer has its own.
 A term that is an `int`, `float` or `bool` value is that `KHR_interactivity` value; an operation of
 `KHR_interactivity` given an unbound variable fails the goal.

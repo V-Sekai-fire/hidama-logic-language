@@ -17,6 +17,8 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <climits>
+#include <deque>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -251,7 +253,9 @@ struct Program {
 };
 
 // A term template: words to splice into goal code.
-using Words = std::vector<uint32_t>;
+// Goal and term code in prefix form. A deque, so that conj can put a goal in front of the rest of a flow without
+// copying the rest: a flow chain of n goals then compiles in linear time, not quadratic.
+using Words = std::deque<uint32_t>;
 
 // Planted for the gate (tests/run_tests.sh); both variants always compile.
 #ifdef VKRC_PLANT_UNTABLED
@@ -273,6 +277,11 @@ struct Compiler {
 	Program &p;
 	std::map<uint32_t, uint32_t> rel_index; // custom event -> relation number
 	std::vector<uint32_t> rel_event; // relation -> its custom event in the relational graph
+	// Where the arms of a choice meet again: each node's immediate post-dominator, a path that fails (into an
+	// empty flow/choose) counting as reaching everywhere. END: the paths end apart; TOP: every path fails.
+	static constexpr int END = INT_MAX - 1, TOP = INT_MAX;
+	std::vector<int> ipdom;
+	int cur_stop = -1;         // the node the flow being compiled stops at: its choice's meeting point
 	std::vector<bool> rel_tabled;
 
 	// per relation being compiled
@@ -286,6 +295,7 @@ struct Compiler {
 		uint32_t node, outer, rel;
 		std::map<uint32_t, std::vector<uint32_t>> fixed;
 		std::vector<std::string> types;
+		int stop;
 	};
 	std::vector<LoopJob> loops;
 	std::vector<std::string> types;
@@ -498,51 +508,203 @@ struct Compiler {
 
 	// ---- flows: the goal a flow socket starts ----
 	Words flow(uint32_t p_n, const std::string &p_socket) {
+		const int m = out(p_n, p_socket);
+		return m < 0 ? Words{ G_SUCCEED } : run((uint32_t)m, cur_stop);
+	}
+	static Words conj(const Words &p_a, Words p_b) {
+		if (p_a.empty()) {
+			return p_b;
+		}
+		p_b.insert(p_b.begin(), p_a.begin(), p_a.end());
+		p_b.push_front(G_CONJ);
+		return p_b;
+	}
+	// op g0 (op g1 (... g_last)) in prefix form: op g0 op g1 ... g_last. The largest goal (in a flow, the rest of
+	// the program) is moved into place and the others are copied around it, so folding costs the small goals only.
+	static Words fold(uint32_t p_op, std::vector<Words> p_gs, uint32_t p_empty) {
+		if (p_gs.empty()) {
+			return { p_empty };
+		}
+		size_t big = 0;
+		for (size_t i = 1; i < p_gs.size(); i++) {
+			if (p_gs[i].size() > p_gs[big].size()) {
+				big = i;
+			}
+		}
+		Words r = std::move(p_gs[big]);
+		if (big + 1 < p_gs.size()) {
+			r.push_front(p_op);
+		}
+		for (size_t i = big; i-- > 0;) {
+			r.insert(r.begin(), p_gs[i].begin(), p_gs[i].end());
+			r.push_front(p_op);
+		}
+		for (size_t i = big + 1; i < p_gs.size(); i++) {
+			if (i + 1 < p_gs.size()) {
+				r.push_back(p_op);
+			}
+			r.insert(r.end(), p_gs[i].begin(), p_gs[i].end());
+		}
+		return r;
+	}
+	// Two goals as a vector, moved rather than copied (a braced list would copy them).
+	static std::vector<Words> two(Words p_a, Words p_b) {
+		std::vector<Words> v;
+		v.push_back(std::move(p_a));
+		v.push_back(std::move(p_b));
+		return v;
+	}
+	// The flow from node p_n. A flow is followed in a loop, not by recursion: each step that continues the flow
+	// (through `out`, or through a unification guard's `true`) gives the code before and after the rest of the
+	// flow, and the rest is put between them at the end. The stack grows with nesting only, not with length.
+	void count_flows() {
+		const size_t count = nodes().a.size();
+		// Flows point forward, so the post-dominators come in one backward pass (Cooper, Harvey and Kennedy's
+		// finger walk, with the node index as the order).
+		ipdom.assign(count, END);
+		auto meet = [&](int p_a, int p_b) {
+			while (p_a != p_b) {
+				if (p_a == TOP) {
+					return p_b;
+				}
+				if (p_b == TOP) {
+					return p_a;
+				}
+				if (p_a < p_b) {
+					p_a = ipdom[p_a];
+				} else {
+					p_b = ipdom[p_b];
+				}
+			}
+			return p_a;
+		};
+		for (size_t i = count; i-- > 0;) {
+			const J &n = nodes().a[i];
+			const std::string op = op_of((uint32_t)i);
+			const J *fl = n.get("flows");
+			const bool none = !fl || fl->o.empty();
+			if (op == "flow/choose" && none) {
+				ipdom[i] = TOP;
+				continue;
+			}
+			int r = TOP;
+			bool any = false;
+			if (fl) {
+				for (auto &[k, f] : fl->o) {
+					(void)k;
+					const int m = (int)f.at("node").n;
+					r = any ? meet(r, m) : m;
+					any = true;
+				}
+			}
+			const bool open_end = none || (op == "flow/branch" && (!fl->get("true") || !fl->get("false")));
+			if (open_end) {
+				r = any ? meet(r, END) : END;
+			}
+			ipdom[i] = r;
+		}
+	}
+	Words run(uint32_t p_n, int p_stop = -1) {
+		std::vector<std::pair<Words, Words>> frames;
+		Words rest;
+		int cur = (int)p_n;
+		const int saved_stop = cur_stop;
+		cur_stop = p_stop;
+		for (;;) {
+			if (cur == p_stop) {
+				rest = { G_SUCCEED }; // the meeting point: the choice goes on there
+				break;
+			}
+			int next = -2;
+			Words suffix;
+			Words code = step((uint32_t)cur, next, suffix);
+			if (next == -2) {
+				rest = std::move(code);
+				break;
+			}
+			frames.emplace_back(std::move(code), std::move(suffix));
+			if (next == -1) {
+				rest = { G_SUCCEED };
+				break;
+			}
+			cur = next;
+		}
+		for (size_t i = frames.size(); i-- > 0;) {
+			rest.insert(rest.begin(), frames[i].first.begin(), frames[i].first.end());
+			rest.insert(rest.end(), frames[i].second.begin(), frames[i].second.end());
+		}
+		cur_stop = saved_stop;
+		return rest;
+	}
+	// The arms of a choice that meet again at p_meet, each up to p_meet: as a disjunction. An arm that is only
+	// failure is left out, since mplus(a, fail) is a's stream; conj(g, succeed) is g, since bind(m, unit) is m.
+	Words arms_until(const std::vector<std::pair<Words, int>> &p_arms, int p_meet, bool p_branch) {
+		std::vector<Words> arms;
+		for (auto &[guard, target] : p_arms) {
+			Words a = target < 0 ? Words{ G_SUCCEED } : run((uint32_t)target, p_meet);
+			if (a.size() == 1 && a[0] == G_FAIL && !plant_empty_choice_succeeds) {
+				continue;
+			}
+			if (p_branch) {
+				a = (a.size() == 1 && a[0] == G_SUCCEED) ? guard : conj(guard, std::move(a));
+			}
+			arms.push_back(std::move(a));
+		}
+		return fold(G_DISJ, std::move(arms), G_FAIL);
+	}
+	bool meets(uint32_t p_n) {
+		return ipdom[p_n] < END && ipdom[p_n] > (int)p_n;
+	}
+	// The node a flow socket points to, or -1 for an unconnected socket (the flow ends, successfully).
+	int out(uint32_t p_n, const std::string &p_socket) {
 		const J *flows = nodes().a[p_n].get("flows");
 		const J *f = flows ? flows->get(p_socket) : nullptr;
 		if (!f) {
-			return { G_SUCCEED };
+			return -1;
 		}
 		uint32_t m = (uint32_t)f->at("node").n;
 		if (m <= p_n) {
 			fail("node " + std::to_string(p_n) + ": a flow must point to a later node");
 		}
-		return run(m);
+		return (int)m;
 	}
-	static Words conj(Words p_a, const Words &p_b) {
-		if (p_a.empty()) {
-			return p_b;
+	// conj(a, conj(b, rest)) without rest: the code before it.
+	static Words before(const Words &p_a, const Words &p_b) {
+		Words r;
+		if (!p_a.empty()) {
+			r.push_back(G_CONJ);
+			r.insert(r.end(), p_a.begin(), p_a.end());
 		}
-		Words c{ G_CONJ };
-		c.insert(c.end(), p_a.begin(), p_a.end());
-		c.insert(c.end(), p_b.begin(), p_b.end());
-		return c;
-	}
-	static Words fold(uint32_t p_op, const std::vector<Words> &p_gs, uint32_t p_empty) {
-		if (p_gs.empty()) {
-			return { p_empty };
-		}
-		Words r = p_gs.back();
-		for (size_t i = p_gs.size() - 1; i-- > 0;) {
-			Words c{ p_op };
-			c.insert(c.end(), p_gs[i].begin(), p_gs[i].end());
-			c.insert(c.end(), r.begin(), r.end());
-			r = c;
-		}
+		r.push_back(G_CONJ);
+		r.insert(r.end(), p_b.begin(), p_b.end());
 		return r;
 	}
-	Words run(uint32_t p_n) {
+	// One node: its whole code (r_next stays -2), or the code before and after the rest of its flow, which
+	// continues at r_next (-1: the flow ends there).
+	Words step(uint32_t p_n, int &r_next, Words &r_suffix) {
 		const std::string op = op_of(p_n);
 		const J &node = nodes().a[p_n];
 		if (khr_only && is_ours(p_n)) {
 			return { G_SUCCEED }; // a KHR no-op node: its flow ends here
+		}
+		if (op == "flow/choose" && meets(p_n)) {
+			// The arms meet again: conj(disj(arm up to the meeting point ...), the flow from there).
+			std::vector<std::pair<Words, int>> arms;
+			for (auto &k : sorted_keys(node.get("flows"))) {
+				arms.emplace_back(Words{}, out(p_n, k));
+			}
+			Words r{ G_CONJ };
+			Words d = arms_until(arms, ipdom[p_n], false);
+			r.insert(r.end(), d.begin(), d.end());
+			r_next = ipdom[p_n];
+			return r;
 		}
 		if (op == "flow/sequence" || op == "flow/choose") {
 			std::vector<Words> gs;
 			for (auto &k : sorted_keys(node.get("flows"))) {
 				gs.push_back(flow(p_n, k));
 			}
-			return op == "flow/sequence" ? fold(G_CONJ, gs, G_SUCCEED) : fold(G_DISJ, gs, plant_empty_choice_succeeds ? G_SUCCEED : G_FAIL);
+			return op == "flow/sequence" ? fold(G_CONJ, std::move(gs), G_SUCCEED) : fold(G_DISJ, std::move(gs), plant_empty_choice_succeeds ? G_SUCCEED : G_FAIL);
 		}
 		Words pre;
 		if (op == "flow/branch") {
@@ -556,7 +718,35 @@ struct Compiler {
 			no.insert(no.end(), { T_CONST, f });
 			// flow/branch keeps its KHR meaning: an unconnected output ends the flow. A unification guard is built
 			// on top of it, by connecting `false` to an empty flow/choose, which fails.
-			return conj(pre, fold(G_DISJ, { conj(yes, flow(p_n, "true")), conj(no, flow(p_n, "false")) }, G_FAIL));
+			if (meets(p_n)) {
+				// Both arms meet again: conj(disj(true arm, false arm), the flow from there). For a unification
+				// guard the false arm only fails, so this is conj(condition is true, the rest).
+				std::vector<std::pair<Words, int>> arms;
+				arms.emplace_back(yes, out(p_n, "true"));
+				arms.emplace_back(no, out(p_n, "false"));
+				Words r;
+				if (!pre.empty()) {
+					r.push_back(G_CONJ);
+					r.insert(r.end(), pre.begin(), pre.end());
+				}
+				Words d = arms_until(arms, ipdom[p_n], true);
+				r.push_back(G_CONJ);
+				r.insert(r.end(), d.begin(), d.end());
+				r_next = ipdom[p_n];
+				return r;
+			}
+			// The true arm continues the flow; the false arm (a guard's failure) is compiled here and goes after it.
+			r_suffix = conj(no, flow(p_n, "false"));
+			r_next = out(p_n, "true");
+			Words r;
+			if (!pre.empty()) {
+				r.push_back(G_CONJ);
+				r.insert(r.end(), pre.begin(), pre.end());
+			}
+			r.push_back(G_DISJ);
+			r.push_back(G_CONJ);
+			r.insert(r.end(), yes.begin(), yes.end());
+			return r;
 		}
 		if (op == "debug/log") {
 			std::string msg = cfg_str(node, "message"), fmt;
@@ -576,7 +766,8 @@ struct Compiler {
 			}
 			Words g{ G_LOG, p.sym(fmt), count };
 			g.insert(g.end(), terms.begin(), terms.end());
-			return conj(pre, conj(g, flow(p_n, "out")));
+			r_next = out(p_n, "out");
+			return before(pre, g);
 		}
 		if (op == "variable/set") {
 			const J &vars = node.at("configuration").at("variables").at("value");
@@ -587,7 +778,8 @@ struct Compiler {
 				g.insert(g.end(), t.begin(), t.end());
 				gs.push_back(g);
 			}
-			return conj(pre, conj(fold(G_CONJ, gs, G_SUCCEED), flow(p_n, "out")));
+			r_next = out(p_n, "out");
+			return before(pre, fold(G_CONJ, std::move(gs), G_SUCCEED));
 		}
 		if (op == "relation/call" && is_ours(p_n)) {
 			const auto r = rel_index.find((uint32_t)cfg_int(node, "event"));
@@ -603,12 +795,13 @@ struct Compiler {
 				count++;
 			}
 			call[2] = count;
-			return conj(pre, conj(call, flow(p_n, "out")));
+			r_next = out(p_n, "out");
+			return before(pre, call);
 		}
 		if (op == "flow/while") {
 			const uint32_t rel = (uint32_t)p.rels.size();
 			p.rels.emplace_back();
-			loops.push_back({ graph, p_n, slots, rel, fixed, types });
+			loops.push_back({ graph, p_n, slots, rel, fixed, types, cur_stop });
 			Words call{ G_CALL, rel, slots };
 			for (uint32_t i = 0; i < slots; i++) {
 				call.insert(call.end(), { T_SLOT, i });
@@ -636,16 +829,18 @@ struct Compiler {
 				}
 			}
 			arms.push_back(conj(none, flow(p_n, "default")));
-			return conj(pre, fold(G_DISJ, arms, G_FAIL));
+			return conj(pre, fold(G_DISJ, std::move(arms), G_FAIL));
 		}
 		if (op == "event/onStart" || op == "event/receive") {
-			return flow(p_n, "out");
+			r_next = out(p_n, "out");
+			return {};
 		}
 		return { G_SUCCEED }; // KHR: an unsupported operation ends the flow
 	}
 
 	Words loop_relation(const LoopJob &p_job) {
 		graph = p_job.graph;
+		count_flows();
 		fixed = p_job.fixed;
 		types = p_job.types;
 		slots = p_job.outer;
@@ -663,13 +858,16 @@ struct Compiler {
 		for (uint32_t i = 0; i < p_job.outer; i++) {
 			again.insert(again.end(), { T_SLOT, i });
 		}
-		return conj(
-				pre, fold(G_DISJ, { conj(yes, conj(flow(n, "loopBody"), again)), conj(no, flow(n, "completed")) }, G_FAIL));
+		const int lb = out(p_job.node, "loopBody"), cp = out(p_job.node, "completed");
+		Words body = conj(yes, conj(lb < 0 ? Words{ G_SUCCEED } : run((uint32_t)lb), again)); // in order
+		Words done = conj(no, cp < 0 ? Words{ G_SUCCEED } : run((uint32_t)cp, p_job.stop));
+		return conj(pre, fold(G_DISJ, two(std::move(body), std::move(done)), G_FAIL));
 	}
 
 	// ---- one graph as one relation ----
 	Words relation(uint32_t p_g, int p_event, uint32_t &p_params, std::string &r_effect) {
 		graph = &ext.at("graphs").a.at(p_g);
+		count_flows();
 		slots = 0;
 		fixed.clear();
 		types.clear();
@@ -772,7 +970,7 @@ struct Compiler {
 		if (p_event < 0 && entries.empty()) {
 			fail("the default graph has no event/onStart");
 		}
-		return conj(init, fold(G_CONJ, gs, G_SUCCEED));
+		return conj(init, fold(G_CONJ, std::move(gs), G_SUCCEED));
 	}
 };
 
@@ -817,6 +1015,7 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 		uint32_t params = 0;
 		std::string effect;
 		bodies[r] = c.relation(main_graph, r == 0 ? -1 : (int)c.rel_event[r], params, effect);
+
 		p.rels[r].params = params;
 		p.rels[r].slots = c.slots;
 		if (r < c.rel_tabled.size() && c.rel_tabled[r]) {

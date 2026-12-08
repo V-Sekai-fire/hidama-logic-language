@@ -163,6 +163,7 @@ class Graphs:
         self.relations = {e: gi for e in range(len(events))}
         self.tabled = set(self.relations)  # every relation is tabled
         self.tables = {}
+        self.pdoms = {}
 
     def run(self):
         g = self.khr['graphs'][self.relational_graph if self.relational_graph is not None else self.khr.get('graph', 0)]
@@ -252,7 +253,7 @@ class Graphs:
 
 class Activation:
     def __init__(self, G, g, args):
-        self.G, self.g, self.args, self.fresh = G, g, args, {}
+        self.G, self.g, self.args, self.fresh, self.runs = G, g, args, {}, {}
         self.types = [t['signature'] for t in g.get('types', [])]
     def op(self, i): return Graphs.op(self.g, i)
     def node(self, i): return self.g['nodes'][i]
@@ -311,8 +312,8 @@ class Activation:
                 idx = self.node(i)['configuration']['variable']['value'][0]
                 return lambda st: eq(v, st[2].get(idx, NIL))(st)
             raise ValueError('value operation ' + op)
-        cell = Cell()
-        return cell, call_fresh(lambda v: (cell.set(v), make(v))[1])
+        site = Site()
+        return site, make(site)
     def input(self, i, sid):
         src = self.node(i)['values'][sid]
         if 'node' in src: return self.value(src['node'], src.get('socket', 'value'))
@@ -321,20 +322,57 @@ class Activation:
             d = {'bool': boolean(False), 'int': ('int', 0), 'float': ('float', float('nan'))}.get(sig, NIL)
             return d, succeed
         return self.literal(src['value'], src['type']), succeed
-    def flow(self, i, socket):
+    END, TOP = 10 ** 9, 10 ** 9 + 1
+    def post_dominators(self):
+        """Where the arms of a choice meet again: each node's immediate post-dominator, a path that fails (into an
+        empty flow/choose) counting as reaching everywhere; END when the paths end apart, TOP when all fail."""
+        key = id(self.g)
+        if key in self.G.pdoms: return self.G.pdoms[key]
+        nodes, END, TOP = self.g['nodes'], self.END, self.TOP
+        ip = [END] * len(nodes)
+        def meet(a, b):
+            while a != b:
+                if a == TOP: return b
+                if b == TOP: return a
+                if a < b: a = ip[a]
+                else: b = ip[b]
+            return a
+        for i in reversed(range(len(nodes))):
+            fl = nodes[i].get('flows', {})
+            if self.op(i) == 'flow/choose' and not fl: ip[i] = TOP; continue
+            r = None
+            for f in fl.values(): r = f['node'] if r is None else meet(r, f['node'])
+            if not fl or (self.op(i) == 'flow/branch' and ('true' not in fl or 'false' not in fl)):
+                r = END if r is None else meet(r, END)
+            ip[i] = r
+        self.G.pdoms[key] = ip
+        return ip
+    def meets(self, i):
+        j = self.post_dominators()[i]
+        return j if i < j < self.END else None
+    def flow(self, i, socket, stop=None):
         f = self.node(i).get('flows', {}).get(socket)
-        return succeed if f is None else self.run(f['node'])
-    def run(self, i):
+        return succeed if f is None else self.run(f['node'], stop)
+    def run(self, i, stop=None):
+        # The flow from node i up to `stop`, the meeting point of the choice it is in. A node is one goal per
+        # activation and stop, built once, however many flows reach it.
+        if i == stop: return succeed
+        if (i, stop) not in self.runs: self.runs[(i, stop)] = self.run_node(i, stop)
+        return self.runs[(i, stop)]
+    def run_node(self, i, stop):
         op = self.op(i); n = self.node(i)
         keys = sorted(n.get('flows', {}).keys())
-        if op == 'flow/sequence': return conj_all([self.flow(i, k) for k in keys])
+        if op == 'flow/sequence': return conj_all([self.flow(i, k, stop) for k in keys])
         if op == 'flow/choose':
+            j = self.meets(i)  # arms that meet again: conj(disj(arm up to the meeting point ...), the flow from there)
             g = fail
-            for k in reversed(keys): g = self.flow(i, k) if g is fail else disj(self.flow(i, k), g)
-            return g
+            for k in reversed(keys): g = self.flow(i, k, j or stop) if g is fail else disj(self.flow(i, k, j or stop), g)
+            return conj(g, self.run(j, stop)) if j is not None else g
         if op == 'flow/branch':
             c, gc = self.input(i, 'condition')
-            return conj(gc, disj(conj(eq(c, boolean(True)), self.flow(i, 'true')), conj(eq(c, boolean(False)), self.flow(i, 'false'))))
+            j = self.meets(i)
+            d = disj(conj(eq(c, boolean(True)), self.flow(i, 'true', j or stop)), conj(eq(c, boolean(False)), self.flow(i, 'false', j or stop)))
+            return conj(gc, conj(d, self.run(j, stop)) if j is not None else d)
         if op == 'debug/log':
             msg = n['configuration']['message']['value'][0]; terms, goals, fmt, k = [], [], '', 0
             while k < len(msg):
@@ -342,12 +380,12 @@ class Activation:
                 if j < 0: fmt += msg[k]; k += 1; continue
                 t, g = self.input(i, msg[k + 1:j]); terms.append(t); goals.append(g); fmt += '{}'; k = j + 1
             log = lambda st: unit(st[:3] + (st[3] + ((fmt, terms),),))
-            return conj(conj_all(goals), conj(log, self.flow(i, 'out')))
+            return conj(conj_all(goals), conj(log, self.flow(i, 'out', stop)))
         if op == 'variable/set':
             goals = []
             for v in n['configuration']['variables']['value']:
                 t, g = self.input(i, str(v)); goals += [g, self.setvar(v, t)]
-            return conj(conj_all(goals), self.flow(i, 'out'))
+            return conj(conj_all(goals), self.flow(i, 'out', stop))
         if op == 'relation/call' and n['configuration']['event']['value'][0] in self.G.relations:
             ev = n['configuration']['event']['value'][0]
             graph = self.G.khr['graphs'][self.G.relations[ev]]
@@ -359,32 +397,36 @@ class Activation:
                 call = zzz(lambda: self.G.tabled_call(ev, graph, ev, args, terms))
             else:
                 call = zzz(lambda: self.G.activation(graph, ev, args))
-            return conj(conj_all([g for _, g in ins]), conj(call, self.flow(i, 'out')))
+            return conj(conj_all([g for _, g in ins]), conj(call, self.flow(i, 'out', stop)))
         if op == 'flow/while':
             # Re-built every iteration, so each evaluates its values afresh; delayed like a call.
             def loop():
+                # each iteration builds its goals anew (fresh value sites), as the kernel gives each its own frame
+                saved, self.runs = self.runs, {}
                 c, gc = self.input(i, 'condition')
-                body, done = self.flow(i, 'loopBody'), self.flow(i, 'completed')
+                body, done = self.flow(i, 'loopBody'), self.flow(i, 'completed', stop)
+                self.runs = saved
                 return conj(gc, disj(conj(eq(c, boolean(True)), conj(body, zzz(loop))), conj(eq(c, boolean(False)), done)))
             return zzz(loop)
         if op == 'flow/switch':
             sel, gs = self.input(i, 'selection')
             cases = n.get('configuration', {}).get('cases', {}).get('value', [])
             g, none = fail, succeed
-            arms = [conj(eq(sel, ('int', int(k))), self.flow(i, str(int(k)))) for k in cases]
+            arms = [conj(eq(sel, ('int', int(k))), self.flow(i, str(int(k)), stop)) for k in cases]
             for k in cases: none = conj(none, neq(sel, ('int', int(k))))
-            arms.append(conj(none, self.flow(i, 'default')))
+            arms.append(conj(none, self.flow(i, 'default', stop)))
             for a in reversed(arms): g = a if g is fail else disj(a, g)
             return conj(gs, g)
-        if op in ('event/onStart', 'event/receive'): return self.flow(i, 'out')
+        if op in ('event/onStart', 'event/receive'): return self.flow(i, 'out', stop)
         return succeed
 
-class Cell(Var):
-    """A value-site variable, created by call_fresh when its goal runs."""
-    def __init__(self): self.v = None
-    def set(self, v): self.v = v
-    @property
-    def c(self): return self.v.c
+_sites = [0]
+class Site(Var):
+    """A value site: a logic variable of its activation (ids below zero, apart from call_fresh's), bound by the
+    goal that computes the value. It lives in the substitution, so a goal that several flows share is safe."""
+    def __init__(self):
+        _sites[0] -= 1
+        self.c = _sites[0]
 class LazyFresh(Var):
     def __init__(self, A, i): self.A, self.i = A, i
     @property
