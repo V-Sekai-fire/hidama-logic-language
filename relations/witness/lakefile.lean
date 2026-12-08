@@ -2,7 +2,7 @@ import Lake
 open Lake DSL
 
 -- The differential and frontier harness of relations/: random programs through both pipelines (the Lean -> Slang
--- -> C++ kernel and tests/reference.py), searched with plausible-witness-dag.
+-- -> C++ kernel natively and on FlowRV), searched with plausible-witness-dag.
 package «relations-witness»
 
 require «plausible-witness-dag» from git

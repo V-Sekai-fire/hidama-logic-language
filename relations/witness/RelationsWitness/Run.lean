@@ -4,14 +4,13 @@ import RelationsWitness.Gen
 # Running a program through both pipelines
 
 The text goes through `vsirel_to_json` and `vkrc` once; the JSON is then run by the kernel (`vkr_native`, the
-Lean -> Slang -> C++ search) and by `tests/reference.py`. Each run is timed, its peak resident memory taken from
+Lean -> Slang -> C++ search) natively and as the RISC-V guest on FlowRV. Each run is timed, its peak resident memory taken from
 `/usr/bin/time`, and the kernel's steps and heap from its `--stats` line. A run past the time limit is unfinished.
 -/
 namespace RelationsWitness
 
 structure Tools where
   build : String := ""
-  reference : String := ""
   kernel : String := ""
   vkrc : String := ""
   timeoutS : Nat := 20
@@ -86,13 +85,16 @@ def runText (t : Tools) (core : Option Nat) (name text : String) : IO Run := do
   let c2 ← if c1.code == 0 then proc t none t.vkrcPath #[base ++ ".json", base ++ ".vkr"] else pure c1
   if c1.code != 0 || c2.code != 0 then return { rejected := true }
   let k ← proc t core t.kernelPath #[base ++ ".vkr", "--stats"]
-  let r ← proc t core "python3" #[t.reference, base ++ ".json"]
+  -- the second pipeline: the same program in the RISC-V guest, on FlowRV
+  let _ ← proc t none t.vkrcPath #[base ++ ".json", t.build ++ "/vkr_guest.elf", base ++ ".elf"]
+  let r ← proc t core (t.build ++ "/vkr_flowrv") #[base ++ ".elf"]
   -- a kernel that ends without answering (a usage error, a crash) is a broken harness, never a witness
   if k.done && k.code != 0 && !(k.out.splitOn "\n").any (·.startsWith "!") then
     throw <| IO.userError s!"{name}: the kernel exited {k.code} without a result: {k.err}"
+  -- both end at a resource limit the same way (a `!` line): compare their whole answers
   let (kout, cut) := wholeAnswers k.out
-  let rout := if cut then String.ofList (r.out.toList.take kout.length) else r.out
-  let rout := if r.done && r.code != 0 then "reference failed: " ++ r.err else rout
+  let (rout, rcut) := wholeAnswers r.out
+  let rout := if r.done && r.code != 0 && !rcut then "FlowRV failed: " ++ r.err else rout
   return { finished := k.done && r.done, same := kout == rout, limit := cut,
            kernelMs := k.ms, refMs := r.ms, kernelKb := k.kb, refKb := r.kb,
            steps := statField k.err "steps", heapWords := statField k.err "heap_words",

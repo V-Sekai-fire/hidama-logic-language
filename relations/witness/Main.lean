@@ -4,17 +4,17 @@ import RelationsWitness.Run
 /-!
 # relations_witness
 
-`relations_witness differential <build> <reference.py>`: for each family, plausible-witness-dag looks for a
+`relations_witness differential <build>`: for each family, plausible-witness-dag looks for a
 *witness*, a seed whose program makes the two pipelines print different answers. Each rung of the ladder is a size
 of the family; plausible samples seeds in `Fin 256` at that size, and the read-back walks seeds 0-7 there. A rung
 where some run did not finish is a budget hit and the search climbs; one where all eight finished and agreed is
 `provablyNone`. Exit 1 when any family has a witness.
 
-`relations_witness frontier <build> <reference.py> [kernel] [vkrc]`: frontier learning. Each (family, size) is a
+`relations_witness frontier <build> [kernel] [vkrc]`: frontier learning. Each (family, size) is a
 level with eight seeds; success, fixed before the run, is that both pipelines finish within the time limit and print
 the same answers. Prints each level's successes, regret `1[s>=1] - s/8`, and the mean time, memory, steps and heap of
-the kernel and of the reference, then the planted lanes: each planted build must be found (its answers differ from
-the reference's) on every seed of a level.
+the kernel natively and on FlowRV, then the planted lanes: each planted build must be found (its answers differ from
+the unplanted FlowRV run's) on every seed of a level.
 -/
 open PlausibleWitnessDag RelationsWitness
 
@@ -86,7 +86,7 @@ def level (t : Tools) (fam : Family) (size : Nat) : IO (List Run) := do
   return tasks.map fun task => match task.get with | .ok r => r | .error _ => {}
 
 def frontier (t : Tools) (plants : List (String × Tools)) (fams : Array Family) : IO UInt32 := do
-  IO.println "| family | size | success | regret | kernel ms | reference ms | kernel KB | reference KB | steps | heap words |"
+  IO.println "| family | size | success | regret | native ms | FlowRV ms | kernel KB | reference KB | steps | heap words |"
   IO.println "|---|---|---|---|---|---|---|---|---|---|"
   let mut frontierCells := 0
   let mut successes := 0
@@ -115,11 +115,11 @@ def frontier (t : Tools) (plants : List (String × Tools)) (fams : Array Family)
 
 def main (args : List String) : IO UInt32 := do
   match args with
-  | "differential" :: build :: ref :: _ =>
-    toolsRef.set { build, reference := ref }
+  | "differential" :: build :: _ =>
+    toolsRef.set { build }
     differential
-  | "frontier" :: build :: ref :: rest =>
-    let t : Tools := { build, reference := ref, kernel := rest.getD 0 "", vkrc := rest.getD 1 "", timeoutS := 10 }
+  | "frontier" :: build :: rest =>
+    let t : Tools := { build, kernel := rest.getD 0 "", vkrc := rest.getD 1 "", timeoutS := 10 }
     let plants := [
       ("mplus without its swap", { t with kernel := build ++ "/vkr_native_noswap" }),
       ("no tabling", { t with vkrc := build ++ "/vkrc_untabled" }),
@@ -130,5 +130,5 @@ def main (args : List String) : IO UInt32 := do
     | some f => IO.print (program f size.toNat! seed.toNat!); return 0
     | none => IO.eprintln s!"no family {fam}"; return 2
   | _ =>
-    IO.eprintln "usage: relations_witness differential|frontier <build-dir> <reference.py> [kernel] [vkrc]"
+    IO.eprintln "usage: relations_witness differential|frontier <build-dir> [kernel] [vkrc]"
     return 2

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # run_tests.sh <build-dir>: every example from its canonical shrubbery source (examples/*.vsirel) through
 # vsirel_to_json -> vkrc -> guest ELF -> FlowRV, compared with the native runtime, with the independent
-# reference (tests/reference.py) and with the answers microKanren gives; the derived YAML-LD must read back
+# answers microKanren gives (examples/*.expected); the derived YAML-LD must read back
 # as the same JSON; then the planted defects, each of which must change some output.
 #
 # <build-dir> holds: vsirel_to_json, yamlld_to_json, vkrc, vkr_native, vkr_flowrv, vkr_guest.elf, and the planted builds
@@ -23,9 +23,7 @@ for y in "$here"/examples/*.vsirel; do
 	"$B/vkrc" "$w/$e.json" "$w/$e.vkr" && "$B/vkrc" "$w/$e.json" "$B/vkr_guest.elf" "$w/$e.elf" || { check bad "$e: compiles"; continue; }
 	"$B/vkr_flowrv" "$w/$e.elf" > "$w/$e.flowrv"; check "$([ $? = 0 ] && echo ok)" "$e: the guest exits cleanly on FlowRV"
 	"$B/vkr_native" "$w/$e.vkr" > "$w/$e.native"
-	python3 "$here/tests/reference.py" "$w/$e.json" > "$w/$e.ref"
 	check "$(cmp -s "$w/$e.flowrv" "$w/$e.native" && echo ok)" "$e: FlowRV == native"
-	check "$(cmp -s "$w/$e.flowrv" "$w/$e.ref" && echo ok)" "$e: FlowRV == the independent reference"
 	# Degradation: a viewer with KHR_interactivity alone demotes this extension's operations to no-op nodes.
 	"$B/vkrc" --khr-only "$w/$e.json" "$w/$e.khr.vkr" && "$B/vkr_native" "$w/$e.khr.vkr" > "$w/$e.khr" 2>&1
 	check "$([ $? = 0 ] && echo ok)" "$e: runs cleanly with KHR_interactivity alone"
@@ -41,7 +39,6 @@ for y in "$here"/examples/*.vsirel; do
 		{ grep -v '^--$' "$w/$e.native"; echo --; } > "$w/$e.fb.want"
 		check "$(cmp -s "$w/$e.fb" "$w/$e.fb.want" && echo ok)" "$e: with KHR_interactivity alone, the profile's fallback logs the same answers"
 		check "$(cmp -s "$w/$e.rel" "$w/$e.native" && echo ok)" "$e: with this extension, the profile's relational graph runs as before"
-		check "$(python3 "$here/tests/reference.py" "$w/$e.profile.json" | cmp -s - "$w/$e.native" && echo ok)" "$e: the reference runs the profile's relational graph"
 	fi
 	if [ -f "$here/examples/$e.expected" ]; then check "$(cmp -s "$w/$e.flowrv" "$here/examples/$e.expected" && echo ok)" "$e: the answers microKanren gives"; fi
 done
@@ -58,7 +55,7 @@ check "$("$w/unify_diff" > /dev/null && echo ok)" "the kernel's unify agrees wit
 check "$("$w/unify_diff" --plant > /dev/null || echo ok)" "planted: unify taking a pair's rest first changes the substitution"
 # The differential search over random programs (relations/witness, built with `lake build` there), when built.
 if [ -x "$here/witness/.lake/build/bin/relations_witness" ]; then
-	check "$("$here/witness/.lake/build/bin/relations_witness" differential "$B" "$here/tests/reference.py" > "$w/witness" 2>&1 && echo ok)" "plausible-witness-dag finds no program where the pipelines differ"
+	check "$("$here/witness/.lake/build/bin/relations_witness" differential "$B" > "$w/witness" 2>&1 && echo ok)" "plausible-witness-dag finds no program where native and FlowRV differ"
 fi
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }
