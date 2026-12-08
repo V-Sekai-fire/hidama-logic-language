@@ -37,7 +37,8 @@ static void vkr_exit(int p_code) {
 	exit(p_code);
 }
 static unsigned char *vkr_program;
-#define VKR_PROGRAM_BYTES (1 << 20)
+static usize vkr_program_bytes; /* the native build reads a program of any size */
+#define VKR_PROGRAM_BYTES vkr_program_bytes
 /* The native build plays the host: it prints each tick's text and feeds the next tick's times. */
 static long native_ticks, native_tick;
 static long tick_call(const char *p_out, usize p_outlen, unsigned char *p_in, usize p_incap) {
@@ -498,11 +499,14 @@ int main(int argc, char **argv) {
 		perror(argv[1]);
 		return 2;
 	}
-	static unsigned char buf[VKR_PROGRAM_BYTES];
-	usize n = fread(buf, 1, sizeof buf, f);
+	fseek(f, 0, SEEK_END);
+	const long size = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	unsigned char *buf = (unsigned char *)calloc((size_t)size + 8, 1);
+	usize n = fread(buf, 1, (size_t)size, f);
 	fclose(f);
-	(void)n;
 	vkr_program = buf;
+	vkr_program_bytes = (n + 3) & ~(usize)3;
 	const int code = vkr_main();
 	native_stats();
 	return code;

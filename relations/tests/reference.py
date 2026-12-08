@@ -341,7 +341,9 @@ class Activation:
             fl = nodes[i].get('flows', {})
             if self.op(i) == 'flow/choose' and not fl: ip[i] = TOP; continue
             r = None
-            for f in fl.values(): r = f['node'] if r is None else meet(r, f['node'])
+            for f in fl.values():
+                m = TOP if ip[f['node']] == TOP else f['node']  # every path from it fails: it reaches everywhere
+                r = m if r is None else meet(r, m)
             if not fl or (self.op(i) == 'flow/branch' and ('true' not in fl or 'false' not in fl)):
                 r = END if r is None else meet(r, END)
             ip[i] = r

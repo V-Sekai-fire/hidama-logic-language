@@ -592,7 +592,10 @@ struct Compiler {
 			if (fl) {
 				for (auto &[k, f] : fl->o) {
 					(void)k;
-					const int m = (int)f.at("node").n;
+					int m = (int)f.at("node").n;
+					if (m < (int)count && ipdom[m] == TOP) {
+						m = TOP; // every path from m fails: it reaches everywhere
+					}
 					r = any ? meet(r, m) : m;
 					any = true;
 				}
