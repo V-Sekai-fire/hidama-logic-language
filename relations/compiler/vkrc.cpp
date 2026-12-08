@@ -1038,6 +1038,79 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 		p.rels[job.rel].params = job.outer;
 		p.rels[job.rel].slots = c.slots;
 	}
+	// The goal code with the length of each conjunction's and disjunction's first goal after its opcode, so the
+	// runtime finds the second goal in one step. One pass, with an explicit stack (chains can be very deep).
+	auto lengths = [](const Words &p_in) {
+		Words out;
+		struct Open {
+			size_t patch, start;
+			bool second;
+		};
+		std::vector<Open> open;
+		size_t pos = 0;
+		auto copy_term = [&]() {
+			size_t pending = 1;
+			while (pending) {
+				pending--;
+				const uint32_t k = p_in[pos++];
+				out.push_back(k);
+				if (k == T_SLOT || k == T_CONST) {
+					out.push_back(p_in[pos++]);
+				} else if (k == T_PAIR) {
+					pending += 2;
+				}
+			}
+		};
+		while (pos < p_in.size()) {
+			const uint32_t op = p_in[pos++];
+			out.push_back(op);
+			if (op == G_CONJ || op == G_DISJ) {
+				out.push_back(0);
+				open.push_back({ out.size() - 1, out.size(), false });
+				continue;
+			}
+			if (op == G_EQ || op == G_NEQ) {
+				copy_term();
+				copy_term();
+			} else if (op == G_CALL || op == G_LOG) {
+				out.push_back(p_in[pos++]);
+				uint32_t n = p_in[pos++];
+				out.push_back(n);
+				while (n--) {
+					copy_term();
+				}
+			} else if (op == G_ARITH) {
+				out.push_back(p_in[pos++]);
+				copy_term();
+				copy_term();
+				copy_term();
+			} else if (op == G_SETVAR || op == G_GETVAR) {
+				out.push_back(p_in[pos++]);
+				copy_term();
+			} else if (op != G_SUCCEED && op != G_FAIL) {
+				fail("bytecode: unknown goal " + std::to_string(op));
+			}
+			// a goal ended: close the conjunctions and disjunctions it ends
+			while (!open.empty()) {
+				Open &o = open.back();
+				if (!o.second) {
+					out[o.patch] = (uint32_t)(out.size() - o.start);
+					o.second = true;
+					break;
+				}
+				open.pop_back();
+			}
+			if (open.empty()) {
+				break;
+			}
+		}
+		return out;
+	};
+	for (auto &b : bodies) {
+		if (!b.empty()) {
+			b = lengths(b);
+		}
+	}
 	// layout: header, relation table, constants, symbols, then the goals
 	std::vector<uint32_t> out{ VKR_MAGIC, (uint32_t)p.rels.size(), p.answers, (uint32_t)p.consts.size(), VKR_NONE };
 	const size_t rel_at = out.size();

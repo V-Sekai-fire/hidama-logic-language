@@ -35,7 +35,7 @@ allocation lands while the error unwinds.
 
 Registers: 0 heap top, 1 error (1 memory, 2 budget, 3 bytecode, 4 stream, 5 tabled term), 2 budget, 3 tables,
 4 key length, 5 key variables, 6 map size, 7 command, 8-10 arguments, 11 result, 12 state out, 13 the stream,
-14 planted defects (bit 1 mplus without its swap, bit 2 unify takes a pair's rest first), 15-23 the sizes of
+34 the table of constant terms, 14 planted defects (bit 1 mplus without its swap, bit 2 unify takes a pair's rest first), 15-23 the sizes of
 H, S, C, EV, K, MP, OC, B, RS; depth-first mode: 24 on, 25 goals, 26 log, 27 variables, 28 choice points, 29 trail
 top, 30 frame, 32-33 the sizes of CP and TR.
 
@@ -239,7 +239,7 @@ def unifyF :=
 
 def konstF :=
   let k := v "k"; let t := v "t"; let kind := v "kind"
-  fn "konst" [p "i"] [
+  fn "konst_new" [p "i"] [
     int "k" (5 + 3 * W 1 + 3 * v "i"), int "kind" (W k), int "t" 0,
     cond [
       (kind =? 1, [t ≔ c "mk" [TI], H (t + 2) ≔ W (k + 1), H (t + 3) ≔ W (k + 2)]),
@@ -247,6 +247,9 @@ def konstF :=
       (kind =? 3, [t ≔ c "mk" [TB], H (t + 1) ≔ tern (W (k + 1) !=? 0) 1 0])]
       [t ≔ c "mk" [TS], H (t + 1) ≔ W (k + 1)],
     ret t]
+
+/-- Constant `i`'s term: built once, at init, and shared (terms are immutable). -/
+def konstSharedF := fn "konst" [p "i"] [ret (H (R 34 + v "i"))]
 
 /-- A term template instantiated in a frame; `pc` advances past it. Holes are heap addresses still to fill. -/
 def instF :=
@@ -280,7 +283,7 @@ def skipGoalF :=
       cond [
         (op =? 1 ||? op =? 2, []),
         (op =? 3 ||? op =? 4, [sk, sk]),
-        (op =? 5 ||? op =? 6, [n ≔ n + 2]),
+        (op =? 5 ||? op =? 6, [pc ≔ pc + 1 + W pc, n ≔ n + 1]),
         (op =? 7 ||? op =? 9, [pc ≔ pc + 1, int "m" (W pc), pc ≔ pc + 1, loop (m >? 0) [m ≔ m - 1, sk]]),
         (op =? 8, [pc ≔ pc + 1, sk, sk, sk]),
         (op =? 10 ||? op =? 11, [pc ≔ pc + 1, sk])]
@@ -469,7 +472,7 @@ def evalF :=
             int "x" (c "inst" [pc, frame]), int "y" (c "inst" [pc, frame]), int "sub" (H st),
             int "ok" (c "unify" [x, y, sub]),
             iff (op =? 3) unitIf [iff (okv =? 1) [res ≔ SNIL] [res ≔ c "unit" [st]]]]),
-          (op =? 5 ||? op =? 6, push op (c "skip_goal" [pc]) ++ [mode ≔ 0]),
+          (op =? 5 ||? op =? 6, push op (pc + 1 + W pc) ++ [pc ≔ pc + 1, mode ≔ 0]),
           (op =? 7, [
             int "r" (W pc), int "n" (W (pc + 1)), pc ≔ pc + 2, int "a" (c "alloc" [n + 1]), int "i" 0,
             loop (i <? n &&? ok0) [int "tt" (c "inst" [pc, frame]), H (a + i) ≔ tt, i ≔ i + 1],
@@ -649,9 +652,9 @@ def dfsF :=
               int "x" (c "inst" [pc, frame]), int "y" (c "inst" [pc, frame]), int "tm" (R 29),
               int "ok" (c "unify" [x, y, v "s0"]),
               iff (op =? 4) [undo tm, when (okv =? 1) [bt ≔ 1]] [when (okv =? 0) [bt ≔ 1]]]),
-            (op =? 5, [int "g2" (c "skip_goal" [pc]), gs ≔ c "push" [pc, c "push" [g2, gs]]]),
+            (op =? 5, [int "g2" (pc + 1 + W pc), pc ≔ pc + 1, gs ≔ c "push" [pc, c "push" [g2, gs]]]),
             (op =? 6, [
-              int "g2" (c "skip_goal" [pc]),
+              int "g2" (pc + 1 + W pc), pc ≔ pc + 1,
               when (R 28 + 6 >? R 32) [die 1, ret 0],
               CP (R 28) ≔ g2, CP (R 28 + 1) ≔ gs, CP (R 28 + 2) ≔ R 29, CP (R 28 + 3) ≔ R 0,
               CP (R 28 + 4) ≔ lg, CP (R 28 + 5) ≔ vars, R 28 ≔ R 28 + 6,
@@ -689,6 +692,8 @@ def mainF (_ : Unit) : SlangFunctionDecl :=
         (v "cmd" =? 1, [
           R 0 ≔ R 8, R 1 ≔ 0, R 2 ≔ 200000000, R 24 ≔ 0, R 3 ≔ 0, R 4 ≔ 0, R 5 ≔ 0, R 6 ≔ 0, int "i" 0,
           loop (i <? 64) [H i ≔ 0, i ≔ i + 1], H NILT ≔ TN, H SNIL ≔ sNIL, H 40 ≔ 1,
+          R 34 ≔ c "alloc" [W 3 + 1], i ≔ 0,
+          loop (i <? W 3 &&? ok0) [int "kt" (c "konst_new" [i]), H (R 34 + i) ≔ v "kt", i ≔ i + 1],
           int "st" (c "alloc" [4]), H st ≔ 40, H (st + 1) ≔ 0, H (st + 2) ≔ 0, H (st + 3) ≔ 0, R 12 ≔ st]),
         (v "cmd" =? 5, [run (c "reroot" [R 8])]),
         (v "cmd" =? 6, [
@@ -716,7 +721,7 @@ def bnd (k : Nat) (name : String) : SlangBinding :=
 
 def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
-    functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, instF, skipTermF,
+    functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
       skipGoalF, snF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
       keyCopyF, copyTermF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, dfsF, mainF ()] }
 

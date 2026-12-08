@@ -9,13 +9,14 @@
  *   symbol text: count, then per symbol { length, bytes padded to 4 }
  *   goal and term words, addressed by offset from word 0
  *
- * Goals: G_SUCCEED | G_FAIL | G_EQ t t | G_NEQ t t | G_CONJ g g | G_DISJ g g | G_CALL rel n t*n
+ * Goals: G_SUCCEED | G_FAIL | G_EQ t t | G_NEQ t t | G_CONJ n g g | G_DISJ n g g | G_CALL rel n t*n
  *        | G_ARITH op t t t | G_LOG fmt n t*n | G_SETVAR index t | G_GETVAR index t
+ * G_CONJ and G_DISJ give n, the length of their first goal in words, so the second is found without walking it.
  * Terms: T_SLOT i | T_CONST i | T_PAIR t t | T_NIL
  */
 #ifndef VKR_H
 #define VKR_H
-#define VKR_MAGIC 0x32524b56u /* "VKR2" */
+#define VKR_MAGIC 0x33524b56u /* "VKR3" */
 #define VKR_NONE 0xffffffffu
 #define VKR_HEADER 5
 /* The tick hypercall, FlowRV's NETPHYS_TICK: a0 = out buffer, a1 = its length, a2 = in buffer, a3 = its
