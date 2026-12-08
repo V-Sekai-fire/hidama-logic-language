@@ -2,7 +2,7 @@
 
 A visual logic language: KHR_interactivity behavior graphs whose operations are microKanren goals, with the
 `VSEKAI_interactivity_relations` extension for the primitives KHR lacks (`relation/call`, `flow/choose`,
-`math/unify`, `variable/fresh`, pairs and symbols); a relation is a KHR custom event. The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
+`math/unify`, `variable/fresh`, `type/pair`); a relation is a KHR custom event, the empty list the term type's type-default, and a constant term an inline JSON value. The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
 
     compiler/   vsirel.cpp: the canonical shrubbery text (*.vsirel) to graph JSON;
                 vkrc: graph JSON to goal bytecode, written into a copy of the guest ELF

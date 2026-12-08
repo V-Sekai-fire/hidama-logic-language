@@ -138,6 +138,17 @@ def instance(t, fresh, st):
     if t[0] == 'pair': return ('pair', instance(t[1], fresh, st), instance(t[2], fresh, st))
     return t
 def boolean(b): return ('bool', bool(b))
+def term_json(x):
+    """An inline value of the term type: null the empty list, a string a symbol, a bool, a number (an int unless
+    written with a fraction or exponent; json keeps that apart), an array the list of its items."""
+    if x is None: return NIL
+    if isinstance(x, bool): return boolean(x)
+    if isinstance(x, str): return ('sym', x)
+    if isinstance(x, int): return ('int', i32(x))
+    if isinstance(x, float): return ('float', x)
+    t = NIL
+    for item in reversed(x): t = ('pair', term_json(item), t)
+    return t
 
 class Graphs:
     def __init__(self, root):
@@ -261,7 +272,7 @@ class Activation:
         if sig == 'int': return ('int', i32(int(x)))
         if sig == 'float': return ('float', float(x))
         if sig == 'bool': return boolean(x)
-        raise ValueError(sig)
+        return term_json(x)
     def setvar(self, v, term):
         return lambda st: unit((st[0], st[1], {**st[2], v: walk(term, st[0])}, st[3]))
     # value(i, socket) -> (term, goal producing it)
@@ -269,9 +280,6 @@ class Activation:
         op = self.op(i); n = self.node(i)
         if op == 'event/receive': return self.args[socket], succeed
         if op == 'variable/fresh': return LazyFresh(self, i), succeed
-        if op == 'type/symbol':  # the symbol () is the empty list
-            name = n['configuration']['name']['value'][0]
-            return (NIL if name == '()' else ('sym', name)), succeed
         if op == 'type/pair':
             (h, gh), (t, gt) = self.input(i, 'first'), self.input(i, 'rest')
             return ('pair', h, t), conj(gh, gt)
@@ -308,6 +316,10 @@ class Activation:
     def input(self, i, sid):
         src = self.node(i)['values'][sid]
         if 'node' in src: return self.value(src['node'], src.get('socket', 'value'))
+        if 'value' not in src:  # a type-default: KHR's false, 0 and NaN, and the term type's, the empty list
+            sig = self.types[src['type']]
+            d = {'bool': boolean(False), 'int': ('int', 0), 'float': ('float', float('nan'))}.get(sig, NIL)
+            return d, succeed
         return self.literal(src['value'], src['type']), succeed
     def flow(self, i, socket):
         f = self.node(i).get('flows', {}).get(socket)

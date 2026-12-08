@@ -26,7 +26,7 @@ same graph is a query: its values may be unbound logic variables, `math/unify` u
 are explored fairly. Every `KHR_interactivity` operation keeps its meaning; this extension only adds operations.
 
 The extension adds only what a relational program needs and `KHR_interactivity` does not define: a call that
-yields one flow per answer, a choice between alternatives, fresh logic variables, pairs and symbols,
+yields one flow per answer, a choice between alternatives, fresh logic variables, pairs, term constants,
 unification, and tabling, so that recursive relations over cyclic data terminate. Everything else is a
 `KHR_interactivity` primitive: a relation is a custom event, its parameters are the event's values, and its
 body is the flow from its `event/receive`.
@@ -35,9 +35,18 @@ body is the flow from its `event/receive`.
 
 ### Terms
 
-A *term* is an unbound logic variable, an integer, a float, a boolean, a symbol or a pair of two terms.
-Inline values of the `KHR_interactivity` types `int`, `float` and `bool` are terms. The *empty list* is the
-symbol `()`; a list is a chain of pairs ending in it.
+A *term* is an unbound logic variable, an integer, a float, a boolean, a symbol, the empty list or a pair of two
+terms. Inline values of the `KHR_interactivity` types `int`, `float` and `bool` are terms. The *empty list* is the
+term type's type-default, as null is the type-default of `ref`: a value source with the term type and no `value`
+or `node`, the output of a demoted no-op node, and an unset variable of the term type. A list is a chain of pairs
+ending in it.
+
+`KHR_interactivity` leaves the `value` of a custom type to the extension that defines it. A term constant is an
+inline value of the term type whose `value` array holds one JSON value: `null` is the empty list; a string is the
+symbol with that name (`KHR_interactivity` has no string values, so an implementation interns the names and two
+symbols are equal when their names are); `true` and `false` are booleans; a number is an `int` unless it is
+written with a fraction or an exponent, then a `float`; an array is the list of its items. For example,
+`{ "type": 3, "value": [[1, "a", [2.5]]] }` is the list `(1 a (2.5))` when type 3 is the term type.
 
 Value sockets that carry terms use a custom type, declared in the graph's `types` array with an empty extension
 object that marks it as the term type:
@@ -130,12 +139,6 @@ a `flow/branch` whose `false` output flows to an empty `flow/choose`, so a faile
 | **Operation** | `type/pair` | Pair |
 | **Input value sockets** | `<term> first`, `<term> rest` | |
 | **Output value sockets** | `<term> value` | The pair of `first` and `rest` |
-
-| | | |
-|---|---|---|
-| **Operation** | `type/symbol` | Symbol |
-| **Configuration** | `string name` | |
-| **Output value sockets** | `<term> value` | The symbol named `name`; `()` is the empty list |
 
 | | | |
 |---|---|---|
@@ -243,7 +246,8 @@ run (q):
 | `log("text {v}")` | `debug/log` |
 | `if c` with `\| then \| else` | `flow/branch` |
 | `var v = 40`, `v := e` | a custom variable, `variable/set` |
-| `[1, 2]`, `pair(a, d)`, `[a, & d]`, `#'sym`, `[]` | `type/pair`, `type/symbol` (`[]` is the symbol `()`) |
+| `[1, 2]`, `#'sym`, `[]` (constants) | an inline term value, `[[1, 2]]` and `["sym"]`; `[]` is the type-default |
+| `pair(a, d)`, `[a, & d]`, lists holding variables | `type/pair` |
 
 ## Known Implementations
 

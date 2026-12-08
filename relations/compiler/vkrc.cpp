@@ -362,13 +362,6 @@ struct Compiler {
 			}
 			fail("event/receive has no value socket \"" + p_socket + "\"");
 		}
-		if (op == "type/symbol") {
-			const std::string name = cfg_str(nodes().a[p_n], "name");
-			if (name == "()") {
-				return { T_NIL }; // the empty list
-			}
-			return { T_CONST, p.konst(K_SYMBOL, p.sym(name)) };
-		}
 		if (op == "type/pair") {
 			Words w{ T_PAIR };
 			Words h = input(p_n, "first", p_goals), t = input(p_n, "rest", p_goals);
@@ -434,6 +427,20 @@ struct Compiler {
 			const J *s = v->get("socket");
 			return value(m, s ? s->s : "value", p_goals);
 		}
+		if (!v->get("value")) {
+			// A type-default value source: KHR's false, 0 and NaN, and the term type's, the empty list.
+			const std::string &dsig = types.at((uint32_t)v->at("type").n);
+			if (dsig == "bool") {
+				return { T_CONST, p.konst(K_BOOL, 0) };
+			}
+			if (dsig == "int") {
+				return { T_CONST, p.konst(K_INT, 0) };
+			}
+			if (dsig == "float") {
+				return { T_CONST, p.konst(K_FLOAT, 0x7ff8000000000000ull) };
+			}
+			return { T_NIL };
+		}
 		const J &val = v->at("value");
 		if (val.a.size() != 1) {
 			fail("node " + std::to_string(p_n) + ": only scalar inline values are supported");
@@ -452,7 +459,41 @@ struct Compiler {
 			memcpy(&b, &d, 8);
 			return { T_CONST, p.konst(K_FLOAT, b) };
 		}
-		fail("node " + std::to_string(p_n) + ": inline values of type " + sig + " are not supported");
+		return term_json(x);
+	}
+	// An inline value of the term type: null the empty list, a string a symbol, a bool, a number (an int unless
+	// written with a fraction or exponent, then a float), an array the list of its items.
+	Words term_json(const J &p_x) {
+		switch (p_x.k) {
+			case J::NUL:
+				return { T_NIL };
+			case J::BOOL:
+				return { T_CONST, p.konst(K_BOOL, p_x.b ? 1 : 0) };
+			case J::STR:
+				return { T_CONST, p.konst(K_SYMBOL, p.sym(p_x.s)) };
+			case J::NUM: {
+				if (p_x.integral) {
+					return { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)p_x.n) };
+				}
+				double d = p_x.n;
+				uint64_t b;
+				memcpy(&b, &d, 8);
+				return { T_CONST, p.konst(K_FLOAT, b) };
+			}
+			case J::ARR: {
+				Words w;
+				for (auto &item : p_x.a) {
+					w.push_back(T_PAIR);
+					Words h = term_json(item);
+					w.insert(w.end(), h.begin(), h.end());
+				}
+				w.push_back(T_NIL);
+				return w;
+			}
+			default:
+				fail("an inline term must be null, a bool, a number, a string or an array");
+		}
+		return { T_NIL };
 	}
 
 	// ---- flows: the goal a flow socket starts ----

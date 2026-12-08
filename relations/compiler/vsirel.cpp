@@ -424,7 +424,33 @@ struct Translator {
 				",\"outputValueSockets\":{\"value\":{\"type\":3}}";
 	}
 
+	// A constant as the term type's inline JSON (an int, a float, a bool, a term), or false. The empty list is null.
+	static bool const_json(const String &p_src, String &r_json) {
+		if (p_src == "{\"type\":" + itos(TERM) + "}") {
+			r_json = "null";
+			return true;
+		}
+		const String head = "{\"value\":[";
+		if (!p_src.begins_with(head)) {
+			return false;
+		}
+		for (int t : { INT, FLOAT, BOOL, TERM }) {
+			const String tail = "],\"type\":" + itos(t) + "}";
+			const int at = p_src.length() - tail.length();
+			if (at > head.length() && p_src.substr(at) == tail) {
+				r_json = p_src.substr(head.length(), at - head.length());
+				return true;
+			}
+		}
+		return false;
+	}
+	// A pair, or, when both halves are constants and the rest is a list, one inline list (KHR's JSON arrays).
 	String pair(const String &p_first, const String &p_rest) {
+		String fj, rj;
+		if (const_json(p_first, fj) && const_json(p_rest, rj) && (rj == "null" || rj.begins_with("["))) {
+			const String list = rj == "null" ? "[" + fj + "]" : "[" + fj + "," + rj.substr(1);
+			return "{\"value\":[" + list + "],\"type\":" + itos(TERM) + "}";
+		}
 		int n = graph_builder->node(graph_builder->decl("type/pair", term_decl("type/pair", "\"first\":{\"type\":3},\"rest\":{\"type\":3}")),
 				",\"values\":{\"first\":" + p_first + ",\"rest\":" + p_rest + "}");
 		return node_src(n);
@@ -461,9 +487,8 @@ struct Translator {
 		}
 		const P &x = p_it[p_b];
 		if (p_e - p_b == 2 && x->k == Node::OP && x->t == "#'" && p_it[p_b + 1]->k == Node::ID) {
-			int n = graph_builder->node(graph_builder->decl("type/symbol", term_decl("type/symbol", "")),
-					",\"configuration\":{\"name\":{\"value\":[" + q(p_it[p_b + 1]->t) + "]}}");
-			return node_src(n);
+			// a symbol is an inline value of the term type: its name, a JSON string
+			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":" + itos(TERM) + "}";
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
@@ -492,9 +517,8 @@ struct Translator {
 					fail(x->line, x->col, "[& d] needs at least one item before the rest");
 				}
 			} else {
-				// the empty list is the symbol ()
-				tail = node_src(graph_builder->node(graph_builder->decl("type/symbol", term_decl("type/symbol", "")),
-						",\"configuration\":{\"name\":{\"value\":[\"()\"]}}"));
+				// the empty list is the term type's type-default: a value source with a type and nothing else
+				tail = "{\"type\":" + itos(TERM) + "}";
 			}
 			for (size_t k = items; k-- > 0;) {
 				tail = pair(expr(x->kids[k]->kids, 0, x->kids[k]->kids.size()), tail);
