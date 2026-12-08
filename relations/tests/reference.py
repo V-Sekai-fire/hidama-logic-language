@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""reference.py <graph.json>: an independent check of vkrc and vkr_runtime.
+
+It is microKanren as Hemann and Friedman wrote it (closures, mplus, bind and the inverse-eta delay),
+and it reads the KHR_interactivity graph JSON directly. It shares no code with the compiler or the
+runtime: it was written from the paper and from extension/VSEKAI_interactivity_relations/README.md. It prints in the
+same format as the runtime.
+"""
+import json, struct, sys
+sys.setrecursionlimit(100000)
+
+class Var:
+    def __init__(self, c): self.c = c
+# state: (subst dict, counter, vars dict, log tuple)
+def walk(u, s):
+    while isinstance(u, Var) and u.c in s: u = s[u.c]
+    return u
+def unify(u, v, s):
+    u, v = walk(u, s), walk(v, s)
+    if isinstance(u, Var) and isinstance(v, Var) and u.c == v.c: return s
+    if isinstance(u, Var): return {**s, u.c: v}
+    if isinstance(v, Var): return {**s, v.c: u}
+    if isinstance(u, tuple) and isinstance(v, tuple) and u[0] == v[0] == 'pair':
+        s = unify(u[1], v[1], s)
+        return None if s is None else unify(u[2], v[2], s)
+    return s if (type(u) is type(v) and u == v) else None
+
+mzero = ()
+def unit(st): return (st, mzero)
+
+# Tabling as core.logic does it: a consumer out of cached answers waits; a waiting stream resumes when one
+# of its consumers' caches has grown, and otherwise steps aside. Each item: [cache, answers seen, thunk].
+class Waiting:
+    def __init__(self, items): self.items = items
+class Cache:
+    def __init__(self): self.answers, self.keys = [], set()
+def resumed(w):
+    for i, (cache, seen, f) in enumerate(w.items):
+        if len(cache.answers) != seen:
+            rest = w.items[:i] + w.items[i + 1:]
+            return (lambda: f()) if not rest else (lambda: mplus(f(), Waiting(rest)))
+    return None
+
+def mplus(a, b):
+    if a == (): return b
+    if isinstance(a, Waiting):
+        r = resumed(a)
+        if r: return lambda: mplus(b, r())
+        if isinstance(b, Waiting): return Waiting(b.items + a.items)
+        if b == (): return a
+        if callable(b): return lambda: mplus(a, b())
+        return (b[0], mplus(b[1], a))
+    if callable(a): return lambda: mplus(b, a())
+    return (a[0], mplus(a[1], b))
+def bind(st, g):
+    if st == (): return mzero
+    if isinstance(st, Waiting):
+        r = resumed(st)
+        if r: return lambda: bind(r(), g)
+        return Waiting([[c, n, (lambda f=f: bind(f(), g))] for c, n, f in st.items])
+    if callable(st): return lambda: bind(st(), g)
+    return mplus(g(st[0]), bind(st[1], g))
+def eq(u, v):
+    def g(st):
+        s = unify(u, v, st[0]); return mzero if s is None else unit((s,) + st[1:])
+    return g
+def neq(u, v):
+    return lambda st: unit(st) if unify(u, v, st[0]) is None else mzero
+def disj(g1, g2): return lambda st: mplus(g1(st), g2(st))
+def conj(g1, g2): return lambda st: bind(g1(st), g2)
+def succeed(st): return unit(st)
+def fail(st): return mzero
+def call_fresh(f): return lambda st: f(Var(st[1]))((st[0], st[1] + 1) + st[2:])
+def zzz(thunk): return lambda st: (lambda: thunk()(st))
+def conj_all(gs):
+    g = succeed
+    for x in reversed(gs): g = x if g is succeed else conj(x, g)
+    return g if gs else succeed
+
+NIL = ('nil',)
+
+def variant(terms, s):
+    """The text of terms with variables numbered by first appearance: equal for variants."""
+    seen = []
+    def k(t):
+        t = walk(t, s)
+        if isinstance(t, Var):
+            for i, v in enumerate(seen):
+                if v.c == t.c: return 'v%d' % i
+            seen.append(t); return 'v%d' % (len(seen) - 1)
+        if t[0] == 'pair': return '(' + k(t[1]) + ' . ' + k(t[2]) + ')'
+        return repr(t)
+    return '|'.join(k(t) for t in terms)
+def template(t, s, names):
+    t = walk(t, s)
+    if isinstance(t, Var):
+        for v, slot in names:
+            if v.c == t.c: return slot
+        slot = ('slot', len(names)); names.append((t, slot)); return slot
+    if t[0] == 'pair': return ('pair', template(t[1], s, names), template(t[2], s, names))
+    return t
+def instance(t, fresh, st):
+    if t[0] == 'slot':
+        if t[1] not in fresh: fresh[t[1]] = Var(st[1] + len(fresh))
+        return fresh[t[1]]
+    if t[0] == 'pair': return ('pair', instance(t[1], fresh, st), instance(t[2], fresh, st))
+    return t
+def boolean(b): return ('bool', bool(b))
+
+class Graphs:
+    def __init__(self, root):
+        ext = root['extensions']
+        self.khr = ext['KHR_interactivity']
+        rel = ext.get('VSEKAI_interactivity_relations', {})
+        self.answers = rel.get('answers', 1)
+        self.relational_graph = rel.get('graph')  # the compatibility profile
+        self.relations = {r['op']: (r['graph'], r['event']) for r in rel.get('relations', [])}
+        self.tabled = {r['op'] for r in rel.get('relations', [])}  # every relation is tabled
+        self.tables = {}
+
+    def run(self):
+        g = self.khr['graphs'][self.relational_graph if self.relational_graph is not None else self.khr.get('graph', 0)]
+        query = self.activation(g, None, {})
+        stream = zzz(lambda: query)(({}, 0, {}, ()))
+        out, n = [], 0
+        while self.answers == 0 or n < self.answers:
+            while callable(stream): stream = stream()
+            if isinstance(stream, Waiting):
+                r = resumed(stream)
+                if r is None: break  # the fixpoint
+                stream = r(); continue
+            if stream == (): break
+            out.append(self.show(stream[0])); n += 1; stream = stream[1]
+        return ''.join(out)
+
+    # One activation of a graph: entries run, value nodes are evaluated per use.
+    def activation(self, g, event, args):
+        A = Activation(self, g, args)
+        nodes = g['nodes']
+        entries = [i for i, n in enumerate(nodes) if self.op(g, i) == ('event/onStart' if event is None else 'event/receive')
+                   and (event is None or n['configuration']['event']['value'][0] == event)]
+        goals = []
+        if event is None:
+            for v, var in enumerate(g.get('variables', [])):
+                if 'value' in var: goals.append(A.setvar(v, A.literal(var['value'], var['type'])))
+        goals += [A.flow(i, 'out') for i in entries]
+        return A.with_fresh(conj_all(goals))
+
+    @staticmethod
+    def op(g, i): return g['declarations'][g['nodes'][i]['declaration']]['op']
+
+    def tabled_call(self, op, graph, ev, args, terms):
+        def goal(st):
+            key = (op, variant(terms, st[0]))
+            if key not in self.tables:
+                cache = self.tables[key] = Cache()
+                def master(st2):
+                    k = variant(terms, st2[0])
+                    if k in cache.keys: return mzero
+                    cache.keys.add(k); names = []
+                    cache.answers.append([template(t, st2[0], names) for t in terms])
+                    return unit(st2)
+                return bind(self.activation(graph, ev, args)(st), master)
+            return reuse(st, self.tables[key], 0)
+        def reuse(st, cache, i):
+            while i < len(cache.answers):
+                fresh = {}; ans = [instance(t, fresh, st) for t in cache.answers[i]]; i += 1
+                s = st[0]
+                for a, b in zip(terms, ans):
+                    s = None if s is None else unify(a, b, s)
+                if s is not None:
+                    return ((s, st[1] + len(fresh)) + st[2:], reuse(st, cache, i))
+            n = len(cache.answers)
+            return Waiting([[cache, n, lambda: reuse(st, cache, n)]])
+        return goal
+
+    def show(self, st):
+        s, names = st[0], []
+        def put(t):
+            t = walk(t, s)
+            if isinstance(t, Var):
+                for k, x in enumerate(names):
+                    if x is t or x.c == t.c: return '_.%d' % k
+                names.append(t); return '_.%d' % (len(names) - 1)
+            kind = t[0]
+            if kind == 'int': return str(t[1])
+            if kind == 'float': return 'f:' + struct.pack('>d', t[1]).hex()
+            if kind == 'bool': return 'true' if t[1] else 'false'
+            if kind == 'sym': return t[1]
+            if kind == 'nil': return '()'
+            parts, r = [put(t[1])], walk(t[2], s)
+            while isinstance(r, tuple) and r[0] == 'pair': parts.append(put(r[1])); r = walk(r[2], s)
+            tail = '' if (isinstance(r, tuple) and r[0] == 'nil') else ' . ' + put(r)
+            return '(' + ' '.join(parts) + tail + ')'
+        lines = []
+        for fmt, terms in st[3]:
+            k, line, i = 0, '', 0
+            while i < len(fmt):
+                if fmt[i] == '{' and fmt.find('}', i) > i:
+                    j = fmt.find('}', i); line += put(terms[k]); k += 1; i = j + 1
+                else: line += fmt[i]; i += 1
+            lines.append(line + '\n')
+        return ''.join(lines) + '--\n'
+
+class Activation:
+    def __init__(self, G, g, args):
+        self.G, self.g, self.args, self.fresh = G, g, args, {}
+        self.types = [t['signature'] for t in g.get('types', [])]
+    def op(self, i): return Graphs.op(self.g, i)
+    def node(self, i): return self.g['nodes'][i]
+    def with_fresh(self, goal):
+        # variable/fresh: one variable per node, new on every activation.
+        ids = [i for i in range(len(self.g['nodes'])) if self.op(i) == 'variable/fresh']
+        def bind_all(k):
+            if k == len(ids): return goal_ref[0]
+            return call_fresh(lambda v: (self.fresh.__setitem__(ids[k], v), bind_all(k + 1))[1])
+        goal_ref = [None]
+        def g(st):
+            goal_ref[0] = goal
+            return bind_all(0)(st)
+        return g
+    def literal(self, value, t):
+        sig = self.types[t]; x = value[0]
+        if sig == 'int': return ('int', int(x))
+        if sig == 'float': return ('float', float(x))
+        if sig == 'bool': return boolean(x)
+        raise ValueError(sig)
+    def setvar(self, v, term):
+        return lambda st: unit((st[0], st[1], {**st[2], v: walk(term, st[0])}, st[3]))
+    # value(i, socket) -> (term, goal producing it)
+    def value(self, i, socket):
+        op = self.op(i); n = self.node(i)
+        if op == 'event/receive': return self.args[socket], succeed
+        if op == 'variable/fresh': return LazyFresh(self, i), succeed
+        if op == 'type/nil': return NIL, succeed
+        if op == 'type/symbol': return ('sym', n['configuration']['name']['value'][0]), succeed
+        if op == 'type/pair':
+            (h, gh), (t, gt) = self.input(i, 'first'), self.input(i, 'rest')
+            return ('pair', h, t), conj(gh, gt)
+        out = Var(None)  # filled by a fresh variable below
+        return self.site(i, op)
+    def site(self, i, op):
+        holder = {}
+        def make(v):
+            if op in ('math/eq', 'math/unify'):
+                (a, ga), (b, gb) = self.input(i, 'a'), self.input(i, 'b')
+                return conj(conj(ga, gb), disj(conj(eq(a, b), eq(v, boolean(True))), conj(neq(a, b), eq(v, boolean(False)))))
+            if op in ('math/add', 'math/sub', 'math/mul', 'math/lt', 'math/le', 'math/div', 'math/rem'):
+                (a, ga), (b, gb) = self.input(i, 'a'), self.input(i, 'b')
+                def arith(st):
+                    x, y = walk(a, st[0]), walk(b, st[0])
+                    if not (isinstance(x, tuple) and isinstance(y, tuple) and x[0] == y[0] and x[0] in ('int', 'float')): return mzero
+                    if op in ('math/div', 'math/rem'):
+                        if x[0] != 'int': return mzero
+                        p, d = x[1], y[1]
+                        q = 0 if d == 0 else (abs(p) // abs(d)) * (1 if (p < 0) == (d < 0) else -1)  # C truncation
+                        return eq(v, ('int', q if op == 'math/div' else (0 if d == 0 else p - q * d)))(st)
+                    f = {'math/add': lambda p, q: p + q, 'math/sub': lambda p, q: p - q, 'math/mul': lambda p, q: p * q,
+                         'math/lt': lambda p, q: p < q, 'math/le': lambda p, q: p <= q}[op]
+                    r = f(x[1], y[1])
+                    r = boolean(r) if op in ('math/lt', 'math/le') else (x[0], r)
+                    return eq(v, r)(st)
+                return conj(conj(ga, gb), arith)
+            if op == 'variable/get':
+                idx = self.node(i)['configuration']['variable']['value'][0]
+                return lambda st: eq(v, st[2].get(idx, NIL))(st)
+            raise ValueError('value operation ' + op)
+        cell = Cell()
+        return cell, call_fresh(lambda v: (cell.set(v), make(v))[1])
+    def input(self, i, sid):
+        src = self.node(i)['values'][sid]
+        if 'node' in src: return self.value(src['node'], src.get('socket', 'value'))
+        return self.literal(src['value'], src['type']), succeed
+    def flow(self, i, socket):
+        f = self.node(i).get('flows', {}).get(socket)
+        return succeed if f is None else self.run(f['node'])
+    def run(self, i):
+        op = self.op(i); n = self.node(i)
+        keys = sorted(n.get('flows', {}).keys())
+        if op == 'flow/sequence': return conj_all([self.flow(i, k) for k in keys])
+        if op == 'flow/choose':
+            g = fail
+            for k in reversed(keys): g = self.flow(i, k) if g is fail else disj(self.flow(i, k), g)
+            return g
+        if op == 'flow/branch':
+            c, gc = self.input(i, 'condition')
+            return conj(gc, disj(conj(eq(c, boolean(True)), self.flow(i, 'true')), conj(eq(c, boolean(False)), self.flow(i, 'false'))))
+        if op == 'debug/log':
+            msg = n['configuration']['message']['value'][0]; terms, goals, fmt, k = [], [], '', 0
+            while k < len(msg):
+                j = msg.find('}', k) if msg[k] == '{' else -1
+                if j < 0: fmt += msg[k]; k += 1; continue
+                t, g = self.input(i, msg[k + 1:j]); terms.append(t); goals.append(g); fmt += '{}'; k = j + 1
+            log = lambda st: unit(st[:3] + (st[3] + ((fmt, terms),),))
+            return conj(conj_all(goals), conj(log, self.flow(i, 'out')))
+        if op == 'variable/set':
+            goals = []
+            for v in n['configuration']['variables']['value']:
+                t, g = self.input(i, str(v)); goals += [g, self.setvar(v, t)]
+            return conj(conj_all(goals), self.flow(i, 'out'))
+        if op in self.G.relations:
+            gi, ev = self.G.relations[op]
+            graph = self.G.khr['graphs'][gi]
+            ids = sorted(graph['events'][ev]['values'].keys())
+            ins = [self.input(i, k) for k in ids]
+            args = {k: t for k, (t, _) in zip(ids, ins)}
+            if op in self.G.tabled:
+                terms = [args[k] for k in ids]
+                call = zzz(lambda: self.G.tabled_call(op, graph, ev, args, terms))
+            else:
+                call = zzz(lambda: self.G.activation(graph, ev, args))
+            return conj(conj_all([g for _, g in ins]), conj(call, self.flow(i, 'out')))
+        if op == 'flow/while':
+            # Re-built every iteration, so each evaluates its values afresh; delayed like a call.
+            def loop():
+                c, gc = self.input(i, 'condition')
+                body, done = self.flow(i, 'loopBody'), self.flow(i, 'completed')
+                return conj(gc, disj(conj(eq(c, boolean(True)), conj(body, zzz(loop))), conj(eq(c, boolean(False)), done)))
+            return zzz(loop)
+        if op == 'flow/switch':
+            sel, gs = self.input(i, 'selection')
+            cases = n.get('configuration', {}).get('cases', {}).get('value', [])
+            g, none = fail, succeed
+            arms = [conj(eq(sel, ('int', int(k))), self.flow(i, str(int(k)))) for k in cases]
+            for k in cases: none = conj(none, neq(sel, ('int', int(k))))
+            arms.append(conj(none, self.flow(i, 'default')))
+            for a in reversed(arms): g = a if g is fail else disj(a, g)
+            return conj(gs, g)
+        if op in ('event/onStart', 'event/receive'): return self.flow(i, 'out')
+        return succeed
+
+class Cell(Var):
+    """A value-site variable, created by call_fresh when its goal runs."""
+    def __init__(self): self.v = None
+    def set(self, v): self.v = v
+    @property
+    def c(self): return self.v.c
+class LazyFresh(Var):
+    def __init__(self, A, i): self.A, self.i = A, i
+    @property
+    def c(self): return self.A.fresh[self.i].c
+
+if __name__ == '__main__':
+    sys.stdout.write(Graphs(json.load(open(sys.argv[1]))).run())

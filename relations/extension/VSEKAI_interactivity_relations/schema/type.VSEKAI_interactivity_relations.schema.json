@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "VSEKAI_interactivity_relations Type Extension",
+    "type": "object",
+    "description": "Marks a custom type of a behavior graph as the logic term type.",
+    "allOf": [ { "$ref": "glTFProperty.schema.json" } ],
+    "properties": {
+        "type": {
+            "type": "string",
+            "const": "term",
+            "description": "The custom type is a logic term."
+        },
+        "extensions": { },
+        "extras": { }
+    },
+    "required": [ "type" ]
+}

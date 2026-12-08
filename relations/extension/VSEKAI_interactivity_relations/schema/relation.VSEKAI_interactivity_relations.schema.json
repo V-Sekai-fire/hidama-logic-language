@@ -1,0 +1,38 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "VSEKAI_interactivity_relations Relation",
+    "type": "object",
+    "description": "A behavior graph called as a relation through the operation it names.",
+    "allOf": [
+        {
+            "$ref": "glTFProperty.schema.json"
+        }
+    ],
+    "properties": {
+        "op": {
+            "type": "string",
+            "pattern": "^relation/.+$",
+            "description": "The operation that calls the relation."
+        },
+        "graph": {
+            "allOf": [
+                {
+                    "$ref": "glTFid.schema.json"
+                }
+            ],
+            "description": "The index of the behavior graph that implements the relation."
+        },
+        "event": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The index of the custom event whose event/receive is the relation's entry."
+        },
+        "extensions": {},
+        "extras": {}
+    },
+    "required": [
+        "op",
+        "graph",
+        "event"
+    ]
+}
