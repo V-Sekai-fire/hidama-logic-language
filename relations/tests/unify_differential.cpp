@@ -18,7 +18,7 @@ enum { TV = 1,
 	TN,
 	TP };
 const int VARS = 24, HEAP = 1 << 22;
-int32_t H[HEAP], R[32], S[1 << 16], C[16], EV[16], K[16], KV[16], MP[16], OC[1 << 16], W[8];
+int32_t H[HEAP], R[32], S[1 << 16], C[16], EV[16], K[16], KV[16], MP[16], OC[1 << 16], W[8], BD[VARS + 8], RS[1 << 16];
 uint64_t rng = 0x9e3779b97f4a7c15ull;
 uint32_t next() {
 	rng ^= rng << 13;
@@ -120,14 +120,24 @@ bool unify(int32_t p_u, int32_t p_v, int32_t *r_s) {
 	}
 	return true;
 }
-// Two substitutions are the same when they hold the same bindings in the same order.
-bool same(int32_t p_a, int32_t p_b) {
-	for (; p_a && p_b; p_a = H[p_a + 2], p_b = H[p_b + 2]) {
-		if (H[p_a] != H[p_b] || H[p_a + 1] != H[p_b + 1]) {
+// The kernel's substitution (a rerooted version) and the reference's (an association list) are the same when
+// every variable is bound to the same term, or unbound in both.
+GlobalParams_0 *gp;
+ComputeVaryingInput *gin;
+bool same(int32_t p_kernel, int32_t p_ref) {
+	R[7] = 5;
+	R[8] = p_kernel;
+	main_0(gin, nullptr, gp);
+	for (int v = 0; v < VARS; v++) {
+		int32_t b = p_ref;
+		while (b && H[b] != v) {
+			b = H[b + 2];
+		}
+		if (BD[v] != (b ? H[b + 1] : 0)) {
 			return false;
 		}
 	}
-	return p_a == p_b;
+	return true;
 }
 } // namespace
 
@@ -144,24 +154,34 @@ int main(int argc, char **argv) {
 	g.KV_0 = { KV, 16 };
 	g.MP_0 = { MP, 16 };
 	g.OC_0 = { OC, sizeof OC / 4 };
+	g.B_0 = { BD, VARS + 8 };
+	g.RS_0 = { RS, sizeof RS / 4 };
 	R[15] = HEAP;
 	R[16] = sizeof S / 4;
 	R[17] = R[18] = R[19] = R[20] = 16;
 	R[21] = sizeof OC / 4;
+	R[22] = VARS + 8;
+	R[23] = sizeof RS / 4;
 	R[14] = plant ? 2 : 0;
 	ComputeVaryingInput in{};
 	in.endGroupID = { 1, 1, 1 };
+	gp = &g;
+	gin = &in;
 	R[7] = 1;
 	R[8] = 64;
 	main_0(&in, nullptr, &g);
 	const int32_t base = R[0];
+	const int32_t empty = H[R[12]]; // the empty version
 	int failures = 0, cases = 0, unified = 0;
 	for (int round = 0; round < 2000; round++) {
+		R[7] = 5; // back to the empty version before the heap that held the others is reused
+		R[8] = empty;
+		main_0(&in, nullptr, &g);
 		R[0] = base;
 		for (int i = 0; i < VARS; i++) {
 			vars[i] = term(TV, i);
 		}
-		int32_t s_kernel = 0, s_ref = 0;
+		int32_t s_kernel = empty, s_ref = 0;
 		for (int step = 0; step < 6; step++, cases++) {
 			const int32_t a = random_term(3), b = random_term(3);
 			int32_t s = s_ref;
@@ -180,7 +200,8 @@ int main(int argc, char **argv) {
 			unified += ok;
 			if ((R[11] == 1) != ok || R[1] != 0 || !same(s_kernel, s_ref)) {
 				failures++;
-				s_kernel = s_ref = 0;
+				s_kernel = empty;
+				s_ref = 0;
 			}
 		}
 	}

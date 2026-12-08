@@ -9,7 +9,13 @@ Pointers become heap indices (0 is null); each recursive routine keeps an explic
 
 Buffers (all int): `W` the program words, `H` the heap, `R` the registers, `S` the term stack (inst, unify,
 key, copy), `C` the stream stack (whnf), `EV` the goal stack (eval), `K` the variant key, `KV` its variables,
-`MP` copy_term's variable map, `OC` the occurs check's stack.
+`MP` copy_term's variable map, `OC` the occurs check's stack, `B` the bindings, `RS` reroot's stack.
+
+The substitution is a persistent array by Baker's rerooting: `B[var]` holds the bindings of one version, the
+root, and every other version is a chain of diffs to it. A version node is `[kind, var, value, next]`: kind 1
+the root (its array is `B`), kind 2 a diff (this version is `next` with `B[var] = value`). A lookup in the root
+is one read; using another version first reroots to it, reversing the diffs on the way, so a search that moves
+one level at a time pays one diff per move. `H[40]` is the empty version.
 
 Heap objects, in words:
   term   [tag, id, lo, hi]          TV id; TI/TF the 64 bits lo, hi; TB/TS id; TP lo = first, hi = rest
@@ -22,11 +28,12 @@ allocation lands while the error unwinds.
 
 Registers: 0 heap top, 1 error (1 memory, 2 budget, 3 bytecode, 4 stream, 5 tabled term), 2 budget, 3 tables,
 4 key length, 5 key variables, 6 map size, 7 command, 8-10 arguments, 11 result, 12 state out, 13 the stream,
-14 planted defects (bit 1 mplus without its swap, bit 2 unify takes a pair's rest first), 15-21 the sizes of
-H, S, C, EV, K, MP, OC.
+14 planted defects (bit 1 mplus without its swap, bit 2 unify takes a pair's rest first), 15-23 the sizes of
+H, S, C, EV, K, MP, OC, B, RS.
 
 Commands: 1 init (R8 heap base; R12 the empty state), 2 start (relation R8, arguments R9, state R10),
-3 next answer (R11 1 with its state in R12, else 0), 4 unify R8 and R9 under the substitution R10.
+3 next answer (R11 1 with its state in R12, else 0), 4 unify R8 and R9 under the substitution R10, 5 reroot
+to version R8 (so `B` holds its bindings, for the host to read).
 -/
 namespace KanrenSlang.Search
 open LeanSlang
@@ -84,6 +91,8 @@ def K := buf "K"
 def KV := buf "KV"
 def MP := buf "MP"
 def OC := buf "OC"
+def B := buf "B"
+def RS := buf "RS"
 def ok0 : E := R 1 =? 0
 
 -- term tags, stream kinds, goals, constants, arithmetic (vkr.h)
@@ -140,20 +149,42 @@ def stfF := fnv "stf" [p "a", { name := "x", ty := F64 }]
   [.declare (.scalar .uint) "lo" none, .declare (.scalar .uint) "hi" none,
    run (c "asuint" [v "x", v "lo", v "hi"]), H (v "a") ≔ c "int" [v "lo"], H (v "a" + 1) ≔ c "int" [v "hi"]]
 
-/-- Follows bindings until an unbound variable or a non-variable. -/
+/-- Make version `v0` the root: reverse the diffs from it to the current root, nearest the root first. -/
+def rerootF :=
+  let sp := v "sp"; let x := v "x"; let d := v "d"; let r := v "r"; let i := v "i"; let old := v "old"
+  fnv "reroot" [p "v0"] [
+    when (H (v "v0") =? 1) [retv],
+    int "sp" 0, int "x" (v "v0"),
+    loop (H x =? 2 &&? ok0) [when (sp >? R 23 - 1) [die 1, retv], RS sp ≔ x, sp ≔ sp + 1, x ≔ H (x + 3)],
+    loop (sp >? 0 &&? ok0) [
+      sp ≔ sp - 1, int "d" (RS sp), int "r" (H (d + 3)), int "i" (H (d + 1)),
+      int "old" (B i), B i ≔ H (d + 2),
+      H r ≔ 2, H (r + 1) ≔ i, H (r + 2) ≔ old, H (r + 3) ≔ d, H d ≔ 1]]
+/-- Follows bindings until an unbound variable or a non-variable: one read per binding, in the root. Version 0
+    is the empty substitution (copy_term's templates, whose variables are never bound). -/
 def walkF :=
-  let t := v "t"; let b := v "b"
+  let t := v "t"; let b := v "b"; let id := v "id"
   fn "walk" [p "t0", p "s"] [
+    when (v "s" !=? 0) [run (c "reroot" [v "s"])],
     int "t" (v "t0"),
     loop (H t =? TV &&? ok0) [
-      int "b" (v "s"),
-      loop (b !=? 0 &&? H b !=? H (t + 1) &&? ok0) [b ≔ H (b + 2)],
+      when (v "s" =? 0) [ret t],
+      int "id" (H (t + 1)),
+      when (id <? 0 ||? id >? R 22 - 1) [ret t],
+      int "b" (B id),
       when (b =? 0) [ret t],
-      t ≔ H (b + 1)],
+      t ≔ b],
     ret t]
+/-- Version `s` with variable `x` bound to `t`: the new version is the root, and `s` becomes a diff to it. -/
 def extF :=
-  let n := v "n"
-  fn "ext" [p "s", p "x", p "t"] [int "n" (c "alloc" [3]), H n ≔ v "x", H (n + 1) ≔ v "t", H (n + 2) ≔ v "s", ret n]
+  let n := v "n"; let s := v "s"; let x := v "x"
+  fn "ext" [p "s", p "x", p "t"] [
+    when (x <? 0 ||? x >? R 22 - 1) [die 1, ret s],
+    run (c "reroot" [s]),
+    int "n" (c "alloc" [4]), H n ≔ 1, H (n + 1) ≔ 0, H (n + 2) ≔ 0, H (n + 3) ≔ 0,
+    int "old" (B x), B x ≔ v "t",
+    H s ≔ 2, H (s + 1) ≔ x, H (s + 2) ≔ v "old", H (s + 3) ≔ n,
+    ret n]
 
 /-- Whether the variable `vid` occurs in `t0` under `s`: the occurs check, so every term stays a finite tree. -/
 def occursF :=
@@ -571,8 +602,9 @@ def mainF (_ : Unit) : SlangFunctionDecl :=
       cond [
         (v "cmd" =? 1, [
           R 0 ≔ R 8, R 1 ≔ 0, R 2 ≔ 200000000, R 3 ≔ 0, R 4 ≔ 0, R 5 ≔ 0, R 6 ≔ 0, int "i" 0,
-          loop (i <? 64) [H i ≔ 0, i ≔ i + 1], H NILT ≔ TN, H SNIL ≔ sNIL,
-          int "st" (c "alloc" [4]), H st ≔ 0, H (st + 1) ≔ 0, H (st + 2) ≔ 0, H (st + 3) ≔ 0, R 12 ≔ st]),
+          loop (i <? 64) [H i ≔ 0, i ≔ i + 1], H NILT ≔ TN, H SNIL ≔ sNIL, H 40 ≔ 1,
+          int "st" (c "alloc" [4]), H st ≔ 40, H (st + 1) ≔ 0, H (st + 2) ≔ 0, H (st + 3) ≔ 0, R 12 ≔ st]),
+        (v "cmd" =? 5, [run (c "reroot" [R 8])]),
         (v "cmd" =? 2, [
           int "q" (c "sn" [sCALL]), H (q + 4) ≔ R 8, H (q + 5) ≔ R 9, H (q + 1) ≔ R 10, R 13 ≔ c "imm" [q]]),
         (v "cmd" =? 3, [
@@ -590,8 +622,8 @@ def bnd (k : Nat) (name : String) : SlangBinding :=
   { name, type := .rwBuf I, binding := some k, space := some 0 }
 
 def searchModule : SlangShaderModule :=
-  { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC"].zipIdx.map fun (n, k) => bnd k n
-    functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, walkF, extF, occursF, unifyF, konstF, instF, skipTermF,
+  { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS"].zipIdx.map fun (n, k) => bnd k n
+    functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, instF, skipTermF,
       skipGoalF, snF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
       keyCopyF, copyTermF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, evalF, whnfF, mainF ()] }
 

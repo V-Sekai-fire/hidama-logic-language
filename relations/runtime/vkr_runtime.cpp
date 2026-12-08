@@ -169,7 +169,10 @@ enum { TV = 1,
 	TN,
 	TP };
 #define NILT 16
+#define BIND_WORDS (1u << 23)
+#define EMPTY_VERSION 40
 static int32_t H[HEAP_WORDS], R[32], S_[1 << 20], C_[1 << 21], EV[1 << 18], K_[1 << 18], KV[1024], MP[8192], OC[1 << 20];
+static int32_t B_[BIND_WORDS], RS[1 << 20]; /* the bindings of the root version, and reroot's stack */
 static GlobalParams_0 G;
 static const char *const why[] = { "", "memory", "budget", "bytecode", "stream", "tabled term" };
 static void kernel(int p_cmd) {
@@ -199,16 +202,19 @@ static const char *sym_text[16384];
 static u32 sym_len[16384];
 
 /* ---- reification and printing ---- */
-static int32_t walk(int32_t p_t, int32_t p_s) {
+/* The kernel's substitution is a rerooted persistent array: make a version the root, then read B. */
+static void reroot(int32_t p_version) {
+	R[8] = p_version;
+	kernel(5);
+}
+static int32_t walk(int32_t p_t, int32_t p_s) { /* p_s must be the root (reroot it first) */
+	(void)p_s;
 	while (H[p_t] == TV) {
-		int32_t b = p_s;
-		while (b && H[b] != H[p_t + 1]) {
-			b = H[b + 2];
-		}
-		if (!b) {
+		const int32_t id = H[p_t + 1];
+		if (id < 0 || (u32)id >= BIND_WORDS || !B_[id]) {
 			return p_t;
 		}
-		p_t = H[b + 1];
+		p_t = B_[id];
 	}
 	return p_t;
 }
@@ -277,6 +283,7 @@ static void print_answer(int32_t p_st) {
 	}
 	nseen = 0;
 	const int32_t s = H[p_st];
+	reroot(s);
 	while (n) {
 		const int32_t l = logs[--n];
 		const char *f = sym_text[H[l]];
@@ -325,6 +332,7 @@ static int32_t keep_term(int32_t p_t, int32_t p_s) {
 }
 /* The world after an answer: its variables, newest binding of each, copied into the other keep area. */
 static int32_t keep_vars(int32_t p_vars, int32_t p_s) {
+	reroot(p_s);
 	keep_side ^= 1;
 	keep_top = 0;
 	int32_t out = 0;
@@ -390,6 +398,7 @@ static int resident(int32_t p_st0) {
 		if (n < 16) {
 			break;
 		}
+		reroot(EMPTY_VERSION); /* before the heap that held the versions is reused */
 		R[0] = mark;
 		R[3] = 0; /* the tables */
 		double t, dt;
@@ -399,7 +408,7 @@ static int resident(int32_t p_st0) {
 		H[args] = float_term(dt);
 		H[args + 1] = float_term(t); /* timeSinceLastTick, timeSinceStart */
 		const int32_t st = halloc(4);
-		H[st] = 0;
+		H[st] = EMPTY_VERSION;
 		H[st + 1] = 0;
 		H[st + 2] = world;
 		H[st + 3] = 0;
@@ -442,6 +451,8 @@ extern "C" int vkr_main(void) {
 	G.KV_0 = { KV, sizeof KV / 4 };
 	G.MP_0 = { MP, sizeof MP / 4 };
 	G.OC_0 = { OC, sizeof OC / 4 };
+	G.B_0 = { B_, BIND_WORDS };
+	G.RS_0 = { RS, sizeof RS / 4 };
 	R[15] = HEAP_WORDS;
 	R[16] = sizeof S_ / 4;
 	R[17] = sizeof C_ / 4;
@@ -449,6 +460,8 @@ extern "C" int vkr_main(void) {
 	R[19] = sizeof K_ / 4;
 	R[20] = sizeof MP / 4;
 	R[21] = sizeof OC / 4;
+	R[22] = BIND_WORDS;
+	R[23] = sizeof RS / 4;
 #ifdef VKR_PLANT_NO_SWAP /* planted for the gate (tests/run_tests.sh): mplus without its swap */
 	R[14] = 1;
 #endif

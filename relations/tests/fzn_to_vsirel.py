@@ -189,8 +189,19 @@ class Out:
             for g in alt[1:]: self.emit(ind + 2, g)
         return ind
 
-    def constraint(self, ind, name, args):
+    def constraint(self, ind, name, args, defined=None):
         T = self.term
+        if name == 'int_lin_eq' and defined:
+            # a defining equation: solve it for the defined variable (its coefficient must be 1 or -1)
+            coefs, xs = self.fz.array(args[0]), [x.strip() for x in self.fz.array(args[1])]
+            if defined not in xs: raise Unsupported('int_lin_eq defines a variable it does not hold')
+            k = xs.index(defined); a = coefs[k].strip()
+            if a not in ('1', '-1'): raise Unsupported('int_lin_eq defines a variable with coefficient ' + a)
+            others = [(c, x) for j, (c, x) in enumerate(zip(coefs, xs)) if j != k]
+            s, ind = self.lin(ind, [c for c, _ in others], [x for _, x in others])
+            c, ind = self.num(ind, args[2])
+            self.emit(ind, '%s == %s - %s' % (T(defined), c, s) if a == '1' else '%s == %s - %s' % (T(defined), s, c))
+            return ind
         if name in ('int_lin_eq', 'int_lin_le', 'int_lin_ne', 'int_lin_lt', 'bool_lin_eq', 'bool_lin_le'):
             s, ind = self.lin(ind, self.fz.array(args[0]), self.fz.array(args[1]))
             c, ind = self.num(ind, args[2])
@@ -263,6 +274,25 @@ def vars_of(fz, args):
     return out
 
 
+def reorder(fz, seq, cons, how):
+    """The enumeration order: 'given' (the solve annotation's, then the declarations'), 'ff' (first fail: the
+    smallest domain first), or 'connected' (next, the variable that completes the most constraints, ties to the
+    smaller domain): a constraint is checked when its last variable is bound, so completing them early prunes."""
+    if how == 'given': return seq
+    size = {v: len(fz.domain(v)) for v in seq}
+    if how == 'ff': return sorted(seq, key=lambda v: (size[v], seq.index(v)))
+    # free variables of each constraint (defined variables are computed, so they are bound by their definition)
+    need = [set(vs) - fz.defined - ({d} if d else set()) for _, _, d, vs in cons]
+    users = {v: [k for k, n in enumerate(need) if v in n] for v in seq}
+    left = [len(n) for n in need]
+    out, rest = [], set(seq)
+    while rest:
+        best = max(rest, key=lambda v: (sum(1 for k in users[v] if left[k] == 1), sum(1 for k in users[v] if left[k] > 0), -size[v], -seq.index(v)))
+        out.append(best); rest.remove(best)
+        for k in users[best]: left[k] -= 1
+    return out
+
+
 def translate(text):
     fz = Fzn(text)
     o = Out(fz)
@@ -271,6 +301,7 @@ def translate(text):
     for v in order:
         if v not in seen and v not in fz.defined: seen.add(v); seq.append(v)
     cons = [(n, a, d, vars_of(fz, a)) for n, a, d in fz.cons]
+    seq = reorder(fz, seq, cons, os.environ.get('VSIREL_ORDER', 'given'))
     done = [False] * len(cons)
     bound = set()
     ind = 4
@@ -286,7 +317,7 @@ def translate(text):
                 if done[k]: continue
                 need = vs - ({d} if d else set())
                 if need <= bound:
-                    ind = o.constraint(ind, n, a); done[k] = True; progress = True
+                    ind = o.constraint(ind, n, a, d); done[k] = True; progress = True
                     if d: bound.add(d)
     place()
     for v in seq:
