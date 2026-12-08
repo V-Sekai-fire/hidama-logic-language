@@ -56,5 +56,9 @@ check "$(cmp -s "$w/untabled" "$w/path_tabled.native" || echo ok)" "planted: wit
 g++ -std=c++17 -O2 -w -I"$SLANG_INCLUDE" "$here/tests/unify_differential.cpp" -o "$w/unify_diff"
 check "$("$w/unify_diff" > /dev/null && echo ok)" "the kernel's unify agrees with microKanren's unify"
 check "$("$w/unify_diff" --plant > /dev/null || echo ok)" "planted: unify taking a pair's rest first changes the substitution"
+# The differential search over random programs (relations/witness, built with `lake build` there), when built.
+if [ -x "$here/witness/.lake/build/bin/relations_witness" ]; then
+	check "$("$here/witness/.lake/build/bin/relations_witness" differential "$B" "$here/tests/reference.py" > "$w/witness" 2>&1 && echo ok)" "plausible-witness-dag finds no program where the pipelines differ"
+fi
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }

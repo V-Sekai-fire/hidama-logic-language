@@ -55,7 +55,9 @@ flow there.
 
 An *answer* is a state at the end of the goal that `event/onStart` starts. Answers are produced in the
 order microKanren gives: depth first within a choice, and alternating between the choices of a
-`flow/choose` whenever a relation call suspends.
+`flow/choose` whenever a relation call suspends. Streams are lazy, as `clojure.core.logic`'s are: a stream is
+computed only as far as it is examined, and a suspended call is resolved (its table looked up or made) when the
+stream it is in next reaches it. Tabling makes this observable, so it is part of the order.
 
 ### Relations
 
@@ -159,7 +161,8 @@ of a tick, is for `answers` answers.
 Every relation is tabled. A call whose input values are a new variant (equal up to a renaming
 of variables) runs the relation and records each answer that is not a variant of one already recorded. A
 later call that is a variant of a recorded call **MUST** reuse the recorded answers, each with fresh
-variables, and **MUST** resume when more are recorded. When every remaining alternative is waiting for
+variables, and **MUST** resume when more are recorded. A reuse reads, oldest first, the answers recorded when it
+starts; answers recorded after that reach it only when it resumes, as in `clojure.core.logic`. When every remaining alternative is waiting for
 answers and none can resume, the search **MUST** end. The flow of a relation **MUST NOT** reach `debug/log` or
 `variable/set`, since a reused answer carries the bindings of its parameters only; effects belong to
 `event/onStart` and `event/onTick`.

@@ -56,24 +56,41 @@ def resumed(w):
             return (lambda: f()) if not rest else (lambda: mplus(f(), Waiting(rest)))
     return None
 
-def mplus(a, b):
+# Streams are lazy as clojure.core.logic's are: an mplus or a bind is Pending until something needs it, and is
+# then computed in place (a Pending is not a delay: it never swaps). Only a delay (a callable, the inverse-eta
+# zzz) interleaves. A delay that is forced is not computed at once either: what it holds is computed when the
+# stream it lands in next reaches it. Laziness is observable through tabling: a call's table is looked up or made,
+# and its master records an answer, only when that part of the stream is examined.
+class Pending:
+    __slots__ = ('f',)
+    def __init__(self, f): self.f = f
+def force(s):
+    while isinstance(s, Pending): s = s.f()
+    return s
+
+def mplus(a, b): return Pending(lambda: mplus_now(a, b))
+def mplus_now(a, b):
+    a = force(a)
     if a == (): return b
     if isinstance(a, Waiting):
         r = resumed(a)
-        if r: return lambda: mplus(b, r())
+        if r: return lambda: mplus(b, Pending(r))
+        b = force(b)
         if isinstance(b, Waiting): return Waiting(b.items + a.items)
         if b == (): return a
-        if callable(b): return lambda: mplus(a, b())
+        if callable(b): return lambda: mplus(a, Pending(b))
         return (b[0], mplus(b[1], a))
-    if callable(a): return lambda: mplus(b, a())
+    if callable(a): return lambda: mplus(b, Pending(a))
     return (a[0], mplus(a[1], b))
-def bind(st, g):
+def bind(st, g): return Pending(lambda: bind_now(st, g))
+def bind_now(st, g):
+    st = force(st)
     if st == (): return mzero
     if isinstance(st, Waiting):
         r = resumed(st)
-        if r: return lambda: bind(r(), g)
+        if r: return lambda: bind(Pending(r), g)
         return Waiting([[c, n, (lambda f=f: bind(f(), g))] for c, n, f in st.items])
-    if callable(st): return lambda: bind(st(), g)
+    if callable(st): return lambda: bind(Pending(st), g)
     return mplus(g(st[0]), bind(st[1], g))
 def eq(u, v):
     def g(st):
@@ -142,7 +159,8 @@ class Graphs:
         stream = zzz(lambda: query)(({}, 0, {}, ()))
         out, n = [], 0
         while self.answers == 0 or n < self.answers:
-            while callable(stream): stream = stream()
+            stream = force(stream)
+            if callable(stream): stream = stream(); continue
             if isinstance(stream, Waiting):
                 r = resumed(stream)
                 if r is None: break  # the fixpoint
@@ -180,16 +198,17 @@ class Graphs:
                     return unit(st2)
                 return bind(self.activation(graph, ev, args)(st), master)
             return reuse(st, self.tables[key], 0)
-        def reuse(st, cache, i):
-            while i < len(cache.answers):
+        def reuse(st, cache, i, end=None):
+            # as core.logic's reuse: the answers recorded when it starts, then a wait for more
+            end = len(cache.answers) if end is None else end
+            while i < end:
                 fresh = {}; ans = [instance(t, fresh, st) for t in cache.answers[i]]; i += 1
                 s = st[0]
                 for a, b in zip(terms, ans):
                     s = None if s is None else unify(a, b, s)
                 if s is not None:
-                    return ((s, st[1] + len(fresh)) + st[2:], reuse(st, cache, i))
-            n = len(cache.answers)
-            return Waiting([[cache, n, lambda: reuse(st, cache, n)]])
+                    return ((s, st[1] + len(fresh)) + st[2:], Pending(lambda i=i: reuse(st, cache, i, end)))
+            return Waiting([[cache, end, lambda: reuse(st, cache, end)]])
         return goal
 
     def show(self, st):

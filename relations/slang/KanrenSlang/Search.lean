@@ -15,7 +15,7 @@ Heap objects, in words:
   term   [tag, id, lo, hi]          TV id; TI/TF the 64 bits lo, hi; TB/TS id; TP lo = first, hi = rest
   sub    [var, term, next]          varb [index, term, next]      log [fmt, n, terms, next]
   state  [sub, counter, vars, log]
-  stream [kind, state, a, b, goal, frame, entry, index, susps, nsusp]
+  stream [kind, state, a, b, goal, frame, entry, index, susps, nsusp]   reuse: b the end of its answers, -1 unread
   entry  [rel, nparams, key, keylen, answers, keys, keylens, count, cap, next]     susp [entry, seen, stream]
 Fixed: `H[8]` a scratch root, `H[16]` the empty list, `H[24]` the empty stream, `H[64..]` where a failed
 allocation lands while the error unwinds.
@@ -496,9 +496,11 @@ def whnfF :=
           ((k =? sNIL ||? k =? sCONS) ||? (k =? sIMM ||? k =? sWAIT), [res ≔ cur, mode ≔ 1]),
           ((k =? sMPLUS ||? k =? sBIND) ||? k =? sMASTER, push k cur 0 ++ [cur ≔ H (cur + 2)]),
           (k =? sREUSE, [
-            -- the consumer's next cached answer, copied with fresh variables and unified with its arguments
+            -- the consumer's next cached answer, copied with fresh variables and unified with its arguments; as
+            -- core.logic's reuse, it reads the answers cached when it starts, and later ones by resuming
             int "e" (H (cur + 6)), int "n" (H (e + 1)), int "found" 0,
-            loop ((found =? 0 &&? H (cur + 7) <? H (e + 7)) &&? ok0) [
+            when (H (cur + 3) <? 0) [H (cur + 3) ≔ H (e + 7)],
+            loop ((found =? 0 &&? H (cur + 7) <? H (cur + 3)) &&? ok0) [
               int "i" (H (cur + 7)), H (cur + 7) ≔ i + 1,
               int "st" (c "dup_state" [H (cur + 1)]), R 6 ≔ 0, int "sub" (H st), int "ok" 1, int "kk" 0,
               loop (kk <? n &&? okv =? 1) [
@@ -508,7 +510,8 @@ def whnfF :=
                 H st ≔ sub, int "nx" (c "sn" [sREUSE]), run (c "cp" [nx, cur, 10]),
                 int "cs" (c "sn" [sCONS]), H (cs + 1) ≔ st, H (cs + 2) ≔ nx, res ≔ cs, mode ≔ 1, found ≔ 1]],
             when (found =? 0) [
-              int "nx" (c "sn" [sREUSE]), run (c "cp" [nx, cur, 10]), res ≔ c "wait1" [e, H (e + 7), nx], mode ≔ 1]]),
+              int "nx" (c "sn" [sREUSE]), run (c "cp" [nx, cur, 10]), H (nx + 3) ≔ v "(-1)",
+              res ≔ c "wait1" [e, H (cur + 3), nx], mode ≔ 1]]),
           (k =? sCALL, [
             int "rel" (H (cur + 4)), int "base" (5 + 3 * rel), int "w0" (W base),
             int "np" (band w0 2147483647), int "ns" (W (base + 1)), int "body" (W (base + 2)),
@@ -516,7 +519,8 @@ def whnfF :=
             iff (w0 <? 0) [
               int "e" (c "table_find" [rel, args, np, H cst]),
               iff (e !=? 0) [
-                int "r" (c "sn" [sREUSE]), H (r + 6) ≔ e, H (r + 7) ≔ 0, H (r + 5) ≔ args, H (r + 1) ≔ cst, cur ≔ r] ([
+                int "r" (c "sn" [sREUSE]), H (r + 6) ≔ e, H (r + 7) ≔ 0, H (r + 5) ≔ args, H (r + 1) ≔ cst,
+                H (r + 3) ≔ v "(-1)", cur ≔ r] ([
                 int "e2" (c "alloc" [10]), H e2 ≔ rel, H (e2 + 1) ≔ np, int "kk" (c "key_copy" []), H (e2 + 2) ≔ kk,
                 H (e2 + 3) ≔ R 4, H (e2 + 4) ≔ 0, H (e2 + 5) ≔ 0, H (e2 + 6) ≔ 0, H (e2 + 7) ≔ 0, H (e2 + 8) ≔ 0,
                 H (e2 + 9) ≔ R 3, R 3 ≔ e2] ++ frameFill ++ [

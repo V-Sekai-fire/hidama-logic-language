@@ -4,7 +4,7 @@
 using namespace SLANG_PRELUDE_NAMESPACE;
 #endif
 
-#line 1168 "out/kanren_search.slang"
+#line 1173 "out/kanren_search.slang"
 struct GlobalParams_0 {
 	RWStructuredBuffer<int32_t> W_0;
 	RWStructuredBuffer<int32_t> H_0;
@@ -18,7 +18,7 @@ struct GlobalParams_0 {
 	RWStructuredBuffer<int32_t> OC_0;
 };
 
-#line 1168
+#line 1173
 struct KernelContext_0 {
 	GlobalParams_0 *globalParams_0;
 };
@@ -3297,181 +3297,193 @@ static int32_t whnf_0(int32_t s0_0, KernelContext_0 *kernelContext_34) {
 						int32_t e_2 = *_S184;
 						int32_t _S185 = *(&(kernelContext_34->globalParams_0->H_0)[*_S184 + int(1)]);
 
-#line 876
+						int32_t _S186 = cur_0 + int(3);
+
+#line 878
+						if ((*(&(kernelContext_34->globalParams_0->H_0)[_S186])) < int(0)) {
+#line 879
+							*(&(kernelContext_34->globalParams_0->H_0)[_S186]) = *(&(kernelContext_34->globalParams_0->H_0)[e_2 + int(7)]);
+
+#line 878
+						}
+
+#line 878
 						sp_18 = int(0);
 
-#line 876
+#line 878
 						mode_3 = mode_2;
 
-#line 876
+#line 878
 						res_3 = res_2;
 
 						for (;;) {
-#line 878
-							bool _S186 = sp_18 == int(0);
+#line 881
+							bool _S187 = sp_18 == int(0);
 
-#line 878
-							_S174 = _S186;
+#line 881
+							_S174 = _S187;
 
-#line 878
-							if (_S186) {
-#line 878
-								_S183 = (*(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(7)])) < (*(&(kernelContext_34->globalParams_0->H_0)[e_2 + int(7)]));
+#line 881
+							if (_S187) {
+#line 881
+								_S183 = (*(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(7)])) < (*(&(kernelContext_34->globalParams_0->H_0)[_S186]));
 
-#line 878
+#line 881
 							} else {
-#line 878
+#line 881
 								_S183 = false;
 
-#line 878
+#line 881
 							}
 
-#line 878
-							bool _S187;
+#line 881
+							bool _S188;
 
-#line 878
+#line 881
 							if (_S183) {
-#line 878
-								_S187 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
+#line 881
+								_S188 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
 
-#line 878
+#line 881
 							} else {
-#line 878
-								_S187 = false;
+#line 881
+								_S188 = false;
 
-#line 878
+#line 881
 							}
 
-#line 878
-							if (_S187) {
+#line 881
+							if (_S188) {
 							} else {
-#line 878
+#line 881
 								break;
 							}
 
-#line 879
-							int32_t _S188 = cur_0 + int(7);
+#line 882
+							int32_t _S189 = cur_0 + int(7);
 
-#line 879
-							int32_t *_S189 = (&(kernelContext_34->globalParams_0->H_0)[_S188]);
+#line 882
+							int32_t *_S190 = (&(kernelContext_34->globalParams_0->H_0)[_S189]);
 
-#line 879
-							int32_t i_10 = *_S189;
-							*(&(kernelContext_34->globalParams_0->H_0)[_S188]) = *_S189 + int(1);
+#line 882
+							int32_t i_10 = *_S190;
+							*(&(kernelContext_34->globalParams_0->H_0)[_S189]) = *_S190 + int(1);
 
-#line 880
-							int32_t _S190 = dup_state_0(*(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(1)]), kernelContext_34);
+#line 883
+							int32_t _S191 = dup_state_0(*(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(1)]), kernelContext_34);
 
 							*(&(kernelContext_34->globalParams_0->R_0)[int(6)]) = int(0);
-							int32_t sub_4 = *(&(kernelContext_34->globalParams_0->H_0)[_S190]);
+							int32_t sub_4 = *(&(kernelContext_34->globalParams_0->H_0)[_S191]);
 
-#line 883
+#line 886
 							kk_0 = int(0);
 
-#line 883
+#line 886
 							cur_1 = int(1);
 
 							for (;;) {
-#line 886
-								bool _S191;
+#line 889
+								bool _S192;
 
-#line 886
+#line 889
 								if (kk_0 < _S185) {
-#line 886
-									_S191 = cur_1 == int(1);
+#line 889
+									_S192 = cur_1 == int(1);
 
-#line 886
+#line 889
 								} else {
-#line 886
-									_S191 = false;
+#line 889
+									_S192 = false;
 
-#line 886
+#line 889
 								}
 
-#line 886
-								if (_S191) {
+#line 889
+								if (_S192) {
 								} else {
-#line 886
+#line 889
 									break;
 								}
 
-#line 886
-								int32_t _S192 = copy_term_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_2 + int(4)]) + i_10 * _S185 + kk_0]), int(0), _S190, int(0), kernelContext_34);
+#line 889
+								int32_t _S193 = copy_term_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_2 + int(4)]) + i_10 * _S185 + kk_0]), int(0), _S191, int(0), kernelContext_34);
 
-#line 886
-								int32_t _S193 = unify_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(5)]) + kk_0]), _S192, &sub_4, kernelContext_34);
+#line 889
+								int32_t _S194 = unify_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(5)]) + kk_0]), _S193, &sub_4, kernelContext_34);
 
-#line 886
+#line 889
 								kk_0 = kk_0 + int(1);
 
-#line 886
-								cur_1 = _S193;
+#line 889
+								cur_1 = _S194;
 
-#line 886
+#line 889
 							}
 
-#line 891
+#line 894
 							if (cur_1 == int(1)) {
-#line 892
-								*(&(kernelContext_34->globalParams_0->H_0)[_S190]) = sub_4;
+#line 895
+								*(&(kernelContext_34->globalParams_0->H_0)[_S191]) = sub_4;
 
-#line 892
-								int32_t _S194 = sn_0(int(8), kernelContext_34);
+#line 895
+								int32_t _S195 = sn_0(int(8), kernelContext_34);
 
-#line 892
-								cp_0(_S194, cur_0, int(10), kernelContext_34);
+#line 895
+								cp_0(_S195, cur_0, int(10), kernelContext_34);
 
-#line 892
-								int32_t _S195 = sn_0(int(2), kernelContext_34);
+#line 895
+								int32_t _S196 = sn_0(int(2), kernelContext_34);
 
-								*(&(kernelContext_34->globalParams_0->H_0)[_S195 + int(1)]) = _S190;
-								*(&(kernelContext_34->globalParams_0->H_0)[_S195 + int(2)]) = _S194;
+								*(&(kernelContext_34->globalParams_0->H_0)[_S196 + int(1)]) = _S191;
+								*(&(kernelContext_34->globalParams_0->H_0)[_S196 + int(2)]) = _S195;
 
-#line 897
+#line 900
 								sp_18 = int(1);
 
-#line 897
+#line 900
 								mode_3 = int(1);
 
-#line 897
-								res_3 = _S195;
+#line 900
+								res_3 = _S196;
 
-#line 891
+#line 894
 							}
 
-#line 878
+#line 881
 						}
 
-#line 903
+#line 906
 						if (_S174) {
-#line 903
-							int32_t _S196 = sn_0(int(8), kernelContext_34);
+#line 906
+							int32_t _S197 = sn_0(int(8), kernelContext_34);
 
-#line 903
-							cp_0(_S196, cur_0, int(10), kernelContext_34);
+#line 906
+							cp_0(_S197, cur_0, int(10), kernelContext_34);
 
-#line 903
-							int32_t _S197 = wait1_0(e_2, *(&(kernelContext_34->globalParams_0->H_0)[e_2 + int(7)]), _S196, kernelContext_34);
+							*(&(kernelContext_34->globalParams_0->H_0)[_S197 + int(3)]) = int(-1);
 
-#line 903
+#line 909
+							int32_t _S198 = wait1_0(e_2, *(&(kernelContext_34->globalParams_0->H_0)[_S186]), _S197, kernelContext_34);
+
+#line 909
 							kk_0 = int(1);
 
-#line 903
-							cur_1 = _S197;
+#line 909
+							cur_1 = _S198;
 
-#line 903
+#line 906
 						} else {
-#line 903
+#line 906
 							kk_0 = mode_3;
 
-#line 903
+#line 906
 							cur_1 = res_3;
 
-#line 903
+#line 906
 						}
 
 #line 850
-						int32_t _S198 = cur_1;
+						int32_t _S199 = cur_1;
 
 #line 850
 						mode_3 = kk_0;
@@ -3480,216 +3492,217 @@ static int32_t whnf_0(int32_t s0_0, KernelContext_0 *kernelContext_34) {
 						cur_1 = cur_0;
 
 #line 850
-						res_3 = _S198;
+						res_3 = _S199;
 
 #line 874
 					} else {
-#line 910
+#line 914
 						if (k_4 == int(6)) {
-#line 911
-							int32_t *_S199 = (&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(4)]);
+#line 915
+							int32_t *_S200 = (&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(4)]);
 
-#line 911
-							int32_t rel_1 = *_S199;
-							int32_t base_0 = int(5) + int(3) * *_S199;
-							int32_t *_S200 = (&(kernelContext_34->globalParams_0->W_0)[base_0]);
-							int32_t np_0 = (*_S200) & int(2147483647);
+#line 915
+							int32_t rel_1 = *_S200;
+							int32_t base_0 = int(5) + int(3) * *_S200;
+							int32_t *_S201 = (&(kernelContext_34->globalParams_0->W_0)[base_0]);
+							int32_t np_0 = (*_S201) & int(2147483647);
 							int32_t ns_0 = *(&(kernelContext_34->globalParams_0->W_0)[base_0 + int(1)]);
 							int32_t body_0 = *(&(kernelContext_34->globalParams_0->W_0)[base_0 + int(2)]);
 							int32_t args_2 = *(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(5)]);
 							int32_t cst_0 = *(&(kernelContext_34->globalParams_0->H_0)[cur_0 + int(1)]);
-							if ((*_S200) < int(0)) {
-#line 919
-								int32_t _S201 = table_find_0(rel_1, args_2, np_0, *(&(kernelContext_34->globalParams_0->H_0)[cst_0]), kernelContext_34);
+							if ((*_S201) < int(0)) {
+#line 923
+								int32_t _S202 = table_find_0(rel_1, args_2, np_0, *(&(kernelContext_34->globalParams_0->H_0)[cst_0]), kernelContext_34);
 
-								if (_S201 != int(0)) {
-#line 921
-									int32_t _S202 = sn_0(int(8), kernelContext_34);
+								if (_S202 != int(0)) {
+#line 925
+									int32_t _S203 = sn_0(int(8), kernelContext_34);
 
-									*(&(kernelContext_34->globalParams_0->H_0)[_S202 + int(6)]) = _S201;
-									*(&(kernelContext_34->globalParams_0->H_0)[_S202 + int(7)]) = int(0);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S202 + int(5)]) = args_2;
-									*(&(kernelContext_34->globalParams_0->H_0)[_S202 + int(1)]) = cst_0;
-
-#line 926
-									cur_1 = _S202;
-
-#line 921
-								} else {
-#line 921
-									int32_t _S203 = alloc_0(int(10), kernelContext_34);
-
-#line 930
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203]) = rel_1;
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(1)]) = np_0;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(6)]) = _S202;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(7)]) = int(0);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(5)]) = args_2;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(1)]) = cst_0;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(3)]) = int(-1);
 
 #line 931
-									int32_t _S204 = key_copy_0(kernelContext_34);
+									cur_1 = _S203;
 
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(2)]) = _S204;
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(3)]) = *(&(kernelContext_34->globalParams_0->R_0)[int(4)]);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(4)]) = int(0);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(5)]) = int(0);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(6)]) = int(0);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(7)]) = int(0);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(8)]) = int(0);
-									*(&(kernelContext_34->globalParams_0->H_0)[_S203 + int(9)]) = *(&(kernelContext_34->globalParams_0->R_0)[int(3)]);
-									*(&(kernelContext_34->globalParams_0->R_0)[int(3)]) = _S203;
+#line 925
+								} else {
+#line 925
+									int32_t _S204 = alloc_0(int(10), kernelContext_34);
 
-#line 941
-									int32_t _S205 = alloc_0(ns_0 + int(1), kernelContext_34);
+#line 935
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204]) = rel_1;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(1)]) = np_0;
 
-#line 941
-									int32_t _S206 = dup_state_0(cst_0, kernelContext_34);
+#line 936
+									int32_t _S205 = key_copy_0(kernelContext_34);
 
-#line 941
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(2)]) = _S205;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(3)]) = *(&(kernelContext_34->globalParams_0->R_0)[int(4)]);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(4)]) = int(0);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(5)]) = int(0);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(6)]) = int(0);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(7)]) = int(0);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(8)]) = int(0);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S204 + int(9)]) = *(&(kernelContext_34->globalParams_0->R_0)[int(3)]);
+									*(&(kernelContext_34->globalParams_0->R_0)[int(3)]) = _S204;
+
+#line 946
+									int32_t _S206 = alloc_0(ns_0 + int(1), kernelContext_34);
+
+#line 946
+									int32_t _S207 = dup_state_0(cst_0, kernelContext_34);
+
+#line 946
 									res_3 = int(0);
 
 									for (;;) {
-#line 945
+#line 950
 										if (res_3 < ns_0) {
-#line 945
+#line 950
 											_S183 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
 
-#line 945
+#line 950
 										} else {
-#line 945
+#line 950
 											_S183 = false;
 
-#line 945
+#line 950
 										}
 
-#line 945
+#line 950
 										if (_S183) {
 										} else {
-#line 945
+#line 950
 											break;
 										}
 
-#line 946
+#line 951
 										if (res_3 < np_0) {
-#line 947
-											*(&(kernelContext_34->globalParams_0->H_0)[_S205 + res_3]) = *(&(kernelContext_34->globalParams_0->H_0)[args_2 + res_3]);
+#line 952
+											*(&(kernelContext_34->globalParams_0->H_0)[_S206 + res_3]) = *(&(kernelContext_34->globalParams_0->H_0)[args_2 + res_3]);
 
-#line 946
+#line 951
 										} else {
-#line 946
-											int32_t _S207 = mk_0(int(1), kernelContext_34);
+#line 951
+											int32_t _S208 = mk_0(int(1), kernelContext_34);
 
-											int32_t _S208 = _S206 + int(1);
+											int32_t _S209 = _S207 + int(1);
 
-#line 950
-											*(&(kernelContext_34->globalParams_0->H_0)[_S207 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[_S208]);
-											*(&(kernelContext_34->globalParams_0->H_0)[_S208]) = *(&(kernelContext_34->globalParams_0->H_0)[_S208]) + int(1);
-											*(&(kernelContext_34->globalParams_0->H_0)[_S205 + res_3]) = _S207;
+#line 955
+											*(&(kernelContext_34->globalParams_0->H_0)[_S208 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[_S209]);
+											*(&(kernelContext_34->globalParams_0->H_0)[_S209]) = *(&(kernelContext_34->globalParams_0->H_0)[_S209]) + int(1);
+											*(&(kernelContext_34->globalParams_0->H_0)[_S206 + res_3]) = _S208;
 
-#line 946
+#line 951
 										}
 
-#line 946
+#line 951
 										res_3 = res_3 + int(1);
 
-#line 945
+#line 950
 									}
 
-#line 945
-									int32_t _S209 = sn_0(int(9), kernelContext_34);
+#line 950
+									int32_t _S210 = sn_0(int(9), kernelContext_34);
 
-#line 945
-									int32_t _S210 = eval_0(body_0, _S205, _S206, kernelContext_34);
+#line 950
+									int32_t _S211 = eval_0(body_0, _S206, _S207, kernelContext_34);
 
-#line 958
-									*(&(kernelContext_34->globalParams_0->H_0)[_S209 + int(2)]) = _S210;
-									*(&(kernelContext_34->globalParams_0->H_0)[_S209 + int(6)]) = _S203;
-									*(&(kernelContext_34->globalParams_0->H_0)[_S209 + int(5)]) = args_2;
+#line 963
+									*(&(kernelContext_34->globalParams_0->H_0)[_S210 + int(2)]) = _S211;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S210 + int(6)]) = _S204;
+									*(&(kernelContext_34->globalParams_0->H_0)[_S210 + int(5)]) = args_2;
 
-#line 960
-									cur_1 = _S209;
+#line 965
+									cur_1 = _S210;
 
-#line 921
+#line 925
 								}
 
-#line 919
+#line 923
 							} else {
-#line 919
-								int32_t _S211 = alloc_0(ns_0 + int(1), kernelContext_34);
+#line 923
+								int32_t _S212 = alloc_0(ns_0 + int(1), kernelContext_34);
 
-#line 919
-								int32_t _S212 = dup_state_0(cst_0, kernelContext_34);
+#line 923
+								int32_t _S213 = dup_state_0(cst_0, kernelContext_34);
 
-#line 919
+#line 923
 								res_3 = int(0);
 
-#line 967
+#line 972
 								for (;;) {
-#line 967
+#line 972
 									if (res_3 < ns_0) {
-#line 967
+#line 972
 										_S183 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
 
-#line 967
+#line 972
 									} else {
-#line 967
+#line 972
 										_S183 = false;
 
-#line 967
+#line 972
 									}
 
-#line 967
+#line 972
 									if (_S183) {
 									} else {
-#line 967
+#line 972
 										break;
 									}
 
-#line 968
+#line 973
 									if (res_3 < np_0) {
-#line 969
-										*(&(kernelContext_34->globalParams_0->H_0)[_S211 + res_3]) = *(&(kernelContext_34->globalParams_0->H_0)[args_2 + res_3]);
+#line 974
+										*(&(kernelContext_34->globalParams_0->H_0)[_S212 + res_3]) = *(&(kernelContext_34->globalParams_0->H_0)[args_2 + res_3]);
 
-#line 968
+#line 973
 									} else {
-#line 968
-										int32_t _S213 = mk_0(int(1), kernelContext_34);
+#line 973
+										int32_t _S214 = mk_0(int(1), kernelContext_34);
 
-										int32_t _S214 = _S212 + int(1);
+										int32_t _S215 = _S213 + int(1);
 
-#line 972
-										*(&(kernelContext_34->globalParams_0->H_0)[_S213 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[_S214]);
-										*(&(kernelContext_34->globalParams_0->H_0)[_S214]) = *(&(kernelContext_34->globalParams_0->H_0)[_S214]) + int(1);
-										*(&(kernelContext_34->globalParams_0->H_0)[_S211 + res_3]) = _S213;
+#line 977
+										*(&(kernelContext_34->globalParams_0->H_0)[_S214 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[_S215]);
+										*(&(kernelContext_34->globalParams_0->H_0)[_S215]) = *(&(kernelContext_34->globalParams_0->H_0)[_S215]) + int(1);
+										*(&(kernelContext_34->globalParams_0->H_0)[_S212 + res_3]) = _S214;
 
-#line 968
+#line 973
 									}
 
-#line 968
+#line 973
 									res_3 = res_3 + int(1);
 
-#line 967
+#line 972
 								}
 
-#line 967
-								int32_t _S215 = eval_0(body_0, _S211, _S212, kernelContext_34);
+#line 972
+								int32_t _S216 = eval_0(body_0, _S212, _S213, kernelContext_34);
 
-#line 967
-								cur_1 = _S215;
+#line 972
+								cur_1 = _S216;
 
-#line 919
+#line 923
 							}
 
-#line 910
+#line 914
 						} else {
-#line 910
+#line 914
 							die_0(int(4), kernelContext_34);
 
-#line 982
+#line 987
 							return int(24);
 						}
 
-#line 982
+#line 987
 						mode_3 = mode_2;
 
-#line 982
+#line 987
 						res_3 = res_2;
 
 #line 874
@@ -3706,681 +3719,681 @@ static int32_t whnf_0(int32_t s0_0, KernelContext_0 *kernelContext_34) {
 
 #line 852
 		} else {
-#line 988
+#line 993
 			if (sp_17 == int(0)) {
-#line 989
+#line 994
 				return res_2;
 			}
 			int32_t sp_19 = sp_17 - int(3);
-			int32_t *_S216 = (&(kernelContext_34->globalParams_0->C_0)[sp_19]);
+			int32_t *_S217 = (&(kernelContext_34->globalParams_0->C_0)[sp_19]);
 
-#line 992
-			int32_t fk_1 = *_S216;
-			int32_t _S217 = sp_19 + int(1);
+#line 997
+			int32_t fk_1 = *_S217;
+			int32_t _S218 = sp_19 + int(1);
 
-#line 993
-			int32_t node_0 = *(&(kernelContext_34->globalParams_0->C_0)[_S217]);
-			int32_t _S218 = sp_19 + int(2);
+#line 998
+			int32_t node_0 = *(&(kernelContext_34->globalParams_0->C_0)[_S218]);
+			int32_t _S219 = sp_19 + int(2);
 
-#line 994
-			int32_t saved_0 = *(&(kernelContext_34->globalParams_0->C_0)[_S218]);
+#line 999
+			int32_t saved_0 = *(&(kernelContext_34->globalParams_0->C_0)[_S219]);
 
 			int32_t ak_0 = *(&(kernelContext_34->globalParams_0->H_0)[res_2]);
-			if ((*_S216) == int(4)) {
-#line 998
+			if ((*_S217) == int(4)) {
+#line 1003
 				if (ak_0 == int(1)) {
-#line 999
-					int32_t *_S219 = (&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]);
+#line 1004
+					int32_t *_S220 = (&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]);
 
-#line 999
+#line 1004
 					mode_3 = int(0);
 
-#line 999
-					cur_1 = *_S219;
+#line 1004
+					cur_1 = *_S220;
 
-#line 999
+#line 1004
 					sp_18 = sp_19;
 
-#line 999
+#line 1004
 					res_3 = res_2;
 
-#line 998
+#line 1003
 				} else {
 					if (ak_0 == int(7)) {
-#line 1002
-						int32_t _S220 = wait_resume_0(res_2, kernelContext_34);
+#line 1007
+						int32_t _S221 = wait_resume_0(res_2, kernelContext_34);
 
-						if (_S220 != int(0)) {
-#line 1004
-							int32_t _S221 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), _S220, kernelContext_34);
+						if (_S221 != int(0)) {
+#line 1009
+							int32_t _S222 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), _S221, kernelContext_34);
 
-#line 1004
-							int32_t _S222 = imm_0(_S221, kernelContext_34);
+#line 1009
+							int32_t _S223 = imm_0(_S222, kernelContext_34);
 
-#line 1004
+#line 1009
 							mode_3 = mode_2;
 
-#line 1004
+#line 1009
 							cur_1 = cur_0;
 
-#line 1004
+#line 1009
 							sp_18 = sp_19;
 
-#line 1004
-							res_3 = _S222;
+#line 1009
+							res_3 = _S223;
 
-#line 1004
+#line 1009
 						} else {
-							int32_t _S223 = sp_19 + int(3);
+							int32_t _S224 = sp_19 + int(3);
 
-#line 1007
-							if (_S223 > (*(&(kernelContext_34->globalParams_0->R_0)[int(17)]))) {
-#line 1007
+#line 1012
+							if (_S224 > (*(&(kernelContext_34->globalParams_0->R_0)[int(17)]))) {
+#line 1012
 								die_0(int(1), kernelContext_34);
 
 								return int(24);
 							}
 							*(&(kernelContext_34->globalParams_0->C_0)[sp_19]) = int(20);
-							*(&(kernelContext_34->globalParams_0->C_0)[_S217]) = node_0;
-							*(&(kernelContext_34->globalParams_0->C_0)[_S218]) = res_2;
+							*(&(kernelContext_34->globalParams_0->C_0)[_S218]) = node_0;
+							*(&(kernelContext_34->globalParams_0->C_0)[_S219]) = res_2;
 
-							int32_t *_S224 = (&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]);
+							int32_t *_S225 = (&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]);
 
-#line 1015
+#line 1020
 							mode_3 = int(0);
 
-#line 1015
-							cur_1 = *_S224;
+#line 1020
+							cur_1 = *_S225;
 
-#line 1015
-							sp_18 = _S223;
+#line 1020
+							sp_18 = _S224;
 
-#line 1015
+#line 1020
 							res_3 = res_2;
 
-#line 1004
+#line 1009
 						}
 
-#line 1002
+#line 1007
 					} else {
-#line 1019
+#line 1024
 						if (ak_0 == int(3)) {
-#line 1020
+#line 1025
 							if (((*(&(kernelContext_34->globalParams_0->R_0)[int(14)])) & int(1)) == int(0)) {
-#line 1020
-								int32_t _S225 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), kernelContext_34);
+#line 1025
+								int32_t _S226 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), kernelContext_34);
 
-#line 1020
-								int32_t _S226 = imm_0(_S225, kernelContext_34);
+#line 1025
+								int32_t _S227 = imm_0(_S226, kernelContext_34);
 
-#line 1020
-								res_3 = _S226;
+#line 1025
+								res_3 = _S227;
 
-#line 1020
+#line 1025
 							} else {
-#line 1020
-								int32_t _S227 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), kernelContext_34);
+#line 1025
+								int32_t _S228 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), kernelContext_34);
 
-#line 1020
-								int32_t _S228 = imm_0(_S227, kernelContext_34);
+#line 1025
+								int32_t _S229 = imm_0(_S228, kernelContext_34);
 
-#line 1020
-								res_3 = _S228;
+#line 1025
+								res_3 = _S229;
 
-#line 1020
+#line 1025
 							}
 
-#line 1019
+#line 1024
 						} else {
-#line 1019
-							int32_t _S229 = sn_0(int(2), kernelContext_34);
+#line 1024
+							int32_t _S230 = sn_0(int(2), kernelContext_34);
 
-#line 1027
-							*(&(kernelContext_34->globalParams_0->H_0)[_S229 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]);
+#line 1032
+							*(&(kernelContext_34->globalParams_0->H_0)[_S230 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]);
 
-#line 1027
-							int32_t _S230 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), kernelContext_34);
+#line 1032
+							int32_t _S231 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(3)]), kernelContext_34);
 
-							*(&(kernelContext_34->globalParams_0->H_0)[_S229 + int(2)]) = _S230;
+							*(&(kernelContext_34->globalParams_0->H_0)[_S230 + int(2)]) = _S231;
 
-#line 1029
-							res_3 = _S229;
+#line 1034
+							res_3 = _S230;
 
-#line 1019
+#line 1024
 						}
 
-#line 1019
+#line 1024
 						mode_3 = mode_2;
 
-#line 1019
+#line 1024
 						cur_1 = cur_0;
 
-#line 1019
+#line 1024
 						sp_18 = sp_19;
 
-#line 1002
+#line 1007
 					}
 
-#line 998
+#line 1003
 				}
 
-#line 997
+#line 1002
 			} else {
-#line 1035
+#line 1040
 				if (fk_1 == int(20)) {
-#line 1036
+#line 1041
 					if (ak_0 == int(7)) {
-#line 1036
-						int32_t _S231 = wait_merge_0(res_2, saved_0, kernelContext_34);
+#line 1041
+						int32_t _S232 = wait_merge_0(res_2, saved_0, kernelContext_34);
 
-#line 1036
-						res_3 = _S231;
+#line 1041
+						res_3 = _S232;
 
-#line 1036
+#line 1041
 					} else {
 						if (ak_0 == int(1)) {
-#line 1039
+#line 1044
 							res_3 = saved_0;
 
-#line 1039
+#line 1044
 						} else {
 							if (ak_0 == int(3)) {
-#line 1042
-								int32_t _S232 = mplus_0(saved_0, *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), kernelContext_34);
+#line 1047
+								int32_t _S233 = mplus_0(saved_0, *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), kernelContext_34);
 
-#line 1042
-								int32_t _S233 = imm_0(_S232, kernelContext_34);
+#line 1047
+								int32_t _S234 = imm_0(_S233, kernelContext_34);
 
-#line 1042
-								res_3 = _S233;
-
-#line 1042
-							} else {
-#line 1042
-								int32_t _S234 = sn_0(int(2), kernelContext_34);
-
-								*(&(kernelContext_34->globalParams_0->H_0)[_S234 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]);
-
-#line 1046
-								int32_t _S235 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), saved_0, kernelContext_34);
-
-								*(&(kernelContext_34->globalParams_0->H_0)[_S234 + int(2)]) = _S235;
-
-#line 1048
+#line 1047
 								res_3 = _S234;
 
-#line 1042
+#line 1047
+							} else {
+#line 1047
+								int32_t _S235 = sn_0(int(2), kernelContext_34);
+
+								*(&(kernelContext_34->globalParams_0->H_0)[_S235 + int(1)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]);
+
+#line 1051
+								int32_t _S236 = mplus_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), saved_0, kernelContext_34);
+
+								*(&(kernelContext_34->globalParams_0->H_0)[_S235 + int(2)]) = _S236;
+
+#line 1053
+								res_3 = _S235;
+
+#line 1047
 							}
 
-#line 1039
+#line 1044
 						}
 
-#line 1036
+#line 1041
 					}
 
-#line 1036
+#line 1041
 					mode_3 = mode_2;
 
-#line 1036
+#line 1041
 					cur_1 = cur_0;
 
-#line 1035
+#line 1040
 				} else {
-#line 1054
+#line 1059
 					if (fk_1 == int(5)) {
-#line 1055
+#line 1060
 						int32_t g_1 = *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(4)]);
 						int32_t f_2 = *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(5)]);
 						if (ak_0 == int(1)) {
-#line 1057
+#line 1062
 							mode_3 = mode_2;
 
-#line 1057
+#line 1062
 							cur_1 = cur_0;
 
-#line 1057
+#line 1062
 							res_3 = int(24);
 
-#line 1057
+#line 1062
 						} else {
 							if (ak_0 == int(3)) {
-#line 1060
-								int32_t _S236 = bind_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), g_1, f_2, kernelContext_34);
+#line 1065
+								int32_t _S237 = bind_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), g_1, f_2, kernelContext_34);
 
-#line 1060
-								int32_t _S237 = imm_0(_S236, kernelContext_34);
+#line 1065
+								int32_t _S238 = imm_0(_S237, kernelContext_34);
 
-#line 1060
+#line 1065
 								mode_3 = mode_2;
 
-#line 1060
+#line 1065
 								cur_1 = cur_0;
 
-#line 1060
-								res_3 = _S237;
+#line 1065
+								res_3 = _S238;
 
-#line 1060
+#line 1065
 							} else {
 								if (ak_0 == int(7)) {
-#line 1063
-									int32_t _S238 = wait_resume_0(res_2, kernelContext_34);
+#line 1068
+									int32_t _S239 = wait_resume_0(res_2, kernelContext_34);
 
-									if (_S238 != int(0)) {
-#line 1065
-										int32_t _S239 = bind_0(_S238, g_1, f_2, kernelContext_34);
+									if (_S239 != int(0)) {
+#line 1070
+										int32_t _S240 = bind_0(_S239, g_1, f_2, kernelContext_34);
 
-#line 1065
-										int32_t _S240 = imm_0(_S239, kernelContext_34);
+#line 1070
+										int32_t _S241 = imm_0(_S240, kernelContext_34);
 
-#line 1065
-										res_3 = _S240;
-
-#line 1065
-									} else {
-#line 1065
-										int32_t _S241 = wait_map_0(res_2, int(5), g_1, f_2, int(0), kernelContext_34);
-
-#line 1065
+#line 1070
 										res_3 = _S241;
 
-#line 1065
+#line 1070
+									} else {
+#line 1070
+										int32_t _S242 = wait_map_0(res_2, int(5), g_1, f_2, int(0), kernelContext_34);
+
+#line 1070
+										res_3 = _S242;
+
+#line 1070
 									}
 
-#line 1065
+#line 1070
 									mode_3 = mode_2;
 
-#line 1065
+#line 1070
 									cur_1 = cur_0;
 
-#line 1063
+#line 1068
 								} else {
-#line 1063
-									int32_t _S242 = eval_0(g_1, f_2, *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]), kernelContext_34);
+#line 1068
+									int32_t _S243 = eval_0(g_1, f_2, *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]), kernelContext_34);
 
-#line 1063
-									int32_t _S243 = bind_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), g_1, f_2, kernelContext_34);
+#line 1068
+									int32_t _S244 = bind_0(*(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]), g_1, f_2, kernelContext_34);
 
-#line 1063
-									int32_t _S244 = mplus_0(_S242, _S243, kernelContext_34);
+#line 1068
+									int32_t _S245 = mplus_0(_S243, _S244, kernelContext_34);
 
-#line 1063
+#line 1068
 									mode_3 = int(0);
 
-#line 1063
-									cur_1 = _S244;
+#line 1068
+									cur_1 = _S245;
 
-#line 1063
+#line 1068
 									res_3 = res_2;
 
-#line 1063
+#line 1068
 								}
 
-#line 1060
+#line 1065
 							}
 
-#line 1057
+#line 1062
 						}
 
-#line 1054
+#line 1059
 					} else {
-#line 1079
+#line 1084
 						if (ak_0 == int(1)) {
-#line 1079
+#line 1084
 							mode_3 = mode_2;
 
-#line 1079
+#line 1084
 							cur_1 = cur_0;
 
-#line 1079
+#line 1084
 							res_3 = int(24);
 
-#line 1079
+#line 1084
 						} else {
 							if (ak_0 == int(3)) {
-#line 1082
-								int32_t _S245 = sn_0(int(9), kernelContext_34);
+#line 1087
+								int32_t _S246 = sn_0(int(9), kernelContext_34);
 
-#line 1082
-								cp_0(_S245, node_0, int(10), kernelContext_34);
+#line 1087
+								cp_0(_S246, node_0, int(10), kernelContext_34);
 
-								*(&(kernelContext_34->globalParams_0->H_0)[_S245 + int(2)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]);
+								*(&(kernelContext_34->globalParams_0->H_0)[_S246 + int(2)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]);
 
-#line 1085
-								int32_t _S246 = imm_0(_S245, kernelContext_34);
+#line 1090
+								int32_t _S247 = imm_0(_S246, kernelContext_34);
 
-#line 1085
+#line 1090
 								mode_3 = mode_2;
 
-#line 1085
+#line 1090
 								cur_1 = cur_0;
 
-#line 1085
-								res_3 = _S246;
+#line 1090
+								res_3 = _S247;
 
-#line 1082
+#line 1087
 							} else {
 								if (ak_0 == int(7)) {
-#line 1088
-									int32_t _S247 = wait_resume_0(res_2, kernelContext_34);
-
-									if (_S247 != int(0)) {
-#line 1090
-										int32_t _S248 = sn_0(int(9), kernelContext_34);
-
-#line 1090
-										cp_0(_S248, node_0, int(10), kernelContext_34);
-
-										*(&(kernelContext_34->globalParams_0->H_0)[_S248 + int(2)]) = _S247;
-
 #line 1093
-										int32_t _S249 = imm_0(_S248, kernelContext_34);
+									int32_t _S248 = wait_resume_0(res_2, kernelContext_34);
 
-#line 1093
-										res_3 = _S249;
+									if (_S248 != int(0)) {
+#line 1095
+										int32_t _S249 = sn_0(int(9), kernelContext_34);
 
-#line 1090
-									} else {
-#line 1090
-										int32_t _S250 = wait_map_0(res_2, int(9), int(0), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(5)]), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(6)]), kernelContext_34);
+#line 1095
+										cp_0(_S249, node_0, int(10), kernelContext_34);
 
-#line 1090
+										*(&(kernelContext_34->globalParams_0->H_0)[_S249 + int(2)]) = _S248;
+
+#line 1098
+										int32_t _S250 = imm_0(_S249, kernelContext_34);
+
+#line 1098
 										res_3 = _S250;
 
-#line 1090
+#line 1095
+									} else {
+#line 1095
+										int32_t _S251 = wait_map_0(res_2, int(9), int(0), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(5)]), *(&(kernelContext_34->globalParams_0->H_0)[node_0 + int(6)]), kernelContext_34);
+
+#line 1095
+										res_3 = _S251;
+
+#line 1095
 									}
 
-#line 1090
+#line 1095
 									mode_3 = mode_2;
 
-#line 1090
+#line 1095
 									cur_1 = cur_0;
 
-#line 1088
+#line 1093
 								} else {
-#line 1088
-									int32_t _S251 = sn_0(int(9), kernelContext_34);
+#line 1093
+									int32_t _S252 = sn_0(int(9), kernelContext_34);
 
-#line 1088
-									cp_0(_S251, node_0, int(10), kernelContext_34);
-
-#line 1101
-									*(&(kernelContext_34->globalParams_0->H_0)[_S251 + int(2)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]);
-									int32_t *_S252 = (&(kernelContext_34->globalParams_0->H_0)[node_0 + int(6)]);
-
-#line 1102
-									int32_t e_3 = *_S252;
-									int32_t *_S253 = (&(kernelContext_34->globalParams_0->H_0)[*_S252 + int(1)]);
-
-#line 1103
-									int32_t n_6 = *_S253;
-									int32_t *_S254 = (&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]);
-
-#line 1104
-									int32_t ast_0 = *_S254;
-									int32_t *_S255 = (&(kernelContext_34->globalParams_0->H_0)[*_S254]);
-
-#line 1105
-									int32_t asub_0 = *_S255;
-									int32_t _S256 = node_0 + int(5);
+#line 1093
+									cp_0(_S252, node_0, int(10), kernelContext_34);
 
 #line 1106
-									key_args_0(*(&(kernelContext_34->globalParams_0->H_0)[_S256]), *_S253, *_S255, kernelContext_34);
+									*(&(kernelContext_34->globalParams_0->H_0)[_S252 + int(2)]) = *(&(kernelContext_34->globalParams_0->H_0)[res_2 + int(2)]);
+									int32_t *_S253 = (&(kernelContext_34->globalParams_0->H_0)[node_0 + int(6)]);
 
-#line 1106
+#line 1107
+									int32_t e_3 = *_S253;
+									int32_t *_S254 = (&(kernelContext_34->globalParams_0->H_0)[*_S253 + int(1)]);
+
+#line 1108
+									int32_t n_6 = *_S254;
+									int32_t *_S255 = (&(kernelContext_34->globalParams_0->H_0)[res_2 + int(1)]);
+
+#line 1109
+									int32_t ast_0 = *_S255;
+									int32_t *_S256 = (&(kernelContext_34->globalParams_0->H_0)[*_S255]);
+
+#line 1110
+									int32_t asub_0 = *_S256;
+									int32_t _S257 = node_0 + int(5);
+
+#line 1111
+									key_args_0(*(&(kernelContext_34->globalParams_0->H_0)[_S257]), *_S254, *_S256, kernelContext_34);
+
+#line 1111
 									sp_18 = int(0);
 
-#line 1106
+#line 1111
 									kk_0 = int(0);
 
 									for (;;) {
-#line 1109
-										int32_t _S257 = e_3 + int(7);
+#line 1114
+										int32_t _S258 = e_3 + int(7);
 
-#line 1109
-										_S175 = _S257;
+#line 1114
+										_S175 = _S258;
 
-#line 1109
-										if (sp_18 < (*(&(kernelContext_34->globalParams_0->H_0)[_S257]))) {
-#line 1109
+#line 1114
+										if (sp_18 < (*(&(kernelContext_34->globalParams_0->H_0)[_S258]))) {
+#line 1114
 											_S176 = kk_0 == int(0);
 
-#line 1109
+#line 1114
 										} else {
-#line 1109
+#line 1114
 											_S176 = false;
 
-#line 1109
+#line 1114
 										}
 
-#line 1109
+#line 1114
 										if (_S176) {
 										} else {
-#line 1109
+#line 1114
 											break;
 										}
 
-#line 1109
-										int32_t _S258 = key_eq_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) + sp_18]), *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) + sp_18]), kernelContext_34);
+#line 1114
+										int32_t _S259 = key_eq_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) + sp_18]), *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) + sp_18]), kernelContext_34);
 
-#line 1109
+#line 1114
 										sp_18 = sp_18 + int(1);
 
-#line 1109
-										kk_0 = _S258;
+#line 1114
+										kk_0 = _S259;
 
-#line 1109
+#line 1114
 									}
 
 									if (kk_0 == int(1)) {
-#line 1113
+#line 1118
 										mode_3 = int(0);
 
-#line 1113
-										cur_1 = _S251;
+#line 1118
+										cur_1 = _S252;
 
-#line 1113
+#line 1118
 										res_3 = res_2;
 
-#line 1113
+#line 1118
 									} else {
-										int32_t _S259 = e_3 + int(8);
+										int32_t _S260 = e_3 + int(8);
 
-#line 1117
-										if ((*(&(kernelContext_34->globalParams_0->H_0)[_S175])) == (*(&(kernelContext_34->globalParams_0->H_0)[_S259]))) {
-#line 1118
-											if ((*(&(kernelContext_34->globalParams_0->H_0)[_S259])) != int(0)) {
-#line 1118
-												mode_3 = *(&(kernelContext_34->globalParams_0->H_0)[_S259]) * int(2);
+#line 1122
+										if ((*(&(kernelContext_34->globalParams_0->H_0)[_S175])) == (*(&(kernelContext_34->globalParams_0->H_0)[_S260]))) {
+#line 1123
+											if ((*(&(kernelContext_34->globalParams_0->H_0)[_S260])) != int(0)) {
+#line 1123
+												mode_3 = *(&(kernelContext_34->globalParams_0->H_0)[_S260]) * int(2);
 
-#line 1118
+#line 1123
 											} else {
-#line 1118
+#line 1123
 												mode_3 = int(8);
 
-#line 1118
+#line 1123
 											}
 											if (n_6 != int(0)) {
-#line 1119
+#line 1124
 												cur_1 = n_6;
 
-#line 1119
+#line 1124
 											} else {
-#line 1119
+#line 1124
 												cur_1 = int(1);
 
-#line 1119
+#line 1124
 											}
 
-#line 1119
-											int32_t _S260 = alloc_0(mode_3 * cur_1, kernelContext_34);
+#line 1124
+											int32_t _S261 = alloc_0(mode_3 * cur_1, kernelContext_34);
 
-#line 1119
-											int32_t _S261 = alloc_0(mode_3, kernelContext_34);
-
-#line 1119
+#line 1124
 											int32_t _S262 = alloc_0(mode_3, kernelContext_34);
 
-#line 1119
+#line 1124
+											int32_t _S263 = alloc_0(mode_3, kernelContext_34);
+
+#line 1124
 											res_3 = int(0);
 
-#line 1124
+#line 1129
 											for (;;) {
-#line 1124
+#line 1129
 												if (res_3 < (*(&(kernelContext_34->globalParams_0->H_0)[_S175]) * n_6)) {
-#line 1124
+#line 1129
 													_S177 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
 
-#line 1124
+#line 1129
 												} else {
-#line 1124
+#line 1129
 													_S177 = false;
 
-#line 1124
+#line 1129
 												}
 
-#line 1124
+#line 1129
 												if (_S177) {
-												} else {
-#line 1124
-													break;
-												}
-
-#line 1125
-												*(&(kernelContext_34->globalParams_0->H_0)[_S260 + res_3]) = *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(4)]) + res_3]);
-
-#line 1125
-												res_3 = res_3 + int(1);
-
-#line 1124
-											}
-
-#line 1124
-											int32_t i_11 = int(0);
-
-#line 1129
-											for (;;) {
-#line 1129
-												if (i_11 < (*(&(kernelContext_34->globalParams_0->H_0)[_S175]))) {
-#line 1129
-													_S178 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
-
-#line 1129
-												} else {
-#line 1129
-													_S178 = false;
-
-#line 1129
-												}
-
-#line 1129
-												if (_S178) {
 												} else {
 #line 1129
 													break;
 												}
 
 #line 1130
-												*(&(kernelContext_34->globalParams_0->H_0)[_S261 + i_11]) = *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) + i_11]);
-												*(&(kernelContext_34->globalParams_0->H_0)[_S262 + i_11]) = *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) + i_11]);
+												*(&(kernelContext_34->globalParams_0->H_0)[_S261 + res_3]) = *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(4)]) + res_3]);
 
-#line 1131
-												i_11 = i_11 + int(1);
+#line 1130
+												res_3 = res_3 + int(1);
 
 #line 1129
 											}
 
-#line 1134
-											*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(4)]) = _S260;
-											*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) = _S261;
-											*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) = _S262;
-											*(&(kernelContext_34->globalParams_0->H_0)[_S259]) = mode_3;
+#line 1129
+											int32_t i_11 = int(0);
 
-#line 1117
+#line 1134
+											for (;;) {
+#line 1134
+												if (i_11 < (*(&(kernelContext_34->globalParams_0->H_0)[_S175]))) {
+#line 1134
+													_S178 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
+
+#line 1134
+												} else {
+#line 1134
+													_S178 = false;
+
+#line 1134
+												}
+
+#line 1134
+												if (_S178) {
+												} else {
+#line 1134
+													break;
+												}
+
+#line 1135
+												*(&(kernelContext_34->globalParams_0->H_0)[_S262 + i_11]) = *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) + i_11]);
+												*(&(kernelContext_34->globalParams_0->H_0)[_S263 + i_11]) = *(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) + i_11]);
+
+#line 1136
+												i_11 = i_11 + int(1);
+
+#line 1134
+											}
+
+#line 1139
+											*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(4)]) = _S261;
+											*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) = _S262;
+											*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) = _S263;
+											*(&(kernelContext_34->globalParams_0->H_0)[_S260]) = mode_3;
+
+#line 1122
 										}
 
-#line 1117
-										int32_t _S263 = key_copy_0(kernelContext_34);
+#line 1122
+										int32_t _S264 = key_copy_0(kernelContext_34);
 
-#line 1140
-										*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) + *(&(kernelContext_34->globalParams_0->H_0)[_S175])]) = _S263;
+#line 1145
+										*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(5)]) + *(&(kernelContext_34->globalParams_0->H_0)[_S175])]) = _S264;
 										*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(6)]) + *(&(kernelContext_34->globalParams_0->H_0)[_S175])]) = *(&(kernelContext_34->globalParams_0->R_0)[int(4)]);
 										*(&(kernelContext_34->globalParams_0->R_0)[int(6)]) = int(0);
 
-#line 1142
+#line 1147
 										res_3 = int(0);
 
 										for (;;) {
-#line 1144
+#line 1149
 											if (res_3 < n_6) {
-#line 1144
+#line 1149
 												_S177 = (*(&(kernelContext_34->globalParams_0->R_0)[int(1)])) == int(0);
 
-#line 1144
+#line 1149
 											} else {
-#line 1144
+#line 1149
 												_S177 = false;
 
-#line 1144
+#line 1149
 											}
 
-#line 1144
+#line 1149
 											if (_S177) {
 											} else {
-#line 1144
+#line 1149
 												break;
 											}
 
-#line 1144
-											int32_t _S264 = copy_term_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[_S256]) + res_3]), asub_0, ast_0, int(1), kernelContext_34);
+#line 1149
+											int32_t _S265 = copy_term_0(*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[_S257]) + res_3]), asub_0, ast_0, int(1), kernelContext_34);
 
-											*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(4)]) + *(&(kernelContext_34->globalParams_0->H_0)[_S175]) * n_6 + res_3]) = _S264;
+											*(&(kernelContext_34->globalParams_0->H_0)[*(&(kernelContext_34->globalParams_0->H_0)[e_3 + int(4)]) + *(&(kernelContext_34->globalParams_0->H_0)[_S175]) * n_6 + res_3]) = _S265;
 
-#line 1146
+#line 1151
 											res_3 = res_3 + int(1);
 
-#line 1144
+#line 1149
 										}
 
-#line 1149
+#line 1154
 										*(&(kernelContext_34->globalParams_0->H_0)[_S175]) = *(&(kernelContext_34->globalParams_0->H_0)[_S175]) + int(1);
 
-#line 1149
-										int32_t _S265 = sn_0(int(2), kernelContext_34);
+#line 1154
+										int32_t _S266 = sn_0(int(2), kernelContext_34);
 
-										*(&(kernelContext_34->globalParams_0->H_0)[_S265 + int(1)]) = ast_0;
-										*(&(kernelContext_34->globalParams_0->H_0)[_S265 + int(2)]) = _S251;
+										*(&(kernelContext_34->globalParams_0->H_0)[_S266 + int(1)]) = ast_0;
+										*(&(kernelContext_34->globalParams_0->H_0)[_S266 + int(2)]) = _S252;
 
-#line 1152
+#line 1157
 										mode_3 = mode_2;
 
-#line 1152
+#line 1157
 										cur_1 = cur_0;
 
-#line 1152
-										res_3 = _S265;
+#line 1157
+										res_3 = _S266;
 
-#line 1113
+#line 1118
 									}
 
-#line 1088
+#line 1093
 								}
 
-#line 1082
+#line 1087
 							}
 
-#line 1079
+#line 1084
 						}
 
-#line 1054
+#line 1059
 					}
 
-#line 1035
+#line 1040
 				}
 
-#line 1035
+#line 1040
 				sp_18 = sp_19;
 
-#line 997
+#line 1002
 			}
 
 #line 852
@@ -4401,25 +4414,25 @@ static int32_t whnf_0(int32_t s0_0, KernelContext_0 *kernelContext_34) {
 #line 851
 	}
 
-#line 1163
+#line 1168
 	return int(24);
 }
 
-void _main_0(void *_S266, void *entryPointParams_0, void *globalParams_1) {
-#line 1167
+void _main_0(void *_S267, void *entryPointParams_0, void *globalParams_1) {
+#line 1172
 	KernelContext_0 kernelContext_35;
 
-#line 1167
+#line 1172
 	(&kernelContext_35)->globalParams_0 = (slang_bit_cast<GlobalParams_0 *>(globalParams_1));
-	int32_t *_S267 = (&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(7)]);
+	int32_t *_S268 = (&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(7)]);
 
-#line 1168
-	int32_t cmd_0 = *_S267;
+#line 1173
+	int32_t cmd_0 = *_S268;
 
-#line 1168
+#line 1173
 	int32_t i_12;
-	if ((*_S267) == int(1)) {
-#line 1170
+	if ((*_S268) == int(1)) {
+#line 1175
 		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(0)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(8)]);
 		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(1)]) = int(0);
 		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(2)]) = int(200000000);
@@ -4428,204 +4441,204 @@ void _main_0(void *_S266, void *entryPointParams_0, void *globalParams_1) {
 		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(5)]) = int(0);
 		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(6)]) = int(0);
 
-#line 1176
+#line 1181
 		i_12 = int(0);
 
 		for (;;) {
-#line 1178
+#line 1183
 			if (i_12 < int(64)) {
 			} else {
-#line 1178
+#line 1183
 				break;
 			}
 
-#line 1179
+#line 1184
 			*(&((&kernelContext_35)->globalParams_0->H_0)[i_12]) = int(0);
 
-#line 1179
+#line 1184
 			i_12 = i_12 + int(1);
 
-#line 1178
+#line 1183
 		}
 
 		*(&((&kernelContext_35)->globalParams_0->H_0)[int(16)]) = int(6);
 		*(&((&kernelContext_35)->globalParams_0->H_0)[int(24)]) = int(1);
 
-#line 1183
-		int32_t _S268 = alloc_0(int(4), &kernelContext_35);
+#line 1188
+		int32_t _S269 = alloc_0(int(4), &kernelContext_35);
 
-		*(&((&kernelContext_35)->globalParams_0->H_0)[_S268]) = int(0);
-		*(&((&kernelContext_35)->globalParams_0->H_0)[_S268 + int(1)]) = int(0);
-		*(&((&kernelContext_35)->globalParams_0->H_0)[_S268 + int(2)]) = int(0);
-		*(&((&kernelContext_35)->globalParams_0->H_0)[_S268 + int(3)]) = int(0);
-		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(12)]) = _S268;
+		*(&((&kernelContext_35)->globalParams_0->H_0)[_S269]) = int(0);
+		*(&((&kernelContext_35)->globalParams_0->H_0)[_S269 + int(1)]) = int(0);
+		*(&((&kernelContext_35)->globalParams_0->H_0)[_S269 + int(2)]) = int(0);
+		*(&((&kernelContext_35)->globalParams_0->H_0)[_S269 + int(3)]) = int(0);
+		*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(12)]) = _S269;
 
-#line 1169
+#line 1174
 	} else {
-#line 1191
+#line 1196
 		if (cmd_0 == int(2)) {
-#line 1191
-			int32_t _S269 = sn_0(int(6), &kernelContext_35);
+#line 1196
+			int32_t _S270 = sn_0(int(6), &kernelContext_35);
 
-			*(&((&kernelContext_35)->globalParams_0->H_0)[_S269 + int(4)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(8)]);
-			*(&((&kernelContext_35)->globalParams_0->H_0)[_S269 + int(5)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(9)]);
-			*(&((&kernelContext_35)->globalParams_0->H_0)[_S269 + int(1)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(10)]);
-			int32_t *_S270 = (&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(13)]);
+			*(&((&kernelContext_35)->globalParams_0->H_0)[_S270 + int(4)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(8)]);
+			*(&((&kernelContext_35)->globalParams_0->H_0)[_S270 + int(5)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(9)]);
+			*(&((&kernelContext_35)->globalParams_0->H_0)[_S270 + int(1)]) = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(10)]);
+			int32_t *_S271 = (&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(13)]);
+
+#line 1201
+			int32_t _S272 = imm_0(_S270, &kernelContext_35);
+
+#line 1201
+			*_S271 = _S272;
 
 #line 1196
-			int32_t _S271 = imm_0(_S269, &kernelContext_35);
-
-#line 1196
-			*_S270 = _S271;
-
-#line 1191
 		} else {
-#line 1198
+#line 1203
 			if (cmd_0 == int(3)) {
-#line 1199
-				int32_t _S272 = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(13)]);
+#line 1204
+				int32_t _S273 = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(13)]);
 				*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(11)]) = int(0);
 
-#line 1200
+#line 1205
 				i_12 = int(1);
 
-#line 1200
-				int32_t s_8 = _S272;
+#line 1205
+				int32_t s_8 = _S273;
 
 				for (;;) {
-#line 1202
-					bool _S273;
+#line 1207
+					bool _S274;
 
-#line 1202
+#line 1207
 					if (i_12 == int(1)) {
-#line 1202
-						_S273 = (*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(1)])) == int(0);
+#line 1207
+						_S274 = (*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(1)])) == int(0);
 
-#line 1202
+#line 1207
 					} else {
-#line 1202
-						_S273 = false;
+#line 1207
+						_S274 = false;
 
-#line 1202
+#line 1207
 					}
 
-#line 1202
-					if (_S273) {
+#line 1207
+					if (_S274) {
 					} else {
-#line 1202
+#line 1207
 						break;
 					}
 
-#line 1202
-					int32_t _S274 = whnf_0(s_8, &kernelContext_35);
+#line 1207
+					int32_t _S275 = whnf_0(s_8, &kernelContext_35);
 
-					int32_t *_S275 = (&((&kernelContext_35)->globalParams_0->H_0)[_S274]);
+					int32_t *_S276 = (&((&kernelContext_35)->globalParams_0->H_0)[_S275]);
 
-#line 1204
-					int32_t k_5 = *_S275;
+#line 1209
+					int32_t k_5 = *_S276;
 
-#line 1204
+#line 1209
 					int32_t go_0;
 
-#line 1204
+#line 1209
 					int32_t s_9;
-					if ((*_S275) == int(1)) {
-#line 1205
+					if ((*_S276) == int(1)) {
+#line 1210
 						go_0 = int(0);
 
-#line 1205
-						s_9 = _S274;
+#line 1210
+						s_9 = _S275;
 
-#line 1205
+#line 1210
 					} else {
 						if (k_5 == int(3)) {
-#line 1209
-							int32_t *_S276 = (&((&kernelContext_35)->globalParams_0->H_0)[_S274 + int(2)]);
+#line 1214
+							int32_t *_S277 = (&((&kernelContext_35)->globalParams_0->H_0)[_S275 + int(2)]);
 
-#line 1209
+#line 1214
 							go_0 = i_12;
 
-#line 1209
-							s_9 = *_S276;
+#line 1214
+							s_9 = *_S277;
 
-#line 1208
+#line 1213
 						} else {
 							if (k_5 == int(7)) {
-#line 1211
-								int32_t _S277 = wait_resume_0(_S274, &kernelContext_35);
+#line 1216
+								int32_t _S278 = wait_resume_0(_S275, &kernelContext_35);
 
-								if (_S277 == int(0)) {
-#line 1213
+								if (_S278 == int(0)) {
+#line 1218
 									go_0 = int(0);
 
-#line 1213
-									s_9 = _S274;
+#line 1218
+									s_9 = _S275;
 
-#line 1213
+#line 1218
 								} else {
-#line 1213
+#line 1218
 									go_0 = i_12;
 
-#line 1213
-									s_9 = _S277;
+#line 1218
+									s_9 = _S278;
 
-#line 1213
+#line 1218
 								}
 
-#line 1211
+#line 1216
 							} else {
-#line 1219
-								*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(12)]) = *(&((&kernelContext_35)->globalParams_0->H_0)[_S274 + int(1)]);
-								*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(13)]) = *(&((&kernelContext_35)->globalParams_0->H_0)[_S274 + int(2)]);
+#line 1224
+								*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(12)]) = *(&((&kernelContext_35)->globalParams_0->H_0)[_S275 + int(1)]);
+								*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(13)]) = *(&((&kernelContext_35)->globalParams_0->H_0)[_S275 + int(2)]);
 								*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(11)]) = int(1);
 
-#line 1221
+#line 1226
 								go_0 = int(0);
 
-#line 1221
-								s_9 = _S274;
+#line 1226
+								s_9 = _S275;
 
-#line 1211
+#line 1216
 							}
 
-#line 1208
+#line 1213
 						}
 
-#line 1205
+#line 1210
 					}
 
-#line 1205
+#line 1210
 					i_12 = go_0;
 
-#line 1205
+#line 1210
 					s_8 = s_9;
 
-#line 1202
+#line 1207
 				}
 
-#line 1198
+#line 1203
 			} else {
-#line 1228
+#line 1233
 				int32_t sub_5 = *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(10)]);
-				int32_t *_S278 = (&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(11)]);
-
-#line 1229
-				int32_t _S279 = unify_0(*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(8)]), *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(9)]), &sub_5, &kernelContext_35);
-
-#line 1229
-				*_S278 = _S279;
-				*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(10)]) = sub_5;
-
-#line 1198
-			}
-
-#line 1191
-		}
-
-#line 1169
-	}
+				int32_t *_S279 = (&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(11)]);
 
 #line 1234
+				int32_t _S280 = unify_0(*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(8)]), *(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(9)]), &sub_5, &kernelContext_35);
+
+#line 1234
+				*_S279 = _S280;
+				*(&((slang_bit_cast<GlobalParams_0 *>(globalParams_1))->R_0)[int(10)]) = sub_5;
+
+#line 1203
+			}
+
+#line 1196
+		}
+
+#line 1174
+	}
+
+#line 1239
 	return;
 }
 
