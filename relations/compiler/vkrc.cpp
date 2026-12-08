@@ -12,13 +12,13 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <map>
-#include <climits>
-#include <deque>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -281,7 +281,7 @@ struct Compiler {
 	// empty flow/choose) counting as reaching everywhere. END: the paths end apart; TOP: every path fails.
 	static constexpr int END = INT_MAX - 1, TOP = INT_MAX;
 	std::vector<int> ipdom;
-	int cur_stop = -1;         // the node the flow being compiled stops at: its choice's meeting point
+	int cur_stop = -1; // the node the flow being compiled stops at: its choice's meeting point
 	std::vector<bool> rel_tabled;
 
 	// per relation being compiled
