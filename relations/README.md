@@ -1,25 +1,28 @@
 # relations: KHR_interactivity on microKanren
 
 A visual logic language: KHR_interactivity behavior graphs whose operations are microKanren goals, with the
-`VSEKAI_interactivity_relations` extension for what KHR lacks (relations, `flow/choose`, `variable/fresh`,
-terms). The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
+`VSEKAI_interactivity_relations` extension for the primitives KHR lacks (`relation/call`, `flow/choose`,
+`math/unify`, `variable/fresh`, pairs and symbols); a relation is a KHR custom event. The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
 
     compiler/   vsirel.cpp: the canonical shrubbery text (*.vsirel) to graph JSON;
                 vkrc: graph JSON to goal bytecode, written into a copy of the guest ELF
     front/      yamlld_to_json: the derived YAML-LD form to and from JSON (lean-yaml-ld)
-    slang/      KanrenSlang: the microKanren core written in Lean with LeanSlang; gen.sh emits it as Slang and
-                compiles it to C++ with slangc (runtime/kanren_unify.cpp: walk and unify so far)
-    runtime/    vkr_runtime.cpp: microKanren on that bytecode; a freestanding RV64 guest for FlowRV and
-                godot-sandbox, or a native build
+    slang/      KanrenSlang: the microKanren search (streams, delayed calls, tabling, the goal interpreter) written
+                in Lean with LeanSlang; gen.sh emits it as Slang and compiles it to C++ with slangc
+                (runtime/kanren_search.cpp)
+    runtime/    vkr_runtime.cpp: the host of that kernel (loading, printing, KHR's event loop); a RV64 guest for
+                FlowRV and godot-sandbox with no libc, or a native build
     tools/      vkr_flowrv: run a guest on FlowRV (hidama-flowrv)
     tests/      reference.py, an independent microKanren from the paper; run_tests.sh compares them all
+                (FLOWRV_INCLUDE, RVGCC and SLANG_INCLUDE, the Slang include directory for its C++ prelude)
     examples/   programs in shrubbery notation and the answers microKanren gives
 
 ## Plan
 
-1. **Search in Lean -> Slang -> C++.** Streams, `mplus`/`bind`, delayed calls, tabling and the goal interpreter
-   join `KanrenSlang` (walk and unify are there), as buffers and explicit stacks since Slang has no recursion or
-   heap. Gate: the same checks, outputs identical to `runtime/vkr_runtime.cpp`, which it then replaces.
+1. **Search in Lean -> Slang -> C++.** Done: streams, `mplus`/`bind`, delayed calls, tabling and the goal
+   interpreter are `KanrenSlang` (slang/KanrenSlang/Search.lean), over buffers and explicit stacks since Slang has
+   no recursion or heap. Its output was identical to the C++ runtime it replaced on every example, on ticks, on
+   the planted builds and on long searches up to their memory and tabling limits.
 2. **Raising, bidirectional.** `raise` (KHR to relations) is total: recognised fragments become relational
    operations, the rest stays as KHR nodes; `lower` (relations to KHR reference graphs) is total too. Laws, as
    tests: `raise(lower(P)) == P` structurally, and `lower(raise(K))` behaves as `K` (same logs, variables and

@@ -12,7 +12,7 @@
 set -u
 B=$1
 # Always test what the sources build now: a failed build is a failed test, never a stale binary.
-"$(dirname "$0")/build.sh" "$B" "${FLOWRV_INCLUDE:?set FLOWRV_INCLUDE to hidama-flowrv/include}" "${RVGCC:?set RVGCC to a riscv64 gcc}" || { echo "relations: the build failed"; exit 1; }
+"$(dirname "$0")/build.sh" "$B" "${FLOWRV_INCLUDE:?set FLOWRV_INCLUDE to hidama-flowrv/include}" "${RVGCC:?set RVGCC to a riscv64 gcc}" "${SLANG_INCLUDE:?set SLANG_INCLUDE to the Slang include directory}" || { echo "relations: the build failed"; exit 1; }
 here=$(cd "$(dirname "$0")/.." && pwd); w=$(mktemp -d); fails=0
 check() { if [ "$1" = ok ]; then echo "  ok: $2"; else echo "  FAIL: $2"; fails=$((fails + 1)); fi; }
 for y in "$here"/examples/*.vsirel; do
@@ -52,10 +52,9 @@ check "$(cmp -s "$w/noswap" "$w/interleave.native" || echo ok)" "planted: mplus 
 check "$(cmp -s "$w/noguard" "$w/appendo.native" || echo ok)" "planted: an empty flow/choose that succeeds changes appendo"
 "$B/vkrc_untabled" "$w/path_tabled.json" "$w/path_untabled.vkr" && "$B/vkr_native" "$w/path_untabled.vkr" > "$w/untabled" 2>&1
 check "$(cmp -s "$w/untabled" "$w/path_tabled.native" || echo ok)" "planted: without tabling, the left-recursive path does not reach its fixpoint"
-# The Lean -> Slang -> C++ unify kernel against microKanren's recursive unify (needs Slang's C++ prelude).
-if [ -n "${SLANG_INCLUDE:-}" ]; then
-	g++ -std=c++17 -O2 -w -DKERNEL_PATH='"../runtime/kanren_unify.cpp"' -I"$SLANG_INCLUDE" "$here/tests/unify_differential.cpp" -o "$w/unify_diff"
-	check "$("$w/unify_diff" > /dev/null && echo ok)" "the Lean -> Slang -> C++ unify kernel agrees with microKanren's unify"
-fi
+# The kernel's unify (Lean -> Slang -> C++) against microKanren's recursive unify, and its planted defect.
+g++ -std=c++17 -O2 -w -I"$SLANG_INCLUDE" "$here/tests/unify_differential.cpp" -o "$w/unify_diff"
+check "$("$w/unify_diff" > /dev/null && echo ok)" "the kernel's unify agrees with microKanren's unify"
+check "$("$w/unify_diff" --plant > /dev/null || echo ok)" "planted: unify taking a pair's rest first changes the substitution"
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }

@@ -444,7 +444,7 @@ struct Compiler {
 			return { T_CONST, p.konst(K_BOOL, x.b ? 1 : 0) };
 		}
 		if (sig == "int") {
-			return { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)x.n) };
+			return { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)x.n) };
 		}
 		if (sig == "float") {
 			double d = x.n;
@@ -583,7 +583,7 @@ struct Compiler {
 			const J *cases = cfg ? cfg->get("cases") : nullptr;
 			if (cases) {
 				for (auto &c : cases->at("value").a) {
-					const uint32_t k = p.konst(K_INT, (uint64_t)(int64_t)c.n);
+					const uint32_t k = p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)c.n);
 					Words is{ G_EQ };
 					is.insert(is.end(), sel.begin(), sel.end());
 					is.insert(is.end(), { T_CONST, k });
@@ -708,7 +708,7 @@ struct Compiler {
 					if (sig == "bool") {
 						t = { T_CONST, p.konst(K_BOOL, x.b ? 1 : 0) };
 					} else if (sig == "int") {
-						t = { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)x.n) };
+						t = { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)x.n) };
 					} else if (sig == "float") {
 						double d = x.n;
 						uint64_t b;

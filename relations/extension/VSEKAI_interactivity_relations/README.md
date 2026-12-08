@@ -112,7 +112,8 @@ fails: the empty `flow/choose` is failure.
 | **Output value sockets** | `bool value` | Whether they unify |
 
 When `a` and `b` unify, the state continues with their unifier and `value` is `true`; otherwise the state is
-unchanged and `value` is `false`.
+unchanged and `value` is `false`. Unification **MUST** perform the occurs check: a variable never unifies with a pair
+that contains it, so every term is a finite tree.
 
 A *unification guard*, written `a == b` in the text form, is built from these operations: `math/unify` feeds
 a `flow/branch` whose `false` output flows to an empty `flow/choose`, so a failed unification fails the goal.

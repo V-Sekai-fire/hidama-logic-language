@@ -16,15 +16,29 @@ class Var:
 def walk(u, s):
     while isinstance(u, Var) and u.c in s: u = s[u.c]
     return u
+def i32(n):
+    """A KHR_interactivity int: two's complement 32-bit, and arithmetic wraps."""
+    n &= 0xffffffff
+    return n - (1 << 32) if n & 0x80000000 else n
+def same_atom(u, v):
+    """Atoms unify when equal; floats when their bits are, so -0.0 is not 0.0 and NaN is itself."""
+    if type(u) is not type(v): return False
+    if isinstance(u, tuple) and u[0] == 'float' == v[0]: return struct.pack('<d', u[1]) == struct.pack('<d', v[1])
+    return u == v
+def occurs(x, t, s):
+    """The occurs check: whether the variable x appears in t, so every term stays a finite tree."""
+    t = walk(t, s)
+    if isinstance(t, Var): return t.c == x.c
+    return isinstance(t, tuple) and t[0] == 'pair' and (occurs(x, t[1], s) or occurs(x, t[2], s))
 def unify(u, v, s):
     u, v = walk(u, s), walk(v, s)
     if isinstance(u, Var) and isinstance(v, Var) and u.c == v.c: return s
-    if isinstance(u, Var): return {**s, u.c: v}
-    if isinstance(v, Var): return {**s, v.c: u}
+    if isinstance(u, Var): return None if occurs(u, v, s) else {**s, u.c: v}
+    if isinstance(v, Var): return None if occurs(v, u, s) else {**s, v.c: u}
     if isinstance(u, tuple) and isinstance(v, tuple) and u[0] == v[0] == 'pair':
         s = unify(u[1], v[1], s)
         return None if s is None else unify(u[2], v[2], s)
-    return s if (type(u) is type(v) and u == v) else None
+    return s if same_atom(u, v) else None
 
 mzero = ()
 def unit(st): return (st, mzero)
@@ -225,7 +239,7 @@ class Activation:
         return g
     def literal(self, value, t):
         sig = self.types[t]; x = value[0]
-        if sig == 'int': return ('int', int(x))
+        if sig == 'int': return ('int', i32(int(x)))
         if sig == 'float': return ('float', float(x))
         if sig == 'bool': return boolean(x)
         raise ValueError(sig)
@@ -258,12 +272,12 @@ class Activation:
                     if op in ('math/div', 'math/rem'):
                         if x[0] != 'int': return mzero
                         p, d = x[1], y[1]
-                        q = 0 if d == 0 else (abs(p) // abs(d)) * (1 if (p < 0) == (d < 0) else -1)  # C truncation
-                        return eq(v, ('int', q if op == 'math/div' else (0 if d == 0 else p - q * d)))(st)
+                        q = 0 if d == 0 else (abs(p) // abs(d)) * (1 if (p < 0) == (d < 0) else -1)  # truncation
+                        return eq(v, ('int', i32(q if op == 'math/div' else (0 if d == 0 else p - q * d))))(st)
                     f = {'math/add': lambda p, q: p + q, 'math/sub': lambda p, q: p - q, 'math/mul': lambda p, q: p * q,
                          'math/lt': lambda p, q: p < q, 'math/le': lambda p, q: p <= q}[op]
                     r = f(x[1], y[1])
-                    r = boolean(r) if op in ('math/lt', 'math/le') else (x[0], r)
+                    r = boolean(r) if op in ('math/lt', 'math/le') else ('int', i32(r)) if x[0] == 'int' else (x[0], r)
                     return eq(v, r)(st)
                 return conj(conj(ga, gb), arith)
             if op == 'variable/get':

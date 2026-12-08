@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-// unify_differential: the Lean -> Slang -> C++ unify kernel (runtime/kanren_unify.cpp) against microKanren's own
-// recursive unify, written here from the paper, on random terms. Both must leave the same substitution and agree
-// on success, a failed unification leaving the substitution as it found it. Build with -DKERNEL=<file.cpp>.
-#include KERNEL_PATH
+// unify_differential [--plant]: the KanrenSlang kernel's unify (runtime/kanren_search.cpp, command 4) against
+// microKanren's own recursive unify, written here from the paper over the kernel's heap layout, on random terms.
+// Both must extend the substitution with the same bindings in the same order and agree on success; a failed
+// unification keeps the old substitution. --plant sets the kernel's planted defect (a pair's rest unified before
+// its first), which must make them differ, or this check could not have caught it.
+#include "../runtime/kanren_search.cpp"
+
 #include <cstdio>
 #include <cstring>
 
 namespace {
-const int VARS = 24, PAIRS = 4096, STACK = 8192;
-int32_t pairs[2 * PAIRS], binding_k[VARS], binding_r[VARS], work[2 * STACK], trail[VARS + 1], io[4];
-int pair_count = 0;
+enum { TV = 1,
+	TI,
+	TF,
+	TB,
+	TS,
+	TN,
+	TP };
+const int VARS = 24, HEAP = 1 << 22;
+int32_t H[HEAP], R[32], S[1 << 16], C[16], EV[16], K[16], KV[16], MP[16], OC[1 << 16], W[8];
 uint64_t rng = 0x9e3779b97f4a7c15ull;
 uint32_t next() {
 	rng ^= rng << 13;
@@ -17,81 +26,164 @@ uint32_t next() {
 	rng ^= rng << 17;
 	return (uint32_t)rng;
 }
+int32_t alloc(int n) {
+	const int32_t t = R[0];
+	R[0] += n;
+	return t;
+}
+int32_t term(int32_t p_tag, int32_t p_id, int32_t p_lo = 0, int32_t p_hi = 0) {
+	const int32_t t = alloc(4);
+	H[t] = p_tag;
+	H[t + 1] = p_id;
+	H[t + 2] = p_lo;
+	H[t + 3] = p_hi;
+	return t;
+}
+int32_t vars[VARS];
 int32_t random_term(int p_depth) {
-	switch (next() % (p_depth > 0 ? 5 : 3)) {
+	switch (next() % (p_depth > 0 ? 7 : 5)) {
 		case 0:
-			return 4 * (int32_t)(next() % VARS); // a variable
 		case 1:
-			return 4 * (int32_t)(next() % 3) + 1; // a small integer
+			return vars[next() % VARS]; // a variable, shared across the terms
 		case 2:
-			return 4 * (int32_t)(next() % 2) + 2; // a symbol
+			return term(TI, 0, (int32_t)(next() % 3), 0); // a small integer
+		case 3:
+			return term(next() % 2 ? TS : TB, (int32_t)(next() % 2)); // a symbol or a boolean
+		case 4:
+			return next() % 2 ? term(TN, 0) : term(TF, 0, 0, (int32_t)(next() % 2) << 30); // nil or a float
 		default: {
-			const int p = pair_count++;
-			pairs[2 * p] = random_term(p_depth - 1);
-			pairs[2 * p + 1] = random_term(p_depth - 1);
-			return 4 * p + 3;
+			const int32_t car = random_term(p_depth - 1), cdr = random_term(p_depth - 1);
+			return term(TP, 0, car, cdr);
 		}
 	}
 }
-// microKanren: walk, then unify with the walked variable side bound, a pair's first before its rest.
-int32_t walk(int32_t p_t, const int32_t *p_b) {
-	while ((p_t & 3) == 0 && p_b[p_t >> 2] != 0) {
-		p_t = p_b[p_t >> 2] - 1;
+// microKanren: walk, then unify with the walked variable side bound, a pair's first before its rest; a variable is
+// never bound to a pair that contains it (the occurs check).
+int32_t walk(int32_t p_t, int32_t p_s) {
+	while (H[p_t] == TV) {
+		int32_t b = p_s;
+		while (b && H[b] != H[p_t + 1]) {
+			b = H[b + 2];
+		}
+		if (!b) {
+			return p_t;
+		}
+		p_t = H[b + 1];
 	}
 	return p_t;
 }
-bool unify(int32_t p_u, int32_t p_v, int32_t *r_b) {
-	const int32_t u = walk(p_u, r_b), v = walk(p_v, r_b);
-	if (u == v) {
+int32_t ext(int32_t p_s, int32_t p_var, int32_t p_t) {
+	const int32_t n = alloc(3);
+	H[n] = p_var;
+	H[n + 1] = p_t;
+	H[n + 2] = p_s;
+	return n;
+}
+bool occurs(int32_t p_var, int32_t p_t, int32_t p_s) {
+	p_t = walk(p_t, p_s);
+	if (H[p_t] == TV) {
+		return H[p_t + 1] == p_var;
+	}
+	return H[p_t] == TP && (occurs(p_var, H[p_t + 2], p_s) || occurs(p_var, H[p_t + 3], p_s));
+}
+bool unify(int32_t p_u, int32_t p_v, int32_t *r_s) {
+	const int32_t u = walk(p_u, *r_s), v = walk(p_v, *r_s);
+	if (H[u] == TV && H[v] == TV && H[u + 1] == H[v + 1]) {
 		return true;
 	}
-	if ((u & 3) == 0) {
-		r_b[u >> 2] = v + 1;
+	if (H[u] == TV) {
+		if (H[v] == TP && occurs(H[u + 1], v, *r_s)) {
+			return false;
+		}
+		*r_s = ext(*r_s, H[u + 1], v);
 		return true;
 	}
-	if ((v & 3) == 0) {
-		r_b[v >> 2] = u + 1;
+	if (H[v] == TV) {
+		if (H[u] == TP && occurs(H[v + 1], u, *r_s)) {
+			return false;
+		}
+		*r_s = ext(*r_s, H[v + 1], u);
 		return true;
 	}
-	if ((u & 3) == 3 && (v & 3) == 3) {
-		return unify(pairs[2 * (u >> 2)], pairs[2 * (v >> 2)], r_b) && unify(pairs[2 * (u >> 2) + 1], pairs[2 * (v >> 2) + 1], r_b);
+	if (H[u] != H[v]) {
+		return false;
 	}
-	return false;
+	switch (H[u]) {
+		case TI:
+		case TF:
+			return H[u + 2] == H[v + 2] && H[u + 3] == H[v + 3];
+		case TB:
+		case TS:
+			return H[u + 1] == H[v + 1];
+		case TP:
+			return unify(H[u + 2], H[v + 2], r_s) && unify(H[u + 3], H[v + 3], r_s);
+	}
+	return true;
+}
+// Two substitutions are the same when they hold the same bindings in the same order.
+bool same(int32_t p_a, int32_t p_b) {
+	for (; p_a && p_b; p_a = H[p_a + 2], p_b = H[p_b + 2]) {
+		if (H[p_a] != H[p_b] || H[p_a + 1] != H[p_b + 1]) {
+			return false;
+		}
+	}
+	return p_a == p_b;
 }
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+	const bool plant = argc == 2 && !strcmp(argv[1], "--plant");
 	GlobalParams_0 g{};
-	g.pairs_0 = { pairs, 2 * PAIRS };
-	g.binding_0 = { binding_k, VARS };
-	g.work_0 = { work, 2 * STACK };
-	g.trail_0 = { trail, VARS + 1 };
-	g.io_0 = { io, 4 };
+	g.W_0 = { W, 8 };
+	g.H_0 = { H, HEAP };
+	g.R_0 = { R, 32 };
+	g.S_0 = { S, sizeof S / 4 };
+	g.C_0 = { C, 16 };
+	g.EV_0 = { EV, 16 };
+	g.K_0 = { K, 16 };
+	g.KV_0 = { KV, 16 };
+	g.MP_0 = { MP, 16 };
+	g.OC_0 = { OC, sizeof OC / 4 };
+	R[15] = HEAP;
+	R[16] = sizeof S / 4;
+	R[17] = R[18] = R[19] = R[20] = 16;
+	R[21] = sizeof OC / 4;
+	R[14] = plant ? 2 : 0;
+	ComputeVaryingInput in{};
+	in.endGroupID = { 1, 1, 1 };
+	R[7] = 1;
+	R[8] = 64;
+	main_0(&in, nullptr, &g);
+	const int32_t base = R[0];
 	int failures = 0, cases = 0, unified = 0;
 	for (int round = 0; round < 2000; round++) {
-		memset(binding_k, 0, sizeof binding_k);
-		memset(binding_r, 0, sizeof binding_r);
-		pair_count = 0;
+		R[0] = base;
+		for (int i = 0; i < VARS; i++) {
+			vars[i] = term(TV, i);
+		}
+		int32_t s_kernel = 0, s_ref = 0;
 		for (int step = 0; step < 6; step++, cases++) {
 			const int32_t a = random_term(3), b = random_term(3);
-			int32_t before[VARS];
-			memcpy(before, binding_r, sizeof before);
-			const bool ok = unify(a, b, binding_r);
-			if (!ok) {
-				memcpy(binding_r, before, sizeof before); // microKanren keeps the old substitution on failure
+			int32_t s = s_ref;
+			const bool ok = unify(a, b, &s);
+			if (ok) {
+				s_ref = s; // microKanren keeps the old substitution on failure
 			}
-			io[0] = a;
-			io[1] = b;
-			io[3] = 0;
-			ComputeVaryingInput in{};
-			in.endGroupID = { 1, 1, 1 };
+			R[7] = 4;
+			R[8] = a;
+			R[9] = b;
+			R[10] = s_kernel;
 			main_0(&in, nullptr, &g);
+			if (R[11] == 1) {
+				s_kernel = R[10];
+			}
 			unified += ok;
-			if ((io[2] == 1) != ok || memcmp(binding_k, binding_r, sizeof binding_k) != 0) {
+			if ((R[11] == 1) != ok || R[1] != 0 || !same(s_kernel, s_ref)) {
 				failures++;
+				s_kernel = s_ref = 0;
 			}
 		}
 	}
-	printf("unify_differential: %d cases, %d unified, %d differ\n", cases, unified, failures);
+	printf("unify_differential%s: %d cases, %d unified, %d differ\n", plant ? " (planted)" : "", cases, unified, failures);
 	return failures != 0;
 }
