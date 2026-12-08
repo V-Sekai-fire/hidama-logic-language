@@ -18,7 +18,7 @@ enum { TV = 1,
 	TN,
 	TP };
 const int VARS = 24, HEAP = 1 << 22;
-int32_t H[HEAP], R[32], S[1 << 16], C[16], EV[16], K[16], KV[16], MP[16], OC[1 << 16], W[8], BD[VARS + 8], RS[1 << 16];
+int32_t H[HEAP], R[64], S[1 << 16], C[16], EV[16], K[16], KV[16], MP[16], OC[1 << 16], W[8], BD[VARS + 8], RS[1 << 16];
 uint64_t rng = 0x9e3779b97f4a7c15ull;
 uint32_t next() {
 	rng ^= rng << 13;
@@ -146,7 +146,7 @@ int main(int argc, char **argv) {
 	GlobalParams_0 g{};
 	g.W_0 = { W, 8 };
 	g.H_0 = { H, HEAP };
-	g.R_0 = { R, 32 };
+	g.R_0 = { R, 64 };
 	g.S_0 = { S, sizeof S / 4 };
 	g.C_0 = { C, 16 };
 	g.EV_0 = { EV, 16 };

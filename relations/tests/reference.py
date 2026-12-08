@@ -13,8 +13,31 @@ sys.setrecursionlimit(100000)
 class Var:
     def __init__(self, c): self.c = c
 # state: (subst dict, counter, vars dict, log tuple)
+# The substitution is a persistent array by Baker's rerooting, as the kernel's is: ROOT holds the bindings of
+# one version, and every other version is a chain of diffs to it (the same structure, written independently).
+class Version:
+    __slots__ = ('diff',)  # None for the root, else (variable, value or UNBOUND, next version)
+    def __init__(self): self.diff = None
+UNBOUND = object()
+ROOT = {}
+def reroot(v):
+    if v.diff is None: return
+    chain, x = [], v
+    while x.diff is not None: chain.append(x); x = x.diff[2]
+    for d in reversed(chain):
+        key, val, nxt = d.diff
+        old = ROOT.get(key, UNBOUND)
+        if val is UNBOUND: ROOT.pop(key, None)
+        else: ROOT[key] = val
+        nxt.diff = (key, old, d); d.diff = None
+def ext(s, key, val):
+    reroot(s); n = Version()
+    s.diff = (key, ROOT.get(key, UNBOUND), n); ROOT[key] = val
+    return n
+EMPTY = Version()
 def walk(u, s):
-    while isinstance(u, Var) and u.c in s: u = s[u.c]
+    reroot(s)
+    while isinstance(u, Var) and u.c in ROOT: u = ROOT[u.c]
     return u
 def i32(n):
     """A KHR_interactivity int: two's complement 32-bit, and arithmetic wraps."""
@@ -33,8 +56,8 @@ def occurs(x, t, s):
 def unify(u, v, s):
     u, v = walk(u, s), walk(v, s)
     if isinstance(u, Var) and isinstance(v, Var) and u.c == v.c: return s
-    if isinstance(u, Var): return None if occurs(u, v, s) else {**s, u.c: v}
-    if isinstance(v, Var): return None if occurs(v, u, s) else {**s, v.c: u}
+    if isinstance(u, Var): return None if occurs(u, v, s) else ext(s, u.c, v)
+    if isinstance(v, Var): return None if occurs(v, u, s) else ext(s, v.c, u)
     if isinstance(u, tuple) and isinstance(v, tuple) and u[0] == v[0] == 'pair':
         s = unify(u[1], v[1], s)
         return None if s is None else unify(u[2], v[2], s)
@@ -168,7 +191,7 @@ class Graphs:
     def run(self):
         g = self.khr['graphs'][self.relational_graph if self.relational_graph is not None else self.khr.get('graph', 0)]
         query = self.activation(g, None, {})
-        stream = zzz(lambda: query)(({}, 0, {}, ()))
+        stream = zzz(lambda: query)((EMPTY, 0, {}, ()))
         out, n = [], 0
         while self.answers == 0 or n < self.answers:
             stream = force(stream)

@@ -171,8 +171,9 @@ enum { TV = 1,
 #define NILT 16
 #define BIND_WORDS (1u << 23)
 #define EMPTY_VERSION 40
-static int32_t H[HEAP_WORDS], R[32], S_[1 << 20], C_[1 << 21], EV[1 << 18], K_[1 << 18], KV[1024], MP[8192], OC[1 << 20];
+static int32_t H[HEAP_WORDS], R[64], S_[1 << 20], C_[1 << 21], EV[1 << 18], K_[1 << 18], KV[1024], MP[8192], OC[1 << 20];
 static int32_t B_[BIND_WORDS], RS[1 << 20]; /* the bindings of the root version, and reroot's stack */
+static int32_t CP_[6 << 20], TR_[BIND_WORDS]; /* depth-first mode: choice points (6 words each) and the trail */
 static GlobalParams_0 G;
 static const char *const why[] = { "", "memory", "budget", "bytecode", "stream", "tabled term" };
 static void kernel(int p_cmd) {
@@ -443,7 +444,7 @@ extern "C" int vkr_main(void) {
 	}
 	G.W_0 = { (int32_t *)vkr_program, VKR_PROGRAM_BYTES / 4 };
 	G.H_0 = { H, HEAP_WORDS };
-	G.R_0 = { R, 32 };
+	G.R_0 = { R, 64 };
 	G.S_0 = { S_, sizeof S_ / 4 };
 	G.C_0 = { C_, sizeof C_ / 4 };
 	G.EV_0 = { EV, sizeof EV / 4 };
@@ -453,6 +454,8 @@ extern "C" int vkr_main(void) {
 	G.OC_0 = { OC, sizeof OC / 4 };
 	G.B_0 = { B_, BIND_WORDS };
 	G.RS_0 = { RS, sizeof RS / 4 };
+	G.CP_0 = { CP_, sizeof CP_ / 4 };
+	G.TR_0 = { TR_, sizeof TR_ / 4 };
 	R[15] = HEAP_WORDS;
 	R[16] = sizeof S_ / 4;
 	R[17] = sizeof C_ / 4;
@@ -462,6 +465,8 @@ extern "C" int vkr_main(void) {
 	R[21] = sizeof OC / 4;
 	R[22] = BIND_WORDS;
 	R[23] = sizeof RS / 4;
+	R[32] = sizeof CP_ / 4;
+	R[33] = sizeof TR_ / 4;
 #ifdef VKR_PLANT_NO_SWAP /* planted for the gate (tests/run_tests.sh): mplus without its swap */
 	R[14] = 1;
 #endif
@@ -471,13 +476,18 @@ extern "C" int vkr_main(void) {
 	if (tick_rel != VKR_NONE) {
 		return resident(st0);
 	}
+	/* A program with one relation has no relation calls, hence no delays: its search is depth first, and the kernel
+	 * runs it so, freeing each failed branch's memory at once (same answers, same order). */
+	const bool depth_first = rel_count == 1;
 	R[8] = 0;
 	R[9] = 0;
 	R[10] = st0;
-	kernel(2);
+	kernel(depth_first ? 6 : 2);
 	u32 got = 0;
 	while (answers == 0 || got < answers) {
-		kernel(3);
+		if (got > 0 || !depth_first) {
+			kernel(depth_first ? 7 : 3);
+		}
 		if (!R[11]) {
 			break; /* no more answers, or the fixpoint */
 		}
