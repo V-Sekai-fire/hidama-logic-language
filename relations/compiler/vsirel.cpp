@@ -308,12 +308,12 @@ struct Src {
 }; // a value-socket source: {"node": n, "socket": s} or an inline value
 struct RelInfo {
 	LocalVector<String> params;
-	int graph = 0;
+	int event = 0; // its custom event in the relational graph
 	bool tabled = false;
 };
 
 struct GraphB {
-	LocalVector<String> decl_ops, decl_json, nodes;
+	LocalVector<String> decl_json, nodes;
 	LocalVector<RBMap<String, int>> flows; // node -> output socket -> target
 	LocalVector<String> events, variables;
 	LocalVector<int> guards; // branches whose `false` must fail
@@ -329,15 +329,16 @@ struct GraphB {
 		}
 		guards.clear();
 	}
+	// One declaration per operation and value sockets, as KHR_interactivity requires (equal ones are invalid).
 	int decl(const String &p_op, const String &p_ext_json = "") {
-		for (int i = 0; i < decl_ops.size(); i++) {
-			if (decl_ops[i] == p_op) {
+		const String json = "{\"op\":" + q(p_op) + p_ext_json + "}";
+		for (int i = 0; i < decl_json.size(); i++) {
+			if (decl_json[i] == json) {
 				return (int)i;
 			}
 		}
-		decl_ops.push_back(p_op);
-		decl_json.push_back("{\"op\":" + q(p_op) + p_ext_json + "}");
-		return (int)decl_ops.size() - 1;
+		decl_json.push_back(json);
+		return (int)decl_json.size() - 1;
 	}
 	int node(int p_d, const String &p_rest = "") {
 		nodes.push_back("\"declaration\":" + itos(p_d) + p_rest);
@@ -349,7 +350,7 @@ struct GraphB {
 		// The term type is the last type, so a graph that uses none of this extension is plain KHR_interactivity.
 		const bool term = body.find("\"type\":3") != -1 || body.find("VSEKAI_interactivity_relations") != -1;
 		return "{\"types\":[{\"signature\":\"int\"},{\"signature\":\"float\"},{\"signature\":\"bool\"}" +
-				String(term ? ",{\"signature\":\"custom\",\"extensions\":{\"VSEKAI_interactivity_relations\":{\"type\":\"term\"}}}" : "") + "]" + body;
+				String(term ? ",{\"signature\":\"custom\",\"extensions\":{\"VSEKAI_interactivity_relations\":{}}}" : "") + "]" + body;
 	}
 	String json_body() const {
 		String s;
@@ -395,7 +396,6 @@ const String ours = ",\"extension\":\"VSEKAI_interactivity_relations\"";
 struct Translator {
 	RBMap<String, RelInfo> rels;
 	LocalVector<String> graphs;
-	String rel_entries;
 	int answers = 1;
 	// per graph
 	GraphB *graph_builder = nullptr;
@@ -492,7 +492,9 @@ struct Translator {
 					fail(x->line, x->col, "[& d] needs at least one item before the rest");
 				}
 			} else {
-				tail = node_src(graph_builder->node(graph_builder->decl("type/nil", term_decl("type/nil", ""))));
+				// the empty list is the symbol ()
+				tail = node_src(graph_builder->node(graph_builder->decl("type/symbol", term_decl("type/symbol", "")),
+						",\"configuration\":{\"name\":{\"value\":[\"()\"]}}"));
 			}
 			for (size_t k = items; k-- > 0;) {
 				tail = pair(expr(x->kids[k]->kids, 0, x->kids[k]->kids.size()), tail);
@@ -707,8 +709,8 @@ struct Translator {
 				vals += (k ? "," : "") + q(r->params[k]) + ":" + group_expr(it[1]->kids[k]);
 				ins += (k ? "," : "") + q(r->params[k]) + ":{\"type\":3}";
 			}
-			int n = graph_builder->node(graph_builder->decl("relation/" + x->t, ours + ",\"inputValueSockets\":{" + ins + "}"),
-					",\"values\":{" + vals + "}");
+			int n = graph_builder->node(graph_builder->decl("relation/call", ours + ",\"inputValueSockets\":{" + ins + "}"),
+					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
 		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...) or v := e");
@@ -716,9 +718,12 @@ struct Translator {
 
 	void begin_graph(GraphB &p_g) {
 		graph_builder = &p_g;
+		begin_scope();
+		khr_vars.clear();
+	}
+	void begin_scope() {
 		scopes.clear();
 		scopes.push_back({});
-		khr_vars.clear();
 	}
 
 	const LocalVector<String> *baked = nullptr; // the program's answers, for the compatibility profile's fallback
@@ -743,8 +748,8 @@ struct Translator {
 	}
 
 	String translate(const LocalVector<P> &p_doc) {
-		// relations first, so any graph can call any relation
-		int next_graph = 1;
+		// relations first, so any entry can call any relation
+		int next_event = 0;
 		for (auto &g : p_doc) {
 			auto &it = g->kids;
 			size_t k = 0;
@@ -758,7 +763,7 @@ struct Translator {
 					fail(g->line, g->col, "relation name(params): goals");
 				}
 				RelInfo ri;
-				ri.graph = next_graph++;
+				ri.event = next_event++;
 				ri.tabled = tabled;
 				for (auto &p : it[k + 2]->kids) {
 					if (p->kids.size() != 1 || p->kids[0]->k != Node::ID) {
@@ -772,39 +777,37 @@ struct Translator {
 				rels[it[k + 1]->t] = ri;
 			}
 		}
+		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
 		String main_graph;
 		int mains = 0;
-		graphs.resize(next_graph);
+		graphs.resize(1);
+		GraphB all;
+		begin_graph(all);
 		for (auto &g : p_doc) {
 			auto &it = g->kids;
 			size_t k = 0;
 			const P &head = it[k];
 			if (head->k == Node::ID && head->t == "relation") {
 				const RelInfo &ri = rels[it[k + 1]->t];
-				GraphB gb;
-				begin_graph(gb);
+				GraphB &gb = all;
+				begin_scope();
 				String ev = "{\"id\":" + q(it[k + 1]->t) + ",\"values\":{";
 				for (size_t p = 0; p < ri.params.size(); p++) {
 					ev += (p ? "," : "") + q(ri.params[p]) + ":{\"type\":3}";
 				}
 				gb.events.push_back(ev + "}}");
-				int recv = gb.node(gb.decl("event/receive"), ",\"configuration\":{\"event\":{\"value\":[0]}}");
+				int recv = gb.node(gb.decl("event/receive"), ",\"configuration\":{\"event\":{\"value\":[" + itos(ri.event) + "]}}");
 				for (auto &p : ri.params) {
 					scopes.back()[p] = "{\"node\":" + itos(recv) + ",\"socket\":" + q(p) + "}";
 				}
 				auto [h, ex] = goals(it[k + 3]);
 				gb.flows[recv]["out"] = h;
 				(void)ex;
-				gb.finish();
-				graphs[ri.graph] = gb.json();
-				rel_entries += String(rel_entries.is_empty() ? "" : ",") +
-						"{\"op\":" + q("relation/" + it[k + 1]->t) + ",\"graph\":" + itos(ri.graph) +
-						",\"event\":0}";
 				continue;
 			}
 			if (head->k == Node::ID && (head->t == "run" || head->t == "on")) {
-				GraphB gb;
-				begin_graph(gb);
+				GraphB &gb = all;
+				begin_scope();
 				mains++;
 				LocalVector<String> qv;
 				P body;
@@ -867,8 +870,6 @@ struct Translator {
 						gb.flows[n][s] = lg;
 					}
 				}
-				gb.finish();
-				main_graph = gb.json();
 				continue;
 			}
 			fail(g->line, g->col, "a top-level group is relation, tabled relation, run or on start");
@@ -876,6 +877,8 @@ struct Translator {
 		if (mains != 1) {
 			fail(1, 1, "a file holds exactly one run or on start");
 		}
+		all.finish();
+		main_graph = all.json();
 		graphs[0] = main_graph;
 		// The extension appears only when one of its operations is used, and never in extensionsRequired: a viewer
 		// with KHR_interactivity alone demotes its operations to no-op nodes and runs the rest.
@@ -894,8 +897,9 @@ struct Translator {
 		String used = ours ? "[\"KHR_interactivity\",\"VSEKAI_interactivity_relations\"]" : "[\"KHR_interactivity\"]";
 		String out = "{\"asset\":{\"version\":\"2.0\"},\"extensionsUsed\":" + used + ",\"extensions\":{";
 		if (ours) {
-			out += "\"VSEKAI_interactivity_relations\":{\"answers\":" + itos(answers) + graph_property + ",\"relations\":[" +
-					rel_entries + "]},";
+			String members = answers != 1 ? ",\"answers\":" + itos(answers) : "";
+			members += graph_property;
+			out += "\"VSEKAI_interactivity_relations\":{" + members.substr(1) + "},";
 		}
 		out += "\"KHR_interactivity\":{\"graph\":0,\"graphs\":[";
 		for (size_t k = 0; k < graphs.size(); k++) {

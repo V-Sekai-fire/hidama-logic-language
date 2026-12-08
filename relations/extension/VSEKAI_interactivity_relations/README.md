@@ -25,21 +25,25 @@ result. Run for one answer, a graph behaves as `KHR_interactivity` specifies. As
 same graph is a query: its values may be unbound logic variables, `math/unify` unifies them, and alternatives
 are explored fairly. Every `KHR_interactivity` operation keeps its meaning; this extension only adds operations.
 
-The extension adds what a relational program needs and `KHR_interactivity` does not define: relations
-(graphs that call each other, recursively), a choice between alternatives, fresh logic variables, compound
-terms, unification, and tabling, so that recursive relations over cyclic data terminate.
+The extension adds only what a relational program needs and `KHR_interactivity` does not define: a call that
+yields one flow per answer, a choice between alternatives, fresh logic variables, pairs and symbols,
+unification, and tabling, so that recursive relations over cyclic data terminate. Everything else is a
+`KHR_interactivity` primitive: a relation is a custom event, its parameters are the event's values, and its
+body is the flow from its `event/receive`.
 
 ## Concepts
 
 ### Terms
 
-A *term* is an unbound logic variable, an integer, a float, a boolean, a symbol, the empty list or a pair
-of two terms. Inline values of the `KHR_interactivity` types `int`, `float` and `bool` are terms.
+A *term* is an unbound logic variable, an integer, a float, a boolean, a symbol or a pair of two terms.
+Inline values of the `KHR_interactivity` types `int`, `float` and `bool` are terms. The *empty list* is the
+symbol `()`; a list is a chain of pairs ending in it.
 
-Value sockets that carry terms use a custom type, declared in the graph's `types` array as:
+Value sockets that carry terms use a custom type, declared in the graph's `types` array with an empty extension
+object that marks it as the term type:
 
 ```json
-{ "signature": "custom", "extensions": { "VSEKAI_interactivity_relations": { "type": "term" } } }
+{ "signature": "custom", "extensions": { "VSEKAI_interactivity_relations": {} } }
 ```
 
 ### States, goals and answers
@@ -55,9 +59,9 @@ order microKanren gives: depth first within a choice, and alternating between th
 
 ### Relations
 
-A *relation* is a behavior graph of the asset whose entry is an `event/receive` of a custom event; the
-custom event's value sockets are the relation's parameters. The extension object at the root of the asset
-lists the relations, and each is called through a declared operation `relation/<name>`.
+A *relation* is a custom event of the relational graph (see *Compatibility Profile*). Its parameters are the
+event's values; its body is the flow from the `event/receive` node configured with the event, of which the
+graph **MUST** contain exactly one. It is called by `relation/call`, configured with the event as `event/send` is.
 
 ## Extending the Root glTF Object
 
@@ -67,30 +71,15 @@ The root `extensions` object **MAY** contain a `VSEKAI_interactivity_relations` 
 "extensions": {
   "VSEKAI_interactivity_relations": {
     "answers": 0,
-    "relations": [
-      { "op": "relation/edge", "graph": 1, "event": 0 },
-      { "op": "relation/path", "graph": 2, "event": 0 }
-    ]
+    "graph": 1
   }
 }
 ```
 
 | Property | Type | Description | Required |
 |---|---|---|---|
-| `answers` | `integer` | How many answers the relational program is run for; `0` means all of them. | No, default `1` |
-| `graph` | `integer` | The behavior graph of the relational program (see *Compatibility Profile*). | Yes, when the program uses an operation of this extension |
-| `relations` | `relation[]` | The relations of the asset. | No |
-
-Each `relation`:
-
-| Property | Type | Description | Required |
-|---|---|---|---|
-| `op` | `string` | The operation that calls the relation; it **MUST** start with `relation/`. | Yes |
-| `graph` | `integer` | The index of the behavior graph in `KHR_interactivity.graphs` that implements it. | Yes |
-| `event` | `integer` | The index of the custom event in that graph whose `event/receive` is the entry. | Yes |
-
-`op` values **MUST** be unique within `relations`. The graph **MUST** contain exactly one `event/receive`
-interactivity node configured with `event`.
+| `answers` | `integer` | How many answers each run of an entry (`event/onStart`, each `event/onTick`) is for; `0` means all of them. | No, default `1` |
+| `graph` | `integer` | The behavior graph of the relational program (see *Compatibility Profile*). | Yes |
 
 ## Interaction with KHR\_interactivity
 
@@ -131,40 +120,38 @@ a `flow/branch` whose `false` output flows to an empty `flow/choose`, so a faile
 | | | |
 |---|---|---|
 | **Operation** | `variable/fresh` | Fresh logic variable |
-| **Output value sockets** | `<term> value` | A variable, new on every activation of the graph |
+| **Output value sockets** | `<term> value` | A variable, new on every activation of the entry whose flow reaches it |
 
 | | | |
 |---|---|---|
 | **Operation** | `type/pair` | Pair |
 | **Input value sockets** | `<term> first`, `<term> rest` | |
-| **Output value sockets** | `<term> value` | The pair of `first` and `rest`; a list is a chain of pairs ending in `type/nil` |
-
-| | | |
-|---|---|---|
-| **Operation** | `type/nil` | Empty list |
-| **Output value sockets** | `<term> value` | |
+| **Output value sockets** | `<term> value` | The pair of `first` and `rest` |
 
 | | | |
 |---|---|---|
 | **Operation** | `type/symbol` | Symbol |
 | **Configuration** | `string name` | |
-| **Output value sockets** | `<term> value` | The symbol named `name` |
+| **Output value sockets** | `<term> value` | The symbol named `name`; `()` is the empty list |
 
 | | | |
 |---|---|---|
-| **Operation** | `relation/<name>` | Relation call |
+| **Operation** | `relation/call` | Relation call |
+| **Configuration** | `int event` | The custom event index of the relation |
 | **Input flow sockets** | `in` | |
-| **Input value sockets** | `<term> <parameter>` | One per value socket of the relation's custom event |
+| **Input value sockets** | `<term> <value>` | One per value of the custom event |
 | **Output flow sockets** | `out` | Activated once per answer of the relation |
 
-A call activates the relation's graph with its parameters bound to the input values. The call **MUST** be
+A call activates the flow from the event's `event/receive` with its values bound to the input values. It is not
+`event/send`, whose `out` is activated once, right after sending, whatever the receivers do. The call **MUST** be
 delayed (microKanren's inverse-η delay), so recursive relations interleave instead of diverging.
 
 ### Events
 
 `event/onStart` is the entry of the default graph. `event/onTick` is run once per tick on the state of the
 first answer of the previous run, so custom variables persist from tick to tick; its `timeSinceStart` and
-`timeSinceLastTick` values **MUST** be provided by the execution environment.
+`timeSinceLastTick` values **MUST** be provided by the execution environment. Each run, of `event/onStart` or
+of a tick, is for `answers` answers.
 
 ### Tabling
 
@@ -172,9 +159,9 @@ Every relation is tabled. A call whose input values are a new variant (equal up 
 of variables) runs the relation and records each answer that is not a variant of one already recorded. A
 later call that is a variant of a recorded call **MUST** reuse the recorded answers, each with fresh
 variables, and **MUST** resume when more are recorded. When every remaining alternative is waiting for
-answers and none can resume, the search **MUST** end. A relation graph **MUST NOT** contain `debug/log` or
-`variable/set`, since a reused answer carries the bindings of its parameters only; effects belong to event
-graphs.
+answers and none can resume, the search **MUST** end. The flow of a relation **MUST NOT** reach `debug/log` or
+`variable/set`, since a reused answer carries the bindings of its parameters only; effects belong to
+`event/onStart` and `event/onTick`.
 
 ### Limits
 
@@ -208,23 +195,17 @@ A producer obtains the fallback graph in one of these ways:
 
 The operations of this extension are declared with `extension`, `inputValueSockets` and
 `outputValueSockets`, so an implementation without the extension that meets the relational graph anyway
-demotes them to no-op nodes, as `KHR_interactivity` specifies. The term type is the last entry of a graph's
-`types`, and only in graphs that use it, so the indices of the `KHR_interactivity` types do not depend on
-this extension.
+demotes them to no-op nodes, as `KHR_interactivity` specifies.
 
 ## Reference Definitions
 
-Each operation of this extension is defined by a reference graph of `KHR_interactivity` operations over a
-bounded pool of `int` custom variables (terms encoded as `4v` variables, `4k + 1` integers, `4s + 2` symbols
-and `4p + 3` pairs; a pool access by a run-time index is a `flow/switch` over the pool). An implementation
-**MAY** implement an operation natively; its results **MUST** be those of the reference graph. The reference
-graphs of unification are given in `KanrenSlang` (walk and unify with a work stack and a trail); those of
-choice, fresh variables and tabling are to follow.
+Each operation of this extension is to be defined by a reference graph of `KHR_interactivity` operations, which
+*Lowering* uses. An implementation **MAY** implement an operation natively; its results **MUST** be those of the
+reference graph. The reference graphs are not yet defined.
 
 ## JSON Schema
 
 - [glTF.VSEKAI_interactivity_relations.schema.json](schema/glTF.VSEKAI_interactivity_relations.schema.json)
-- [relation.VSEKAI_interactivity_relations.schema.json](schema/relation.VSEKAI_interactivity_relations.schema.json)
 - [type.VSEKAI_interactivity_relations.schema.json](schema/type.VSEKAI_interactivity_relations.schema.json)
 
 ## Appendix: Text Form (Informative)
@@ -247,18 +228,18 @@ run (q):
 
 | Text | Interactivity nodes |
 |---|---|
-| `relation name(p, ...):` | a relation graph and its entry in `relations` |
+| `relation name(p, ...):` | a custom event `name` with values `p, ...`, and its `event/receive` |
 | `run (x, y):`, `run 4 (q):` | the default graph and `answers` |
 | `on start:`, `on tick:` | `event/onStart`, `event/onTick` |
 | `a == b` (a goal) | a unification guard: `math/unify`, `flow/branch`, empty `flow/choose` |
 | `a == b` (in an expression) | `math/eq` |
 | `conde` with `\| ...` | `flow/choose` |
 | `fresh (a, d):` | `variable/fresh` |
-| `name(args)` | `relation/name` |
+| `name(args)` | `relation/call` of the event `name` |
 | `log("text {v}")` | `debug/log` |
 | `if c` with `\| then \| else` | `flow/branch` |
 | `var v = 40`, `v := e` | a custom variable, `variable/set` |
-| `[1, 2]`, `pair(a, d)`, `[a, & d]`, `#'sym` | `type/pair`, `type/nil`, `type/symbol` |
+| `[1, 2]`, `pair(a, d)`, `[a, & d]`, `#'sym`, `[]` | `type/pair`, `type/symbol` (`[]` is the symbol `()`) |
 
 ## Known Implementations
 

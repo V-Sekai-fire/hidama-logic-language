@@ -6,8 +6,8 @@
 //   vkrc <asset.gltf> <guest.elf> <out.elf>         a guest ELF that runs the asset's default graph
 //
 // Semantics are in ../extension/VSEKAI_interactivity_relations/README.md. Every KHR operation is a goal: flow/sequence
-// is conjunction, flow/branch a disjunction on its condition, math/eq unification; relations are graphs of their own
-// reached through declared relation/<name> operations, each call delayed as microKanren delays it.
+// is conjunction, flow/branch a disjunction on its condition, math/eq unification; relations are custom events of the graph,
+// reached through relation/call (configured with the relation's custom event), each call delayed as microKanren delays it.
 #include "../runtime/vkr.h"
 
 #include <algorithm>
@@ -271,8 +271,8 @@ struct Compiler {
 	const J &ext;
 	const J &rel_ext;
 	Program &p;
-	std::map<std::string, uint32_t> rel_index; // "relation/name" -> relation number
-	std::vector<std::pair<uint32_t, uint32_t>> rel_graph; // relation -> (graph, event)
+	std::map<uint32_t, uint32_t> rel_index; // custom event -> relation number
+	std::vector<uint32_t> rel_event; // relation -> its custom event in the relational graph
 	std::vector<bool> rel_tabled;
 
 	// per relation being compiled
@@ -294,6 +294,40 @@ struct Compiler {
 			ext(p_e), rel_ext(p_r), p(p_p) {}
 
 	const J &nodes() { return graph->at("nodes"); }
+	// The nodes reachable from p_from through flows and value sockets: what one entry can run.
+	static void node_refs(const J *p_j, std::vector<uint32_t> &r_out) {
+		if (!p_j) {
+			return;
+		}
+		if (p_j->k == J::OBJ) {
+			for (auto &[key, v] : p_j->o) {
+				if (key == "node" && v.k == J::NUM) {
+					r_out.push_back((uint32_t)v.n);
+				} else {
+					node_refs(&v, r_out);
+				}
+			}
+		} else if (p_j->k == J::ARR) {
+			for (auto &v : p_j->a) {
+				node_refs(&v, r_out);
+			}
+		}
+	}
+	std::vector<bool> reach(const std::vector<uint32_t> &p_from) {
+		std::vector<bool> seen(nodes().a.size(), false);
+		std::vector<uint32_t> todo = p_from;
+		while (!todo.empty()) {
+			const uint32_t n = todo.back();
+			todo.pop_back();
+			if (n >= seen.size() || seen[n]) {
+				continue;
+			}
+			seen[n] = true;
+			node_refs(nodes().a[n].get("flows"), todo);
+			node_refs(nodes().a[n].get("values"), todo);
+		}
+		return seen;
+	}
 	std::string op_of(uint32_t p_n) {
 		const J &decls = graph->at("declarations");
 		uint32_t d = (uint32_t)nodes().a.at(p_n).at("declaration").n;
@@ -328,11 +362,12 @@ struct Compiler {
 			}
 			fail("event/receive has no value socket \"" + p_socket + "\"");
 		}
-		if (op == "type/nil") {
-			return { T_NIL };
-		}
 		if (op == "type/symbol") {
-			return { T_CONST, p.konst(K_SYMBOL, p.sym(cfg_str(nodes().a[p_n], "name"))) };
+			const std::string name = cfg_str(nodes().a[p_n], "name");
+			if (name == "()") {
+				return { T_NIL }; // the empty list
+			}
+			return { T_CONST, p.konst(K_SYMBOL, p.sym(name)) };
 		}
 		if (op == "type/pair") {
 			Words w{ T_PAIR };
@@ -513,9 +548,12 @@ struct Compiler {
 			}
 			return conj(pre, conj(fold(G_CONJ, gs, G_SUCCEED), flow(p_n, "out")));
 		}
-		if (auto r = rel_index.find(op); r != rel_index.end() && is_ours(p_n)) {
-			const auto [g, e] = rel_graph[r->second];
-			const J &ev = ext.at("graphs").a.at(g).at("events").a.at(e);
+		if (op == "relation/call" && is_ours(p_n)) {
+			const auto r = rel_index.find((uint32_t)cfg_int(node, "event"));
+			if (r == rel_index.end()) {
+				fail("node " + std::to_string(p_n) + ": relation/call of an event that is not a relation");
+			}
+			const J &ev = graph->at("events").a.at(rel_event[r->second]);
 			Words call{ G_CALL, r->second, 0 };
 			uint32_t count = 0;
 			for (auto &k : sorted_keys(ev.get("values"))) {
@@ -589,7 +627,7 @@ struct Compiler {
 	}
 
 	// ---- one graph as one relation ----
-	Words relation(uint32_t p_g, int p_event, uint32_t &p_params) {
+	Words relation(uint32_t p_g, int p_event, uint32_t &p_params, std::string &r_effect) {
 		graph = &ext.at("graphs").a.at(p_g);
 		slots = 0;
 		fixed.clear();
@@ -613,8 +651,7 @@ struct Compiler {
 		p_params = 0;
 		if (p_event >= 0) {
 			if (entries.size() != 1) {
-				fail("relation graph " + std::to_string(p_g) + " needs exactly one event/receive of event " +
-						std::to_string(p_event));
+				fail("relation event " + std::to_string(p_event) + " needs exactly one event/receive");
 			}
 			auto keys = sorted_keys(graph->at("events").a.at(p_event).get("values"));
 			std::vector<uint32_t> s;
@@ -624,9 +661,19 @@ struct Compiler {
 			fixed[entries[0]] = s;
 			p_params = (uint32_t)keys.size();
 		}
+		// Slots for the fresh variables this entry reaches; its effects, which a relation must not have.
+		const std::vector<bool> reached = reach(entries);
+		r_effect.clear();
 		for (uint32_t n = 0; n < ns.a.size(); n++) {
-			if (op_of(n) == "variable/fresh") {
+			if (!reached[n]) {
+				continue;
+			}
+			const std::string op = op_of(n);
+			if (op == "variable/fresh") {
 				fixed[n] = { slots++ };
+			}
+			if (r_effect.empty() && (op == "debug/log" || op == "variable/set")) {
+				r_effect = op;
 			}
 		}
 		Words init;
@@ -703,13 +750,20 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 			p.answers = (uint32_t)a->n;
 		}
 	}
+	// The compatibility profile: the extension names the relational graph; a KHR-only viewer runs the default one.
+	uint32_t main_graph = khr.get("graph") ? (uint32_t)khr.at("graph").n : 0;
+	if (!khr_only && rel && rel->get("graph")) {
+		main_graph = (uint32_t)rel->at("graph").n;
+	}
+	// Relations: each custom event of the relational graph, called by relation/call configured with it.
 	p.rels.resize(1);
-	if (rel) {
-		if (const J *rs = rel->get("relations")) {
-			for (auto &r : rs->a) {
-				c.rel_index[r.at("op").s] = (uint32_t)p.rels.size();
-				c.rel_graph.resize(p.rels.size() + 1);
-				c.rel_graph[p.rels.size()] = { (uint32_t)r.at("graph").n, (uint32_t)r.at("event").n };
+	if (rel && !khr_only) {
+		const J &g = khr.at("graphs").a.at(main_graph);
+		if (const J *evs = g.get("events")) {
+			for (uint32_t e = 0; e < evs->a.size(); e++) {
+				c.rel_index[e] = (uint32_t)p.rels.size();
+				c.rel_event.resize(p.rels.size() + 1);
+				c.rel_event[p.rels.size()] = e;
 				c.rel_tabled.resize(p.rels.size() + 1);
 				c.rel_tabled[p.rels.size()] = !plant_untabled; // every relation is tabled
 				p.rels.emplace_back();
@@ -718,26 +772,17 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 	}
 	const uint32_t named = (uint32_t)p.rels.size();
 	std::vector<Words> bodies(p.rels.size());
-	// The compatibility profile: the extension names the relational graph; a KHR-only viewer runs the default one.
-	uint32_t main_graph = khr.get("graph") ? (uint32_t)khr.at("graph").n : 0;
-	if (!khr_only && rel && rel->get("graph")) {
-		main_graph = (uint32_t)rel->at("graph").n;
-	}
 	for (uint32_t r = 0; r < named; r++) {
 		uint32_t params = 0;
-		bodies[r] = r == 0 ? c.relation(main_graph, -1, params)
-						   : c.relation(c.rel_graph[r].first, (int)c.rel_graph[r].second, params);
+		std::string effect;
+		bodies[r] = c.relation(main_graph, r == 0 ? -1 : (int)c.rel_event[r], params, effect);
 		p.rels[r].params = params;
 		p.rels[r].slots = c.slots;
 		if (r < c.rel_tabled.size() && c.rel_tabled[r]) {
 			// A reused answer carries its arguments' bindings only, so a tabled relation must not log or set.
-			const J &g = khr.at("graphs").a.at(c.rel_graph[r].first);
-			for (auto &n : g.at("nodes").a) {
-				const std::string op = g.at("declarations").a.at((uint32_t)n.at("declaration").n).at("op").s;
-				if (op == "debug/log" || op == "variable/set") {
-					fail("tabled relation graph " + std::to_string(c.rel_graph[r].first) + " uses " + op +
-							"; a relation must be pure, since every relation is tabled");
-				}
+			if (!effect.empty()) {
+				fail("relation event " + std::to_string(c.rel_event[r]) + " reaches " + effect +
+						"; a relation must be pure, since every relation is tabled");
 			}
 			p.rels[r].params |= 0x80000000u;
 		}

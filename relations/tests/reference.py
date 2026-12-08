@@ -115,8 +115,11 @@ class Graphs:
         rel = ext.get('VSEKAI_interactivity_relations', {})
         self.answers = rel.get('answers', 1)
         self.relational_graph = rel.get('graph')  # the compatibility profile
-        self.relations = {r['op']: (r['graph'], r['event']) for r in rel.get('relations', [])}
-        self.tabled = {r['op'] for r in rel.get('relations', [])}  # every relation is tabled
+        # relations: each custom event of the relational graph, called by relation/call configured with it
+        gi = self.relational_graph if self.relational_graph is not None else self.khr.get('graph', 0)
+        events = self.khr['graphs'][gi].get('events', []) if 'VSEKAI_interactivity_relations' in ext else []
+        self.relations = {e: gi for e in range(len(events))}
+        self.tabled = set(self.relations)  # every relation is tabled
         self.tables = {}
 
     def run(self):
@@ -233,8 +236,9 @@ class Activation:
         op = self.op(i); n = self.node(i)
         if op == 'event/receive': return self.args[socket], succeed
         if op == 'variable/fresh': return LazyFresh(self, i), succeed
-        if op == 'type/nil': return NIL, succeed
-        if op == 'type/symbol': return ('sym', n['configuration']['name']['value'][0]), succeed
+        if op == 'type/symbol':  # the symbol () is the empty list
+            name = n['configuration']['name']['value'][0]
+            return (NIL if name == '()' else ('sym', name)), succeed
         if op == 'type/pair':
             (h, gh), (t, gt) = self.input(i, 'first'), self.input(i, 'rest')
             return ('pair', h, t), conj(gh, gt)
@@ -299,15 +303,15 @@ class Activation:
             for v in n['configuration']['variables']['value']:
                 t, g = self.input(i, str(v)); goals += [g, self.setvar(v, t)]
             return conj(conj_all(goals), self.flow(i, 'out'))
-        if op in self.G.relations:
-            gi, ev = self.G.relations[op]
-            graph = self.G.khr['graphs'][gi]
+        if op == 'relation/call' and n['configuration']['event']['value'][0] in self.G.relations:
+            ev = n['configuration']['event']['value'][0]
+            graph = self.G.khr['graphs'][self.G.relations[ev]]
             ids = sorted(graph['events'][ev]['values'].keys())
             ins = [self.input(i, k) for k in ids]
             args = {k: t for k, (t, _) in zip(ids, ins)}
-            if op in self.G.tabled:
+            if ev in self.G.tabled:
                 terms = [args[k] for k in ids]
-                call = zzz(lambda: self.G.tabled_call(op, graph, ev, args, terms))
+                call = zzz(lambda: self.G.tabled_call(ev, graph, ev, args, terms))
             else:
                 call = zzz(lambda: self.G.activation(graph, ev, args))
             return conj(conj_all([g for _, g in ins]), conj(call, self.flow(i, 'out')))

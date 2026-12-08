@@ -2,7 +2,7 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "VSEKAI_interactivity_relations glTF Extension",
     "type": "object",
-    "description": "Relations and the run of the default behavior graph of KHR_interactivity as a relational program.",
+    "description": "Runs a behavior graph of KHR_interactivity as a relational program; its custom events are the relations.",
     "allOf": [
         {
             "$ref": "glTFProperty.schema.json"
@@ -13,7 +13,7 @@
             "type": "integer",
             "minimum": 0,
             "default": 1,
-            "description": "How many answers the relational program is run for; 0 means all of them."
+            "description": "How many answers each run of an entry (event/onStart, each event/onTick) is for; 0 means all of them."
         },
         "graph": {
             "allOf": [
@@ -21,17 +21,12 @@
                     "$ref": "glTFid.schema.json"
                 }
             ],
-            "description": "The behavior graph of the relational program; KHR_interactivity's default graph is its plain KHR_interactivity fallback."
-        },
-        "relations": {
-            "type": "array",
-            "items": {
-                "$ref": "relation.VSEKAI_interactivity_relations.schema.json"
-            },
-            "minItems": 1,
-            "description": "The relations of the asset."
+            "description": "The behavior graph of the relational program; KHR_interactivity's default graph is its plain KHR_interactivity fallback. Its custom events are the relations."
         },
         "extensions": {},
         "extras": {}
-    }
+    },
+    "required": [
+        "graph"
+    ]
 }
