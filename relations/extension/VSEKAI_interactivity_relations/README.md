@@ -16,21 +16,6 @@ Draft
 
 Written against the glTF 2.0 spec. Requires the `KHR_interactivity` extension.
 
-## Overview
-
-This extension makes a `KHR_interactivity` behavior graph a relational program. It defines the execution
-of a behavior graph as a search in the sense of microKanren (Hemann and Friedman, 2013): an interactivity
-node is a goal, a flow is the conjunction of the goals along it, and a graph has answers rather than one
-result. Run for one answer, a graph behaves as `KHR_interactivity` specifies. Asked for more answers, the
-same graph is a query: its values may be unbound logic variables, `math/unify` unifies them, and alternatives
-are explored fairly. Every `KHR_interactivity` operation keeps its meaning; this extension only adds operations.
-
-The extension adds only what a relational program needs and `KHR_interactivity` does not define: a call that
-yields one flow per answer, a choice between alternatives, fresh logic variables, pairs, term constants,
-unification, and tabling, so that recursive relations over cyclic data terminate. Everything else is a
-`KHR_interactivity` primitive: a relation is a custom event, its parameters are the event's values, and its
-body is the flow from its `event/receive`.
-
 ## Concepts
 
 ### Terms
