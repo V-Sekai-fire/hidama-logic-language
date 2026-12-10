@@ -64,5 +64,26 @@ fi
 	check "$([ "$B/vsrel_to_json" "$src" "$w/switch.json" >/dev/null 2>&1 ] && echo ok)" "switch with | else compiles"
 	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(one)"; } > "$w/switch.noelse.vsrel"
 	check "$([ "$B/vsrel_to_json" "$w/switch.noelse.vsrel" "$w/noelse.json" >/dev/null 2>&1 ] || echo ok)" "switch without | else fails"
+# --- distinct names (gate: each must be unique in its scope)
+	# a relation's parameter names must be distinct
+	{ echo "relation f(a, a):"; echo "  conde"; echo "  | a == 1"; echo ""; echo "run (q):"; echo "  f(q)"; } > "$w/dupparam.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/dupparam.vsrel" "$w/dupparam.json" >/dev/null 2>&1 ] || echo ok)" "relation duplicate parameter fails"
+	# run's query variable names must be distinct
+	{ echo "relation g(q):"; echo "  q == 1"; echo ""; echo "run (x, x):"; echo "  g(x)"; } > "$w/dupquery.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/dupquery.vsrel" "$w/dupquery.json" >/dev/null 2>&1 ] || echo ok)" "run duplicate query variable fails"
+	# a KHR var must be declared once
+	{ echo "on start:"; echo "  var i = 1"; echo "  var i = 2"; echo "  log(i)"; } > "$w/dupvar.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/dupvar.vsrel" "$w/dupvar.json" >/dev/null 2>&1 ] || echo ok)" "var declared twice fails"
+	# a fresh name must not shadow a parameter or a KHR var
+	{ echo "relation g(p):"; echo "  conde"; echo "  | fresh (p):"; echo "      g2(p)"; echo ""; echo "relation g2(p):"; echo "  conde"; echo "  | p == 1"; echo ""; echo "run (q):"; echo "  g(q)"; } > "$w/shadowp.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/shadowp.vsrel" "$w/shadowp.json" >/dev/null 2>&1 ] || echo ok)" "fresh shadowing a parameter fails"
+	{ echo "on start:"; echo "  var i = 1"; echo "  conde"; echo "  | fresh (i):"; echo "      log(i)"; } > "$w/shadowv.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/shadowv.vsrel" "$w/shadowv.json" >/dev/null 2>&1 ] || echo ok)" "fresh shadowing a KHR var fails"
+	# a switch case label must be distinct
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(a)"; echo "  | 1: log(b)"; echo "  | else: log(c)"; } > "$w/dupcase.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/dupcase.vsrel" "$w/dupcase.json" >/dev/null 2>&1 ] || echo ok)" "switch duplicate case label fails"
+	# a switch may have at most one else
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(a)"; echo "  | else: log(b)"; echo "  | else: log(c)"; } > "$w/dupelse.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/dupelse.vsrel" "$w/dupelse.json" >/dev/null 2>&1 ] || echo ok)" "switch two | else fails"
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }

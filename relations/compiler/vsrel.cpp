@@ -13,6 +13,13 @@ namespace {
 [[noreturn]] void fail(int p_line, int p_col, const String &p_m) {
 	vkr_fail((itos(p_line) + ":" + itos(p_col) + ": " + p_m).get_data());
 }
+inline bool has(const LocalVector<String> &p_v, const String &p_k) {
+	for (const String &p_x : p_v) {
+		if (p_x == p_k) return true;
+	}
+	return false;
+}
+
 
 // ---- tokens ----
 struct Tok {
@@ -611,6 +618,15 @@ struct Translator {
 			if (it.size() != 3 || it[1]->k != Node::PARENS || it[2]->k != Node::BLOCK) {
 				fail(x->line, x->col, "fresh (a, b): goals");
 			}
+			// Names must be fresh: no shadowing of an outer parameter or a KHR custom var.
+			for (auto &v : it[1]->kids) {
+				if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
+					fail(v->line, v->col, "fresh names one variable per entry");
+				}
+				if (scopes.back().has(v->kids[0]->t) || khr_vars.has(v->kids[0]->t)) {
+					fail(v->line, v->col, "fresh variable " + v->kids[0]->t + " shadows a parameter or KHR variable");
+				}
+			}
 			scopes.push_back({});
 			for (auto &v : it[1]->kids) {
 				if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
@@ -660,6 +676,7 @@ struct Translator {
 			String cases;
 			Exits ex;
 			LocalVector<Pair<String, P>> arms;
+			LocalVector<String> seen_cases;
 			for (auto &arm : it.back()->kids) {
 				if (arm->kids.size() != 1 || arm->kids[0]->kids.size() != 2 || arm->kids[0]->kids[1]->k != Node::BLOCK) {
 					fail(arm->line, arm->col, "a case is | number: goals or | else: goals");
@@ -668,7 +685,11 @@ struct Translator {
 				if (label->k == Node::ID && label->t == "else") {
 					arms.push_back({ "default", arm->kids[0]->kids[1] });
 				} else if (label->k == Node::NUM && label->t.find_char('.') == -1) {
+					if (has(seen_cases, label->t)) {
+						fail(label->line, label->col, "case " + label->t + " is defined twice");
+					}
 					arms.push_back({ label->t, arm->kids[0]->kids[1] });
+					seen_cases.push_back(label->t);
 					cases += (cases.is_empty() ? "" : ",") + label->t;
 				} else {
 					fail(label->line, label->col, "a case is an integer or else");
@@ -799,6 +820,9 @@ struct Translator {
 					if (p->kids.size() != 1 || p->kids[0]->k != Node::ID) {
 						fail(p->line, p->col, "a parameter is one name");
 					}
+				if (has(ri.params, p->kids[0]->t)) {
+					fail(p->line, p->col, "parameter names in a relation must be distinct");
+				}
 					ri.params.push_back(p->kids[0]->t);
 				}
 				if (rels.has(it[k + 1]->t)) {
@@ -854,6 +878,9 @@ struct Translator {
 						if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
 							fail(v->line, v->col, "a query variable is one name");
 						}
+					if (has(qv, v->kids[0]->t)) {
+						fail(v->line, v->col, "query variable names in run must be distinct");
+					}
 						qv.push_back(v->kids[0]->t);
 						scopes.back()[qv.back()] =
 								node_src(gb.node(gb.decl("match/fresh", term_decl("match/fresh", ""))));
@@ -878,6 +905,9 @@ struct Translator {
 						if (val->k != Node::NUM && !(val->k == Node::ID && (val->t == "true" || val->t == "false"))) {
 							fail(val->line, val->col, "a var starts as a number or boolean");
 						}
+					if (khr_vars.has(v[1]->t)) {
+						fail(gg->line, gg->col, "var " + v[1]->t + " is declared twice");
+					}
 						khr_vars[v[1]->t] = (int)gb.variables.size();
 						gb.variables.push_back("{\"type\":" + itos(t) + ",\"value\":[" + val->t + "]}");
 					} else {

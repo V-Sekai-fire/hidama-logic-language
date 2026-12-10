@@ -35,6 +35,7 @@ struct J {
 		OBJ } k = NUL;
 	bool b = false;
 	double n = 0;
+	int64_t n64 = 0;
 	bool integral = false;
 	std::string s;
 	std::vector<J> a;
@@ -154,8 +155,13 @@ struct Reader {
 		}
 		j.k = J::NUM;
 		std::string num = t.substr(s, i - s);
-		j.n = std::stod(num);
+		if (num.find_first_of(".eE") != std::string::npos) {
+			j.n = std::stod(num);
+	}
 		j.integral = num.find_first_of(".eE") == std::string::npos;
+		if (j.integral) {
+			j.n64 = std::stoll(num);
+	}
 		return j;
 	}
 	std::string str() {
@@ -193,13 +199,13 @@ struct Reader {
 [[noreturn]] static void fail(const std::string &p_m) {
 	throw std::runtime_error(p_m);
 }
-static int cfg_int(const J &p_node, const char *p_name) {
+static int64_t cfg_int(const J &p_node, const char *p_name) {
 	const J *c = p_node.get("configuration");
 	const J *p = c ? c->get(p_name) : nullptr;
 	if (!p || p->at("value").a.empty()) {
 		fail(std::string("node needs configuration \"") + p_name + "\"");
 	}
-	return (int)p->at("value").a[0].n;
+	return p->at("value").a[0].n64;
 }
 static std::string cfg_str(const J &p_node, const char *p_name) {
 	const J *c = p_node.get("configuration");
@@ -461,7 +467,7 @@ struct Compiler {
 			return { T_CONST, p.konst(K_BOOL, x.b ? 1 : 0) };
 		}
 		if (sig == "int") {
-			return { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)x.n) };
+			return { T_CONST, p.konst(K_INT, x.n64) };
 		}
 		if (sig == "float") {
 			double d = x.n;
@@ -483,7 +489,7 @@ struct Compiler {
 				return { T_CONST, p.konst(K_SYMBOL, p.sym(p_x.s)) };
 			case J::NUM: {
 				if (p_x.integral) {
-					return { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)p_x.n) };
+					return { T_CONST, p.konst(K_INT, p_x.n64) };
 				}
 				double d = p_x.n;
 				uint64_t b;
@@ -820,7 +826,7 @@ struct Compiler {
 			const J *cases = cfg ? cfg->get("cases") : nullptr;
 			if (cases) {
 				for (auto &c : cases->at("value").a) {
-					const uint32_t k = p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)c.n);
+					const uint32_t k = p.konst(K_INT, c.n64);
 					Words is{ G_EQ };
 					is.insert(is.end(), sel.begin(), sel.end());
 					is.insert(is.end(), { T_CONST, k });
@@ -950,7 +956,7 @@ struct Compiler {
 					if (sig == "bool") {
 						t = { T_CONST, p.konst(K_BOOL, x.b ? 1 : 0) };
 					} else if (sig == "int") {
-						t = { T_CONST, p.konst(K_INT, (uint64_t)(int64_t)(int32_t)(int64_t)x.n) };
+						t = { T_CONST, p.konst(K_INT, x.n64) };
 					} else if (sig == "float") {
 						double d = x.n;
 						uint64_t b;
