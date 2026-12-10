@@ -1,0 +1,3 @@
+[submodule "third_party/hidama-logic-store"]
+	path = third_party/hidama-logic-store
+	url = https://github.com/V-Sekai-fire/hidama-logic-store.git
