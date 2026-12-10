@@ -3,7 +3,7 @@ import RelationsWitness.Gen
 /-!
 # Running a program through both pipelines
 
-The text goes through `vsirel_to_json` and `vkrc` once; the JSON is then run by the kernel (`vkr_native`, the
+The text goes through `vsrel_to_json` and `vkrc` once; the JSON is then run by the kernel (`vkr_native`, the
 Lean -> Slang -> C++ search) natively and as the RISC-V guest on FlowRV. Each run is timed, its peak resident memory taken from
 `/usr/bin/time`, and the kernel's steps and heap from its `--stats` line. A run past the time limit is unfinished.
 -/
@@ -80,8 +80,8 @@ def runText (t : Tools) (core : Option Nat) (name text : String) : IO Run := do
   let dir := t.build ++ "/witness"
   IO.FS.createDirAll dir
   let base := dir ++ "/" ++ name
-  IO.FS.writeFile (base ++ ".vsirel") text
-  let c1 ← proc t none (t.build ++ "/vsirel_to_json") #[base ++ ".vsirel", base ++ ".json"]
+  IO.FS.writeFile (base ++ ".vsrel") text
+  let c1 ← proc t none (t.build ++ "/vsrel_to_json") #[base ++ ".vsrel", base ++ ".json"]
   let c2 ← if c1.code == 0 then proc t none t.vkrcPath #[base ++ ".json", base ++ ".vkr"] else pure c1
   if c1.code != 0 || c2.code != 0 then return { rejected := true }
   let k ← proc t core t.kernelPath #[base ++ ".vkr", "--stats"]

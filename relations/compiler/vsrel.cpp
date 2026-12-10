@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// vsirel.cpp - shrubbery reader and the translation to graph JSON. See vsirel.h and
+// vsrel.cpp - shrubbery reader and the translation to graph JSON. See vsrel.h and
 // extension/VSEKAI_interactivity_relations/README.md.
-#include "vsirel.h"
+#include "vsrel.h"
 
 #include "vkr_core.h"
 
@@ -317,13 +317,13 @@ struct GraphB {
 	LocalVector<RBMap<String, int>> flows; // node -> output socket -> target
 	LocalVector<String> events, variables;
 	LocalVector<int> guards; // branches whose `false` must fail
-	// The failure node, built on KHR: a flow/choose with no outputs. It is the last node, so every guard's
+	// The failure node, built on KHR: a flow/case with no outputs. It is the last node, so every guard's
 	// flow points forward to it.
 	void finish() {
 		if (guards.is_empty()) {
 			return;
 		}
-		int f = node(decl("flow/choose", ",\"extension\":\"VSEKAI_interactivity_relations\""));
+		int f = node(decl("flow/case", ",\"extension\":\"VSEKAI_interactivity_relations\""));
 		for (int b : guards) {
 			flows[b]["false"] = f;
 		}
@@ -451,7 +451,7 @@ struct Translator {
 			const String list = rj == "null" ? "[" + fj + "]" : "[" + fj + "," + rj.substr(1);
 			return "{\"value\":[" + list + "],\"type\":" + itos(TERM) + "}";
 		}
-		int n = graph_builder->node(graph_builder->decl("type/pair", term_decl("type/pair", "\"first\":{\"type\":3},\"rest\":{\"type\":3}")),
+		int n = graph_builder->node(graph_builder->decl("type/tuple", term_decl("type/tuple", "\"first\":{\"type\":3},\"rest\":{\"type\":3}")),
 				",\"values\":{\"first\":" + p_first + ",\"rest\":" + p_rest + "}");
 		return node_src(n);
 	}
@@ -567,13 +567,13 @@ struct Translator {
 			for (size_t k = 1; k + 1 < it.size(); k++) {
 				if (it[k]->k == Node::OP && it[k]->t == "==") {
 					String a = expr(it, 0, k), b = expr(it, k + 1, it.size());
-					int eq = graph_builder->node(graph_builder->decl("math/unify",
+					int eq = graph_builder->node(graph_builder->decl("type/match",
 														 ours + ",\"inputValueSockets\":{\"a\":{\"type\":3},\"b\":{\"type\":3}},"
 																"\"outputValueSockets\":{\"value\":{\"type\":2}}"),
 							",\"values\":{\"a\":" + a + ",\"b\":" + b + "}");
 					int br = graph_builder->node(graph_builder->decl("flow/branch"), ",\"values\":{\"condition\":" + node_src(eq) + "}");
 					graph_builder->guards.push_back(
-							br); // `false` flows to the graph's empty flow/choose: a failed unification fails
+							br); // `false` flows to the graph's empty flow/case: a failed unification fails
 					return { br, { { br, "true" } } };
 				}
 			}
@@ -595,7 +595,7 @@ struct Translator {
 			if (it.size() != 2 || it[1]->k != Node::ALTS) {
 				fail(x->line, x->col, "conde takes alternatives: | goals ...");
 			}
-			int ch = graph_builder->node(graph_builder->decl("flow/choose", ours));
+			int ch = graph_builder->node(graph_builder->decl("flow/case", ours));
 			Exits ex;
 			int k = 0;
 			for (auto &arm : it[1]->kids) {
@@ -616,7 +616,7 @@ struct Translator {
 				if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
 					fail(v->line, v->col, "fresh names one variable per entry");
 				}
-				int n = graph_builder->node(graph_builder->decl("variable/fresh", term_decl("variable/fresh", "")));
+				int n = graph_builder->node(graph_builder->decl("match/fresh", term_decl("match/fresh", "")));
 				scopes.back()[v->kids[0]->t] = node_src(n);
 			}
 			auto r = goals(it[2]);
@@ -733,7 +733,7 @@ struct Translator {
 				vals += (k ? "," : "") + q(r->params[k]) + ":" + group_expr(it[1]->kids[k]);
 				ins += (k ? "," : "") + q(r->params[k]) + ":{\"type\":3}";
 			}
-			int n = graph_builder->node(graph_builder->decl("relation/call", ours + ",\"inputValueSockets\":{" + ins + "}"),
+			int n = graph_builder->node(graph_builder->decl("event/apply", ours + ",\"inputValueSockets\":{" + ins + "}"),
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
@@ -850,7 +850,7 @@ struct Translator {
 						}
 						qv.push_back(v->kids[0]->t);
 						scopes.back()[qv.back()] =
-								node_src(gb.node(gb.decl("variable/fresh", term_decl("variable/fresh", ""))));
+								node_src(gb.node(gb.decl("match/fresh", term_decl("match/fresh", ""))));
 					}
 					body = it[a + 1];
 				} else {
@@ -934,7 +934,7 @@ struct Translator {
 };
 } // namespace
 
-bool vsirel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
+bool vsrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
 	VKR_TRY(r_error);
 	Reader r(p_source);
 	LocalVector<P> doc = r.document();
@@ -946,7 +946,7 @@ bool vsirel_to_json(const String &p_source, String &r_json, VkrErrorText &r_erro
 	return true;
 }
 
-#ifdef VSIREL_MAIN
+#ifdef VSREL_MAIN
 int main(int p_argc, char **p_argv) {
 	// --bake <answers.txt>: the compatibility profile's fallback, from a run's output (lines of "--" separate answers).
 	LocalVector<String> baked;
@@ -954,7 +954,7 @@ int main(int p_argc, char **p_argv) {
 	if (p_argc == 5 && String(p_argv[1]) == "--bake") {
 		LocalVector<char> text;
 		if (!read_file(p_argv[2], text)) {
-			fprintf(stderr, "vsirel_to_json: cannot read %s\n", p_argv[2]);
+			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
 			return 2;
 		}
 		String line;
@@ -973,22 +973,22 @@ int main(int p_argc, char **p_argv) {
 		p_argc -= 2;
 	}
 	if (p_argc != 3) {
-		fprintf(stderr, "usage: vsirel_to_json [--bake <answers.txt>] <in.vsirel> <out.json>\n");
+		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json>\n");
 		return 2;
 	}
 	LocalVector<char> bytes;
 	if (!read_file(p_argv[1], bytes)) {
-		fprintf(stderr, "vsirel_to_json: cannot read %s\n", p_argv[1]);
+		fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[1]);
 		return 2;
 	}
 	String json;
 	VkrErrorText error;
-	if (!vsirel_to_json(String(bytes.ptr(), (int)bytes.size()), json, error, bake ? &baked : nullptr)) {
+	if (!vsrel_to_json(String(bytes.ptr(), (int)bytes.size()), json, error, bake ? &baked : nullptr)) {
 		fprintf(stderr, "%s:%s\n", p_argv[1], error.text);
 		return 1;
 	}
 	if (!write_file(p_argv[2], json.get_data(), json.length())) {
-		fprintf(stderr, "vsirel_to_json: cannot write %s\n", p_argv[2]);
+		fprintf(stderr, "vsrel_to_json: cannot write %s\n", p_argv[2]);
 		return 2;
 	}
 	return 0;

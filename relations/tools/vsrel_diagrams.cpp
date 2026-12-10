@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// vsirel_diagrams - railroad Lottie viewer for vsirel.
-// Reuses the working compiler (relations/compiler/vsirel.cpp) as the source
-// of truth (grammar + semantics): vsirel_to_json() turns shrubbery text into
+// vsrel_diagrams - railroad Lottie viewer for vsrel.
+// Reuses the working compiler (relations/compiler/vsrel.cpp) as the source
+// of truth (grammar + semantics): vsrel_to_json() turns shrubbery text into
 // KHR_interactivity graph JSON. This tool walks that graph and emits a
 // self-contained GitHub-friendly Lottie (.lottie / .lot) railroad:
 //   * one labelled box per operation, in compiler flow order;
@@ -9,9 +9,9 @@
 //   * each node's non-primary out-socket(s) as labelled elbow arcs to targets
 //     (microKanren disjunction, fanned to the right);
 //   * staggered draw-in animation.
-// Only vsirel Appendix text-form primitives are labelled. KHR ops outside them
+// Only vsrel Appendix text-form primitives are labelled. KHR ops outside them
 // keep their symbol; other KHR ops print literally.
-#include "vsirel.cpp"
+#include "vsrel.cpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -119,7 +119,7 @@ static std::string label_node(const JsonNode& n, const std::vector<JsonNode>& de
         }
         return std::string("relation ") + name + " (";
     }
-    if (op == "relation/call") {
+    if (op == "event/apply") {
         const JsonNode* conf = n.find("configuration");
         std::string name = "?";
         const JsonNode* ev = conf ? conf->find("event") : nullptr;
@@ -154,10 +154,10 @@ static std::string label_node(const JsonNode& n, const std::vector<JsonNode>& de
     }
     if (op == "variable/set") return ":=";
     if (op == "variable/get") return "get";
-    if (op == "variable/fresh") return "fresh";
-    if (op == "math/unify") return "==";
+    if (op == "match/fresh") return "fresh";
+    if (op == "type/match") return "==";
     if (op == "math/eq")    return "==";
-    if (op == "flow/choose") return "conde";
+    if (op == "flow/case") return "conde";
     if (op == "flow/branch") return "if";
     if (op == "flow/while")  return "while";
     if (op == "flow/switch") return "switch";
@@ -372,7 +372,7 @@ static void render_file(const std::string& in, const std::string& out) {
     std::string json;
     String srcc(src.c_str()); String outc;
     VkrErrorText e;
-    if (!vsirel_to_json(srcc, outc, e)) { return; }
+    if (!vsrel_to_json(srcc, outc, e)) { return; }
     json = std::string(outc.get_data());
     JsonNode root = json_parse(json);
     const JsonNode* ext = root.find("extensions");
@@ -394,7 +394,7 @@ static void render_file(const std::string& in, const std::string& out) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: vsirel_diagrams <in.vsirel> [out.lottie]\n");
+        std::fprintf(stderr, "usage: vsrel_diagrams <in.vsrel> [out.lottie]\n");
         return 2;
     }
     if (std::string_view(argv[1]) == "--all") {
@@ -402,7 +402,7 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(dir);
         for (auto const& entry : std::filesystem::directory_iterator("examples")) {
             std::string nm = entry.path().filename().string();
-            if (nm.size() > 7 && nm.substr(nm.size() - 7) == ".vsirel") {
+            if (nm.size() > 7 && nm.substr(nm.size() - 7) == ".vsrel") {
                 std::string fo = dir + nm.substr(0, nm.size() - 7) + ".lottie";
                 render_file(entry.path().string(), fo);
             }

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""fzn_to_vsirel.py: MiniZinc challenge problems as relational programs.
+"""fzn_to_vsrel.py: MiniZinc challenge problems as relational programs.
 
-  fzn_to_vsirel.py <in.fzn> <out.vsirel>        translate; exit 3 when the FlatZinc uses what is not supported
-  fzn_to_vsirel.py --check <in.fzn> <answers>   exit 0 when the first answer satisfies the FlatZinc, checked by
+  fzn_to_vsrel.py <in.fzn> <out.vsrel>        translate; exit 3 when the FlatZinc uses what is not supported
+  fzn_to_vsrel.py --check <in.fzn> <answers>   exit 0 when the first answer satisfies the FlatZinc, checked by
                                                 MiniZinc (Gecode) with every variable fixed to it; exit 4 when the
                                                 answers say there is none and Gecode agrees
 
@@ -301,7 +301,7 @@ def translate(text):
     for v in order:
         if v not in seen and v not in fz.defined: seen.add(v); seq.append(v)
     cons = [(n, a, d, vars_of(fz, a)) for n, a, d in fz.cons]
-    seq = reorder(fz, seq, cons, os.environ.get('VSIREL_ORDER', 'given'))
+    seq = reorder(fz, seq, cons, os.environ.get('VSREL_ORDER', 'given'))
     done = [False] * len(cons)
     bound = set()
     ind = 4
@@ -360,5 +360,5 @@ if __name__ == '__main__':
     try:
         open(sys.argv[2], 'w').write(translate(open(sys.argv[1]).read()))
     except (Unsupported, KeyError, AttributeError, ValueError) as e:
-        sys.stderr.write('fzn_to_vsirel: %s\n' % e)
+        sys.stderr.write('fzn_to_vsrel: %s\n' % e)
         sys.exit(3)

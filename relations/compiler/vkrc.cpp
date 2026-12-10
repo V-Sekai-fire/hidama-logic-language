@@ -7,7 +7,7 @@
 //
 // Semantics are in ../extension/VSEKAI_interactivity_relations/README.md. Every KHR operation is a goal: flow/sequence
 // is conjunction, flow/branch a disjunction on its condition, math/eq unification; relations are custom events of the graph,
-// reached through relation/call (configured with the relation's custom event), each call delayed as microKanren delays it.
+// reached through event/apply (configured with the relation's custom event), each call delayed as microKanren delays it.
 #include "../runtime/vkr.h"
 
 #include <algorithm>
@@ -278,7 +278,7 @@ struct Compiler {
 	std::map<uint32_t, uint32_t> rel_index; // custom event -> relation number
 	std::vector<uint32_t> rel_event; // relation -> its custom event in the relational graph
 	// Where the arms of a choice meet again: each node's immediate post-dominator, a path that fails (into an
-	// empty flow/choose) counting as reaching everywhere. END: the paths end apart; TOP: every path fails.
+	// empty flow/case) counting as reaching everywhere. END: the paths end apart; TOP: every path fails.
 	static constexpr int END = INT_MAX - 1, TOP = INT_MAX;
 	std::vector<int> ipdom;
 	int cur_stop = -1; // the node the flow being compiled stops at: its choice's meeting point
@@ -360,7 +360,7 @@ struct Compiler {
 		}
 		auto it = fixed.find(p_n);
 		if (it != fixed.end()) {
-			if (op == "variable/fresh") {
+			if (op == "match/fresh") {
 				return { T_SLOT, it->second[0] };
 			}
 			const J &ev = graph->at("events").a.at(cfg_int(nodes().a[p_n], "event"));
@@ -372,7 +372,7 @@ struct Compiler {
 			}
 			fail("event/receive has no value socket \"" + p_socket + "\"");
 		}
-		if (op == "type/pair") {
+		if (op == "type/tuple") {
 			Words w{ T_PAIR };
 			Words h = input(p_n, "first", p_goals), t = input(p_n, "rest", p_goals);
 			w.insert(w.end(), h.begin(), h.end());
@@ -391,7 +391,7 @@ struct Compiler {
 				p_goals = c;
 			}
 		};
-		if (op == "math/eq" || op == "math/unify") {
+		if (op == "math/eq" || op == "type/match") {
 			Words a = input(p_n, "a", p_goals), b = input(p_n, "b", p_goals);
 			uint32_t t = p.konst(K_BOOL, 1), f = p.konst(K_BOOL, 0);
 			Words g{ G_DISJ, G_CONJ, G_EQ };
@@ -583,7 +583,7 @@ struct Compiler {
 			const std::string op = op_of((uint32_t)i);
 			const J *fl = n.get("flows");
 			const bool none = !fl || fl->o.empty();
-			if (op == "flow/choose" && none) {
+			if (op == "flow/case" && none) {
 				ipdom[i] = TOP;
 				continue;
 			}
@@ -690,7 +690,7 @@ struct Compiler {
 		if (khr_only && is_ours(p_n)) {
 			return { G_SUCCEED }; // a KHR no-op node: its flow ends here
 		}
-		if (op == "flow/choose" && meets(p_n)) {
+		if (op == "flow/case" && meets(p_n)) {
 			// The arms meet again: conj(disj(arm up to the meeting point ...), the flow from there).
 			std::vector<std::pair<Words, int>> arms;
 			for (auto &k : sorted_keys(node.get("flows"))) {
@@ -702,7 +702,7 @@ struct Compiler {
 			r_next = ipdom[p_n];
 			return r;
 		}
-		if (op == "flow/sequence" || op == "flow/choose") {
+		if (op == "flow/sequence" || op == "flow/case") {
 			std::vector<Words> gs;
 			for (auto &k : sorted_keys(node.get("flows"))) {
 				gs.push_back(flow(p_n, k));
@@ -720,7 +720,7 @@ struct Compiler {
 			no.insert(no.end(), c.begin(), c.end());
 			no.insert(no.end(), { T_CONST, f });
 			// flow/branch keeps its KHR meaning: an unconnected output ends the flow. A unification guard is built
-			// on top of it, by connecting `false` to an empty flow/choose, which fails.
+			// on top of it, by connecting `false` to an empty flow/case, which fails.
 			if (meets(p_n)) {
 				// Both arms meet again: conj(disj(true arm, false arm), the flow from there). For a unification
 				// guard the false arm only fails, so this is conj(condition is true, the rest).
@@ -784,10 +784,10 @@ struct Compiler {
 			r_next = out(p_n, "out");
 			return before(pre, fold(G_CONJ, std::move(gs), G_SUCCEED));
 		}
-		if (op == "relation/call" && is_ours(p_n)) {
+		if (op == "event/apply" && is_ours(p_n)) {
 			const auto r = rel_index.find((uint32_t)cfg_int(node, "event"));
 			if (r == rel_index.end()) {
-				fail("node " + std::to_string(p_n) + ": relation/call of an event that is not a relation");
+				fail("node " + std::to_string(p_n) + ": event/apply of an event that is not a relation");
 			}
 			const J &ev = graph->at("events").a.at(rel_event[r->second]);
 			Words call{ G_CALL, r->second, 0 };
@@ -911,7 +911,7 @@ struct Compiler {
 				continue;
 			}
 			const std::string op = op_of(n);
-			if (op == "variable/fresh") {
+			if (op == "match/fresh") {
 				fixed[n] = { slots++ };
 			}
 			if (r_effect.empty() && (op == "debug/log" || op == "variable/set")) {
@@ -997,7 +997,7 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 	if (!khr_only && rel && rel->get("graph")) {
 		main_graph = (uint32_t)rel->at("graph").n;
 	}
-	// Relations: each custom event of the relational graph, called by relation/call configured with it.
+	// Relations: each custom event of the relational graph, called by event/apply configured with it.
 	p.rels.resize(1);
 	if (rel && !khr_only) {
 		const J &g = khr.at("graphs").a.at(main_graph);

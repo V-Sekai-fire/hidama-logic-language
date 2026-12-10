@@ -4,7 +4,7 @@
 # planted builds. The runtime includes the KanrenSlang kernel (runtime/kanren_search.cpp), which needs Slang's C++ prelude.
 set -eu
 B=$1; FLOWRV=$2; RVGCC=$3; SLANG=$4; here=$(cd "$(dirname "$0")/.." && pwd); mkdir -p "$B"
-g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSIREL_MAIN "$here/compiler/vsirel.cpp" -o "$B/vsirel_to_json"
+g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSREL_MAIN "$here/compiler/vsrel.cpp" -o "$B/vsrel_to_json"
 g++ -std=c++17 -O2 -Wall "$here/compiler/vkrc.cpp" -o "$B/vkrc"
 g++ -std=c++17 -O2 -Wall -DVKRC_PLANT_UNTABLED "$here/compiler/vkrc.cpp" -o "$B/vkrc_untabled"
 g++ -std=c++17 -O2 -Wall -DVKRC_PLANT_EMPTY_CHOICE_SUCCEEDS "$here/compiler/vkrc.cpp" -o "$B/vkrc_noguard"

@@ -1,10 +1,9 @@
 # relations: KHR_interactivity on microKanren
 
 A visual logic language: KHR_interactivity behavior graphs whose operations are microKanren goals, with the
-`VSEKAI_interactivity_relations` extension for the primitives KHR lacks (`relation/call`, `flow/choose`,
-`math/unify`, `variable/fresh`, `type/pair`); a relation is a KHR custom event, the empty list the term type's type-default, and a constant term an inline JSON value. The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
+`VSEKAI_interactivity_relations` extension for the five primitives KHR lacks (`event/apply`, `flow/case`, `type/match`, `match/fresh`, `type/tuple`) plus the empty list as the term type's type-default; a relation is a KHR custom event, and a constant term is an inline JSON value. The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
 
-    compiler/   vsirel.cpp: the canonical shrubbery text (*.vsirel) to graph JSON;
+    compiler/   vsrel.cpp: the canonical shrubbery text (*.vsrel) to graph JSON;
                 vkrc: graph JSON to goal bytecode, written into a copy of the guest ELF
     front/      yamlld_to_json: the derived YAML-LD form to and from JSON (lean-yaml-ld)
     slang/      KanrenSlang: the microKanren search (streams, delayed calls, tabling, the goal interpreter) written

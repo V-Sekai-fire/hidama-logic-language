@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# run_tests.sh <build-dir>: every example from its canonical shrubbery source (examples/*.vsirel) through
-# vsirel_to_json -> vkrc -> guest ELF -> FlowRV, compared with the native runtime, with the independent
+# run_tests.sh <build-dir>: every example from its canonical shrubbery source (examples/*.vsrel) through
+# vsrel_to_json -> vkrc -> guest ELF -> FlowRV, compared with the native runtime, with the independent
 # answers microKanren gives (examples/*.expected); the derived YAML-LD must read back
 # as the same JSON; then the planted defects, each of which must change some output.
 #
-# <build-dir> holds: vsirel_to_json, yamlld_to_json, vkrc, vkr_native, vkr_flowrv, vkr_guest.elf, and the planted builds
+# <build-dir> holds: vsrel_to_json, yamlld_to_json, vkrc, vkr_native, vkr_flowrv, vkr_guest.elf, and the planted builds
 # (compiled from the same sources with VKR_PLANT_NO_SWAP, VKRC_PLANT_UNTABLED and VKRC_PLANT_EMPTY_CHOICE_SUCCEEDS):
 # vkr_native_noswap (mplus without its swap), vkrc_untabled (no relation tabled) and vkrc_noguard (an empty flow/choose succeeds, so a failed
 # unification guard no longer fails).
@@ -15,9 +15,9 @@ B=$1
 "$(dirname "$0")/build.sh" "$B" "${FLOWRV_INCLUDE:?set FLOWRV_INCLUDE to hidama-flowrv/include}" "${RVGCC:?set RVGCC to a riscv64 gcc}" "${SLANG_INCLUDE:?set SLANG_INCLUDE to the Slang include directory}" || { echo "relations: the build failed"; exit 1; }
 here=$(cd "$(dirname "$0")/.." && pwd); w=$(mktemp -d); fails=0
 check() { if [ "$1" = ok ]; then echo "  ok: $2"; else echo "  FAIL: $2"; fails=$((fails + 1)); fi; }
-for y in "$here"/examples/*.vsirel; do
-	e=$(basename "$y" .vsirel)
-	"$B/vsirel_to_json" "$y" "$w/$e.json" || { check bad "$e: the shrubbery source reads"; continue; }
+for y in "$here"/examples/*.vsrel; do
+	e=$(basename "$y" .vsrel)
+	"$B/vsrel_to_json" "$y" "$w/$e.json" || { check bad "$e: the shrubbery source reads"; continue; }
 	"$B/yamlld_to_json" --render "$w/$e.json" "$w/$e.yamlld" && "$B/yamlld_to_json" "$w/$e.yamlld" "$w/$e.back.json"
 	check "$(python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])) != json.load(open(sys.argv[2])))' "$w/$e.json" "$w/$e.back.json" && echo ok)" "$e: the derived YAML-LD reads back as the same graph"
 	"$B/vkrc" "$w/$e.json" "$w/$e.vkr" && "$B/vkrc" "$w/$e.json" "$B/vkr_guest.elf" "$w/$e.elf" || { check bad "$e: compiles"; continue; }
@@ -33,7 +33,7 @@ for y in "$here"/examples/*.vsirel; do
 	# The compatibility profile: graph 0 is a plain KHR fallback that logs the program's answers, and the
 	# relational program, named by the extension, still runs as it did.
 	if grep -q VSEKAI_interactivity_relations "$w/$e.json"; then
-		"$B/vsirel_to_json" --bake "$w/$e.native" "$y" "$w/$e.profile.json" &&
+		"$B/vsrel_to_json" --bake "$w/$e.native" "$y" "$w/$e.profile.json" &&
 			"$B/vkrc" --khr-only "$w/$e.profile.json" "$w/$e.fb.vkr" && "$B/vkr_native" "$w/$e.fb.vkr" > "$w/$e.fb" &&
 			"$B/vkrc" "$w/$e.profile.json" "$w/$e.rel.vkr" && "$B/vkr_native" "$w/$e.rel.vkr" > "$w/$e.rel"
 		{ grep -v '^--$' "$w/$e.native"; echo --; } > "$w/$e.fb.want"

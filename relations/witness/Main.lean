@@ -123,7 +123,7 @@ def main (args : List String) : IO UInt32 := do
     let plants := [
       ("mplus without its swap", { t with kernel := build ++ "/vkr_native_noswap" }),
       ("no tabling", { t with vkrc := build ++ "/vkrc_untabled" }),
-      ("an empty flow/choose succeeds", { t with vkrc := build ++ "/vkrc_noguard" })]
+      ("an empty flow/case succeeds", { t with vkrc := build ++ "/vkrc_noguard" })]
     frontier t plants Family.all
   | ["show", fam, size, seed] =>
     match Family.all.find? (·.name == fam) with

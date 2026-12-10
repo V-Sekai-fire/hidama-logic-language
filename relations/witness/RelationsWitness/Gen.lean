@@ -2,7 +2,7 @@
 /-!
 # Program families
 
-Pure, seeded generators of `.vsirel` programs. A *family* fixes the shape of a program (its relations and the kind
+Pure, seeded generators of `.vsrel` programs. A *family* fixes the shape of a program (its relations and the kind
 of query); a *size* scales it along the family's ladder; a *seed* draws the rest. The same (family, size, seed)
 always gives the same text, so a witness is reproducible from its three numbers.
 -/

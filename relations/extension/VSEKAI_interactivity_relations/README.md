@@ -49,7 +49,7 @@ flow there.
 
 An *answer* is a state at the end of the goal that `event/onStart` starts. Answers are produced in the
 order microKanren gives: depth first within a choice, and alternating between the choices of a
-`flow/choose` whenever a relation call suspends. Streams are lazy, as `clojure.core.logic`'s are: a stream is
+`flow/case` whenever a relation call suspends. Streams are lazy, as `clojure.core.logic`'s are: a stream is
 computed only as far as it is examined, and a suspended call is resolved (its table looked up or made) when the
 stream it is in next reaches it. Tabling makes this observable, so it is part of the order.
 
@@ -57,7 +57,7 @@ stream it is in next reaches it. Tabling makes this observable, so it is part of
 
 A *relation* is a custom event of the relational graph (see *Compatibility Profile*). Its parameters are the
 event's values; its body is the flow from the `event/receive` node configured with the event, of which the
-graph **MUST** contain exactly one. It is called by `relation/call`, configured with the event as `event/send` is.
+graph **MUST** contain exactly one. It is called by `event/apply`, configured with the event as `event/send` is.
 
 ## Extending the Root glTF Object
 
@@ -83,7 +83,7 @@ The root `extensions` object **MAY** contain a `VSEKAI_interactivity_relations` 
 
 Every `KHR_interactivity` operation keeps its meaning. `flow/sequence` is the conjunction of its output flows
 in the socket order of `KHR_interactivity`; an unconnected output flow ends the flow, successfully. A flow is a
-conjunction along a path, and where paths part they are alternatives. Where the arms of a `flow/choose` or a
+conjunction along a path, and where paths part they are alternatives. Where the arms of a `flow/case` or a
 `flow/branch` meet again, at the node every one of their paths reaches (the choice's immediate post-dominator; a
 path that fails counts as reaching every node), the choice is the conjunction of the disjunction of its arms, each
 up to that node, with the flow from that node: `conj(disj(arm ...), rest)`, written once and run once per answer
@@ -99,16 +99,16 @@ sockets, as `KHR_interactivity` requires of operations defined in another extens
 
 | | | |
 |---|---|---|
-| **Operation** | `flow/choose` | Choice between alternatives |
+| **Operation** | `flow/case` | Choice between alternatives |
 | **Input flow sockets** | `in` | |
 | **Output flow sockets** | `<any>` | One alternative per socket, in the socket order of `KHR_interactivity` |
 
 The goal is the disjunction of the alternatives (microKanren's `mplus`). With no output flow sockets it
-fails: the empty `flow/choose` is failure.
+fails: the empty `flow/case` is failure.
 
 | | | |
 |---|---|---|
-| **Operation** | `math/unify` | Unification |
+| **Operation** | `type/match` | Unification |
 | **Input value sockets** | `<term> a`, `<term> b` | The terms to unify |
 | **Output value sockets** | `bool value` | Whether they unify |
 
@@ -116,23 +116,23 @@ When `a` and `b` unify, the state continues with their unifier and `value` is `t
 unchanged and `value` is `false`. Unification **MUST** perform the occurs check: a variable never unifies with a pair
 that contains it, so every term is a finite tree.
 
-A *unification guard*, written `a == b` in the text form, is built from these operations: `math/unify` feeds
-a `flow/branch` whose `false` output flows to an empty `flow/choose`, so a failed unification fails the goal.
+A *unification guard*, written `a == b` in the text form, is built from these operations: `type/match` feeds
+a `flow/branch` whose `false` output flows to an empty `flow/case`, so a failed unification fails the goal.
 
 | | | |
 |---|---|---|
-| **Operation** | `variable/fresh` | Fresh logic variable |
+| **Operation** | `match/fresh` | Fresh logic variable |
 | **Output value sockets** | `<term> value` | A variable, new on every activation of the entry whose flow reaches it |
 
 | | | |
 |---|---|---|
-| **Operation** | `type/pair` | Pair |
+| **Operation** | `type/tuple` | Pair |
 | **Input value sockets** | `<term> first`, `<term> rest` | |
 | **Output value sockets** | `<term> value` | The pair of `first` and `rest` |
 
 | | | |
 |---|---|---|
-| **Operation** | `relation/call` | Relation call |
+| **Operation** | `event/apply` | Relation call |
 | **Configuration** | `int event` | The custom event index of the relation |
 | **Input flow sockets** | `in` | |
 | **Input value sockets** | `<term> <value>` | One per value of the custom event |
@@ -208,7 +208,7 @@ reference graph. The reference graphs are not yet defined.
 ## Appendix: Text Form (Informative)
 
 A program **MAY** be written as text in shrubbery notation (Racket Rhombus), one construct per
-interactivity node or group of nodes. Text files use the extension `.vsirel`; the media type, if
+interactivity node or group of nodes. Text files use the extension `.vsrel`; the media type, if
 registered, would be `text/vnd.vsekai.interactivity-relations`.
 
 ```
@@ -228,16 +228,16 @@ run (q):
 | `relation name(p, ...):` | a custom event `name` with values `p, ...`, and its `event/receive` |
 | `run (x, y):`, `run 4 (q):` | the default graph and `answers` |
 | `on start:`, `on tick:` | `event/onStart`, `event/onTick` |
-| `a == b` (a goal) | a unification guard: `math/unify`, `flow/branch`, empty `flow/choose` |
+| `a == b` (a goal) | a unification guard: `type/match`, `flow/branch`, empty `flow/case` |
 | `a == b` (in an expression) | `math/eq` |
-| `conde` with `\| ...` | `flow/choose` |
-| `fresh (a, d):` | `variable/fresh` |
-| `name(args)` | `relation/call` of the event `name` |
+| `conde` with `\| ...` | `flow/case` |
+| `fresh (a, d):` | `match/fresh` |
+| `name(args)` | `event/apply` of the event `name` |
 | `log("text {v}")` | `debug/log` |
 | `if c` with `\| then \| else` | `flow/branch` |
 | `var v = 40`, `v := e` | a custom variable, `variable/set` |
 | `[1, 2]`, `#'sym`, `[]` (constants) | an inline term value, `[[1, 2]]` and `["sym"]`; `[]` is the type-default |
-| `pair(a, d)`, `[a, & d]`, lists holding variables | `type/pair` |
+| `pair(a, d)`, `[a, & d]`, lists holding variables | `type/tuple` |
 
 ## Known Implementations
 
