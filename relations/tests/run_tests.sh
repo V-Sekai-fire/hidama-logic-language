@@ -85,5 +85,13 @@ fi
 	# a switch may have at most one else
 	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(a)"; echo "  | else: log(b)"; echo "  | else: log(c)"; } > "$w/dupelse.vsrel"
 	check "$([ "$B/vsrel_to_json" "$w/dupelse.vsrel" "$w/dupelse.json" >/dev/null 2>&1 ] || echo ok)" "switch two | else fails"
+	# Purity: a relation must be pure (no side effects), since every relation is tabled.
+	{ echo "relation g(a):"; echo "  conde"; echo "  | log(\"x\")"; echo ""; echo "run (q):"; echo "  g(q)"; } > "$w/impure.vsrel"
+	"$B/vsrel_to_json" "$w/impure.vsrel" "$w/impure.json" >/dev/null 2>&1
+	check "$([ "$B/vkrc" "$w/impure.json" "$w/impure.vkr" >/dev/null 2>&1 ] || echo ok)" "a relation reaching log() is rejected (purity)"
+	# And a pure relation must pass.
+	{ echo "relation g(a):"; echo "  conde"; echo "  | a == 1"; echo ""; echo "run (q):"; echo "  g(q)"; } > "$w/pure.vsrel"
+	"$B/vsrel_to_json" "$w/pure.vsrel" "$w/pure.json" >/dev/null 2>&1
+	check "$([ "$B/vkrc" "$w/pure.json" "$w/pure.vkr" >/dev/null 2>&1 ] && echo ok)" "a pure relation compiles"
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }
