@@ -23,7 +23,7 @@ Written against the glTF 2.0 spec. Requires the `KHR_interactivity` extension.
 A *term* is an unbound logic variable, an integer, a float, a boolean, a symbol, the empty list or a pair of two
 terms. Inline values of the `KHR_interactivity` types `int`, `float` and `bool` are terms. The *empty list* is the
 term type's type-default, as null is the type-default of `ref`: a value source with the term type and no `value`
-or `node`, the output of a demoted no-op node, and an unset variable of the term type. A list is a chain of pairs
+or `node`, and an unset variable of the term type. A list is a chain of pairs
 ending in it.
 
 `KHR_interactivity` leaves the `value` of a custom type to the extension that defines it. A term constant is an
@@ -191,8 +191,9 @@ A producer obtains the fallback graph in one of these ways:
    `KHR_interactivity` graphs of *Reference Definitions*, over a bounded pool of custom variables.
 
 The operations of this extension are declared with `extension`, `inputValueSockets` and
-`outputValueSockets`, so an implementation without the extension that meets the relational graph anyway
-demotes them to no-op nodes, as `KHR_interactivity` specifies.
+`outputValueSockets`, so a viewer without the extension must lower them into `KHR_interactivity`
+reference graphs or bake the answers, as *Lowering* and *Baking* specify. A program that uses only
+`KHR_interactivity` operations is its own fallback and must not use this extension at all.
 
 ## Reference Definitions
 
@@ -235,6 +236,8 @@ run (q):
 | `name(args)` | `event/apply` of the event `name` |
 | `log("text {v}")` | `debug/log` |
 | `if c` with `\| then \| else` | `flow/branch` |
+| `while c:` | `flow/while` (body to `loopBody`, exit to `completed`) |
+| `switch c` | `flow/switch` (integer case labels, optional `else`) |
 | `var v = 40`, `v := e` | a custom variable, `variable/set` |
 | `[1, 2]`, `#'sym`, `[]` (constants) | an inline term value, `[[1, 2]]` and `["sym"]`; `[]` is the type-default |
 | `pair(a, d)`, `[a, & d]`, lists holding variables | `type/tuple` |

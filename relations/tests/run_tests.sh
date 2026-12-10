@@ -24,21 +24,22 @@ for y in "$here"/examples/*.vsrel; do
 	"$B/vkr_flowrv" "$w/$e.elf" > "$w/$e.flowrv"; check "$([ $? = 0 ] && echo ok)" "$e: the guest exits cleanly on FlowRV"
 	"$B/vkr_native" "$w/$e.vkr" > "$w/$e.native"
 	check "$(cmp -s "$w/$e.flowrv" "$w/$e.native" && echo ok)" "$e: FlowRV == native"
-	# Degradation: a viewer with KHR_interactivity alone demotes this extension's operations to no-op nodes.
-	"$B/vkrc" --khr-only "$w/$e.json" "$w/$e.khr.vkr" && "$B/vkr_native" "$w/$e.khr.vkr" > "$w/$e.khr" 2>&1
-	check "$([ $? = 0 ] && echo ok)" "$e: runs cleanly with KHR_interactivity alone"
+	# Compatibility: VSEKAI ops must be lowered or baked; a viewer with KHR_interactivity
+	# alone must never be handed a raw relational graph.
 	if ! grep -q VSEKAI_interactivity_relations "$w/$e.json"; then
-		check "$(cmp -s "$w/$e.khr" "$w/$e.native" && echo ok)" "$e: plain KHR_interactivity, with no trace of this extension"
+		# A plain program (no VSEKAI ops) runs, unchanged, in a KHR-only viewer.
+		"$B/vkrc" --khr-only "$w/$e.json" "$w/$e.khr.vkr" && "$B/vkr_native" "$w/$e.khr.vkr" > "$w/$e.khr"
+		check "$([ $? = 0 ] && echo ok)" "$e: runs cleanly with KHR_interactivity alone"
+		check "$(cmp -s "$w/$e.khr" "$w/$e.native" && echo ok)" "$e: the same answers as the full run"
 	fi
-	# The compatibility profile: graph 0 is a plain KHR fallback that logs the program's answers, and the
-	# relational program, named by the extension, still runs as it did.
 	if grep -q VSEKAI_interactivity_relations "$w/$e.json"; then
+		# A relational program must be baked (or lowered) before a KHR-only viewer can run it.
 		"$B/vsrel_to_json" --bake "$w/$e.native" "$y" "$w/$e.profile.json" &&
 			"$B/vkrc" --khr-only "$w/$e.profile.json" "$w/$e.fb.vkr" && "$B/vkr_native" "$w/$e.fb.vkr" > "$w/$e.fb" &&
 			"$B/vkrc" "$w/$e.profile.json" "$w/$e.rel.vkr" && "$B/vkr_native" "$w/$e.rel.vkr" > "$w/$e.rel"
 		{ grep -v '^--$' "$w/$e.native"; echo --; } > "$w/$e.fb.want"
-		check "$(cmp -s "$w/$e.fb" "$w/$e.fb.want" && echo ok)" "$e: with KHR_interactivity alone, the profile's fallback logs the same answers"
-		check "$(cmp -s "$w/$e.rel" "$w/$e.native" && echo ok)" "$e: with this extension, the profile's relational graph runs as before"
+		check "$(cmp -s "$w/$e.fb" "$w/$e.fb.want" && echo ok)" "$e: baked, the profile fallback logs the same answers"
+		check "$(cmp -s "$w/$e.rel" "$w/$e.native" && echo ok)" "$e: baked, the relational graph runs as before"
 	fi
 	if [ -f "$here/examples/$e.expected" ]; then check "$(cmp -s "$w/$e.flowrv" "$here/examples/$e.expected" && echo ok)" "$e: the answers microKanren gives"; fi
 done

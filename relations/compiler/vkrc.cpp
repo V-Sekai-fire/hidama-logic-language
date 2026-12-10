@@ -269,7 +269,7 @@ static constexpr bool plant_empty_choice_succeeds = true;
 static constexpr bool plant_empty_choice_succeeds = false;
 #endif
 
-static bool khr_only = false; // play a viewer with KHR_interactivity alone
+static bool khr_only = false; // a viewer with KHR_interactivity alone; VSEKAI ops must be lowered or baked
 
 struct Compiler {
 	const J &ext;
@@ -356,7 +356,7 @@ struct Compiler {
 	Words value(uint32_t p_n, const std::string &p_socket, Words &p_goals) {
 		const std::string op = op_of(p_n);
 		if (khr_only && is_ours(p_n)) {
-			return { T_NIL }; // a KHR no-op node's value: the type default
+			fail("KHR-only: VSEKAI_interactivity_relations value operation " + op + " (node " + std::to_string(p_n) + ") is not lowered or baked");
 		}
 		auto it = fixed.find(p_n);
 		if (it != fixed.end()) {
@@ -688,7 +688,7 @@ struct Compiler {
 		const std::string op = op_of(p_n);
 		const J &node = nodes().a[p_n];
 		if (khr_only && is_ours(p_n)) {
-			return { G_SUCCEED }; // a KHR no-op node: its flow ends here
+			fail("KHR-only: VSEKAI_interactivity_relations flow operation " + op + " (node " + std::to_string(p_n) + ") is not lowered or baked");
 		}
 		if (op == "flow/case" && meets(p_n)) {
 			// The arms meet again: conj(disj(arm up to the meeting point ...), the flow from there).

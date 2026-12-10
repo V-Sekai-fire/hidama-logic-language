@@ -904,8 +904,8 @@ struct Translator {
 		all.finish();
 		main_graph = all.json();
 		graphs[0] = main_graph;
-		// The extension appears only when one of its operations is used, and never in extensionsRequired: a viewer
-		// with KHR_interactivity alone demotes its operations to no-op nodes and runs the rest.
+		// The extension appears only when one of its operations is used, and never in extensionsRequired:
+		// a viewer with KHR_interactivity alone must lower or bake its operations.
 		bool ours = !rels.is_empty();
 		for (auto &gj : graphs) {
 			ours |= gj.find("VSEKAI_interactivity_relations") != -1;
