@@ -237,7 +237,7 @@ run (q):
 | `log("text {v}")` | `debug/log` |
 | `if c` with `\| then \| else` | `flow/branch` |
 | `while c:` | `flow/while` (body to `loopBody`, exit to `completed`) |
-| `switch c` | `flow/switch` (integer case labels, optional `else`) |
+| `switch c` | `flow/switch` (integer case labels; `else` required, exactly once, last) |
 | `var v = 40`, `v := e` | a custom variable, `variable/set` |
 | `[1, 2]`, `#'sym`, `[]` (constants) | an inline term value, `[[1, 2]]` and `["sym"]`; `[]` is the type-default |
 | `pair(a, d)`, `[a, & d]`, lists holding variables | `type/tuple` |

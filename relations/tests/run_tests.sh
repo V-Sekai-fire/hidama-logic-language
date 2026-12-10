@@ -58,5 +58,11 @@ check "$("$w/unify_diff" --plant > /dev/null || echo ok)" "planted: unify taking
 if [ -x "$here/witness/.lake/build/bin/relations_witness" ]; then
 	check "$("$here/witness/.lake/build/bin/relations_witness" differential "$B" > "$w/witness" 2>&1 && echo ok)" "plausible-witness-dag finds no program where native and FlowRV differ"
 fi
+	# The language restriction: a switch must cover the no-matching case with | else.
+	src="$w/switch.vsrel"
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(one)"; echo "  | else: log(other)"; } > "$src"
+	check "$([ "$B/vsrel_to_json" "$src" "$w/switch.json" >/dev/null 2>&1 ] && echo ok)" "switch with | else compiles"
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(one)"; } > "$w/switch.noelse.vsrel"
+	check "$([ "$B/vsrel_to_json" "$w/switch.noelse.vsrel" "$w/noelse.json" >/dev/null 2>&1 ] || echo ok)" "switch without | else fails"
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }

@@ -677,15 +677,21 @@ struct Translator {
 			int sw = graph_builder->node(graph_builder->decl("flow/switch"),
 					",\"configuration\":{\"cases\":{\"value\":[" + cases +
 							"]}},\"values\":{\"selection\":" + sel + "}");
-			bool has_default = false;
+			// A switch must cover the no-matching-case: `else` is required, exactly once, and last.
+			int nelse = 0;
 			for (auto &[id, blk] : arms) {
 				auto [h, e] = goals(blk);
 				graph_builder->flows[sw][id] = h;
 				ex.append_array(e);
-				has_default |= id == "default";
+				if (id == "default") {
+					if (nelse) {
+						fail(x->line, x->col, "a switch has at most one else; it must be last");
+					}
+					nelse++;
+				}
 			}
-			if (!has_default) {
-				ex.push_back({ sw, "default" });
+			if (!nelse) {
+				fail(x->line, x->col, "a switch must have | else: goals to cover the no-matching case");
 			}
 			return { sw, ex };
 		}
