@@ -155,13 +155,11 @@ struct Reader {
 		}
 		j.k = J::NUM;
 		std::string num = t.substr(s, i - s);
-		if (num.find_first_of(".eE") != std::string::npos) {
-			j.n = std::stod(num);
-	}
+		j.n = std::stod(num);
 		j.integral = num.find_first_of(".eE") == std::string::npos;
 		if (j.integral) {
 			j.n64 = std::stoll(num);
-	}
+		}
 		return j;
 	}
 	std::string str() {
