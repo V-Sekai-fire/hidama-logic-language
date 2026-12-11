@@ -3,12 +3,14 @@
 // primitives with tabling; a program calls an operation by its name, name(...), or category/name(...) when two
 // categories share the name. compiler/vsrel.cpp reads this file, embedded with xxd as compiler/std_interactivity.inc.
 
-// Statements: the word a program writes for each flow operation.
-statement branch flow/branch
-statement while flow/while
+// Statements: the word a program writes for each flow operation, and for some its shape: the input it takes, the
+// output flows its alternatives go to (arms), the one its block goes to (body), and the one the goals after it
+// continue from (next).
+statement branch flow/branch(condition bool) arms(true, false)
+statement while flow/while(condition bool) body(loopBody) next(completed)
 statement switch flow/switch
 statement sequence flow/sequence
-statement delay flow/setDelay
+statement delay flow/setDelay(duration float) next(done)
 statement log debug/log
 statement pointer pointer/set
 
