@@ -40,6 +40,14 @@ object that marks it as the term type:
 { "signature": "custom", "extensions": { "VSEKAI_interactivity_relations": {} } }
 ```
 
+### The core and the standard library
+
+The language is six primitives, `event/apply`, `flow/case`, `type/match`, `match/fresh`, `type/tuple` and the
+empty list, with tabling; its search is KanrenSlang, written in Lean with LeanSlang. Everything else a graph does,
+it does with `KHR_interactivity`'s own operations, which the text form's standard library provides: each pure
+operation is called by its name, and flow, variable, pointer and event operations have statements (see
+*Appendix: Text Form*).
+
 ### States, goals and answers
 
 A *state* is a substitution (the bindings of logic variables), the graph's custom variables and the
