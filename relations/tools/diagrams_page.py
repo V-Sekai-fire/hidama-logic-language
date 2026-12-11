@@ -3,8 +3,9 @@
 drew, each below the .vsrel program it was drawn from (<sources>/<name>.vsrel, copied into <dir>).
 
 Each diagram is a figure: the program's source, an image (role="img") labelled with the text alternative the .lot
-carries in meta.d, a button that pauses and plays it, links to the .vsrel and the .lot (video/lottie+json), and its
-log as a text list. A diagram plays its run once where the viewer sees it (WCAG 2.2.2): it starts from its first
+carries in meta.d (which also gives the run's final variable values and its log), a button that pauses and plays
+it, and links to the .vsrel and the .lot (video/lottie+json). The run's Variables and Log are panels inside the
+diagram. A diagram plays its run once where the viewer sees it (WCAG 2.2.2): it starts from its first
 frame when at least half of it is on screen, pauses when it leaves the screen and goes on when it comes back, and
 stops on its last frame. A pause from its button holds until its button plays it. With reduced motion set, a diagram
 shows its last frame until its button replays it. The page loads lottie-web from cdnjs.
@@ -19,16 +20,6 @@ from pathlib import Path
 LOTTIE_WEB = "https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"
 
 
-def log_lines(layers):
-    """The log text layers ("log 0", "log 1", ...), in the order the run wrote them."""
-    lines = []
-    for layer in layers:
-        found = re.fullmatch(r"log (\d+)", layer.get("nm", ""))
-        if found and layer.get("ty") == 5:
-            lines.append((int(found.group(1)), layer["t"]["d"]["k"][0]["s"]["t"]))
-    return [text for _, text in sorted(lines)]
-
-
 def figure(index, path, sources):
     data = json.loads(path.read_text(encoding="utf-8"))
     name = html.escape(path.name)
@@ -37,9 +28,6 @@ def figure(index, path, sources):
     source = html.escape(program.read_text(encoding="utf-8")) if program.is_file() else ""
     shutil.copyfile(program, path.parent / program.name) if program.is_file() else None
     description = html.escape(data.get("meta", {}).get("d", path.name))
-    logs = log_lines(data.get("layers", []))
-    items = "".join(f"<li><code>{html.escape(line)}</code></li>" for line in logs)
-    log = f'<ol aria-labelledby="log{index}">{items}</ol>' if items else "<p>Nothing is logged.</p>"
     return f"""<figure aria-labelledby="cap{index}">
 <figcaption id="cap{index}"><h2>{source_name}</h2> <a href="{source_name}" type="text/plain" download>Download {source_name}</a>
  <a href="{name}" type="video/lottie+json" download>Download {name} (video/lottie+json)</a></figcaption>
@@ -48,7 +36,6 @@ def figure(index, path, sources):
 <section aria-labelledby="dia{index}"><h3 id="dia{index}">Diagram</h3><div class="anim" id="a{index}" role="img" aria-label="{description}"></div></section>
 </div>
 <p><button type="button" id="b{index}" aria-controls="a{index}">Play</button> <span id="m{index}" aria-live="polite"></span></p>
-<h3 id="log{index}">Log</h3>{log}
 </figure>"""
 
 
