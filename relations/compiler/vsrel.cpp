@@ -410,7 +410,6 @@ struct Translator {
 	RBMap<String, int> khr_vars;
 	bool has_tick = false;
 	int tick_event = -1; // custom event index of the onTick entry, or -1
-	int tick_event = -1; // custom event index of the onTick entry, or -1
 
 	String lookup(const P &p_id) {
 		for (size_t i = scopes.size(); i-- > 0;) {
