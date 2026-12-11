@@ -3,7 +3,7 @@
 // extension/VSEKAI_interactivity_relations/README.md.
 #include "vsrel.h"
 
-#include "std_interactivity.h"
+#include "std_interactivity.inc"
 #include "vkr_core.h"
 
 #include <cctype>
@@ -482,6 +482,24 @@ struct Translator {
 		return vals;
 	}
 
+	// The standard library (std/interactivity.vsrel, embedded by xxd): each operation's name and input sockets, read
+	// with the shrubbery reader from its `operation category/name(socket, ...)` groups.
+	LocalVector<Pair<String, LocalVector<String>>> std_ops;
+	void read_std() {
+		Reader reader(String((const char *)interactivity_vsrel, (int)interactivity_vsrel_len));
+		for (auto &g : reader.document()) {
+			auto &k = g->kids;
+			if (k.size() != 5 || k[0]->t != "operation" || k[2]->t != "/" || k[4]->k != Node::PARENS) {
+				fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...)");
+			}
+			LocalVector<String> sockets;
+			for (auto &socket : k[4]->kids) {
+				sockets.push_back(socket->kids[0]->t);
+			}
+			std_ops.push_back({ k[1]->t + "/" + k[3]->t, sockets });
+		}
+	}
+
 	// Top-level `let name = e`: each compiled once, where first used, in a scope of its own, so every handler that uses
 	// it shares its node.
 	RBMap<String, P> top_lets;
@@ -578,13 +596,14 @@ struct Translator {
 			}
 			return "{\"value\":[" + items + "],\"type\":%" + String(t) + "%}";
 		}
-		String op, sockets;
+		String op;
+		LocalVector<String> names;
 		int found = 0;
-		for (const auto &row : STD_INTERACTIVITY) {
-			const String full = row[0];
+		for (const auto &entry : std_ops) {
+			const String &full = entry.first;
 			if (full == p_name || (p_name.find_char('/') == -1 && full.substr(full.find_char('/') + 1) == p_name)) {
 				op = full;
-				sockets = row[1];
+				names = entry.second;
 				found++;
 			}
 		}
@@ -593,13 +612,6 @@ struct Translator {
 		}
 		if (found > 1) {
 			fail(p_at->line, p_at->col, "'" + p_name + "' names more than one operation: write category/" + p_name);
-		}
-		LocalVector<String> names;
-		for (int start = 0; start <= sockets.length() && !sockets.is_empty();) {
-			int comma = sockets.find_char(',', start);
-			comma = comma == -1 ? sockets.length() : comma;
-			names.push_back(sockets.substr(start, comma - start));
-			start = comma + 1;
 		}
 		String vals, cases;
 		size_t position = 0;
@@ -1035,6 +1047,7 @@ struct Translator {
 	}
 
 	String translate(const LocalVector<P> &p_doc) {
+		read_std();
 		// top-level lets, compiled where first used
 		for (auto &g : p_doc) {
 			auto &it = g->kids;
