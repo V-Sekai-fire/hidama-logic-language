@@ -357,8 +357,21 @@ struct GraphB {
 		String body = json_body();
 		// The term type is the last type, so a graph that uses none of this extension is plain KHR_interactivity.
 		const bool term = body.find("\"type\":3") != -1 || body.find("VSEKAI_interactivity_relations") != -1;
-		return "{\"types\":[{\"signature\":\"int\"},{\"signature\":\"float\"},{\"signature\":\"bool\"}" +
-				String(term ? ",{\"signature\":\"custom\",\"extensions\":{\"VSEKAI_interactivity_relations\":{}}}" : "") + "]" + body;
+		String types = "{\"signature\":\"int\"},{\"signature\":\"float\"},{\"signature\":\"bool\"}" +
+				String(term ? ",{\"signature\":\"custom\",\"extensions\":{\"VSEKAI_interactivity_relations\":{}}}" : "");
+		// float2 and float3 follow, each only when used: their indices are placeholders until now.
+		int next = term ? 4 : 3;
+		for (const char *vec : { "float2", "float3" }) {
+			const String mark = String("%") + vec + "%";
+			if (body.find(mark) != -1) {
+				const String index = itos(next++);
+				for (int at = body.find(mark); at != -1; at = body.find(mark, at)) {
+					body = body.substr(0, at) + index + body.substr(at + mark.length());
+				}
+				types += String(",{\"signature\":\"") + vec + "\"}";
+			}
+		}
+		return "{\"types\":[" + types + "]" + body;
 	}
 	String json_body() const {
 		String s;
@@ -411,6 +424,46 @@ struct Translator {
 	RBMap<String, int> khr_vars;
 	bool has_tick = false;
 	int tick_event = -1; // custom event index of the onTick entry, or -1
+	RBMap<String, int> custom_events; // `on name:` handlers: name -> custom event index
+	bool selects = false; // an `on select` handler uses KHR_node_selectability
+	// A value type by name: a placeholder for float2 and float3 (GraphB::json numbers them).
+	String type_index(const P &p_name) {
+		const String &t = p_name->t;
+		if (t == "int" || t == "float" || t == "bool") {
+			return itos(t == "int" ? INT : t == "float" ? FLOAT
+														: BOOL);
+		}
+		if (t == "float2" || t == "float3") {
+			return "%" + t + "%";
+		}
+		fail(p_name->line, p_name->col, "a type is int, float, bool, float2 or float3");
+	}
+	// A pointer template's {name} parameters as value sockets, each a name in scope.
+	String template_values(const P &p_at, const String &p_template) {
+		String vals;
+		RBMap<String, bool> seen;
+		for (int k = 0; k < p_template.length(); k++) {
+			if (p_template[k] != '{') {
+				continue;
+			}
+			int c = p_template.find_char('}', k);
+			if (c == -1) {
+				fail(p_at->line, p_at->col, "a pointer template's { has no }");
+			}
+			String name = p_template.substr(k + 1, c - k - 1);
+			if (!seen[name]) {
+				seen[name] = true;
+				auto id = memnew(Node);
+				id->k = Node::ID;
+				id->t = name;
+				id->line = p_at->line;
+				id->col = p_at->col;
+				vals += String(vals.is_empty() ? "" : ",") + q(name) + ":" + lookup(id);
+			}
+			k = c;
+		}
+		return vals;
+	}
 
 	String lookup(const P &p_id) {
 		for (size_t i = scopes.size(); i-- > 0;) {
@@ -499,6 +552,38 @@ struct Translator {
 		if (p_e - p_b == 2 && x->k == Node::OP && x->t == "#'" && p_it[p_b + 1]->k == Node::ID) {
 			// a symbol is an inline value of the term type: its name, a JSON string
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":" + itos(TERM) + "}";
+		}
+		if (p_e - p_b == 3 && x->k == Node::ID && x->t == "pointer" && p_it[p_b + 1]->k == Node::ID && p_it[p_b + 2]->k == Node::STR) {
+			// pointer type "/nodes/{n}/translation": a glTF property's value (pointer/get)
+			const String &templ = p_it[p_b + 2]->t;
+			String vals = template_values(x, templ);
+			int n = graph_builder->node(graph_builder->decl("pointer/get"),
+					",\"configuration\":{\"pointer\":{\"value\":[" + q(templ) + "]},\"type\":{\"value\":[" + type_index(p_it[p_b + 1]) +
+							"]}}" + (vals.is_empty() ? "" : ",\"values\":{" + vals + "}"));
+			return node_src(n);
+		}
+		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t != "pair") {
+			// name(a, ...): a KHR math operation on its arguments (sockets a, b, c; select's are condition, a, b)
+			static const char *const calls[][3] = { { "floor", "math/floor", "1" }, { "abs", "math/abs", "1" },
+				{ "pow", "math/pow", "2" }, { "min", "math/min", "2" }, { "max", "math/max", "2" }, { "and", "math/and", "2" },
+				{ "or", "math/or", "2" }, { "not", "math/not", "1" }, { "select", "math/select", "3" },
+				{ "float2", "math/combine2", "2" }, { "float3", "math/combine3", "3" } };
+			for (const auto &c : calls) {
+				if (x->t != c[0]) {
+					continue;
+				}
+				const auto &args = p_it[p_b + 1]->kids;
+				if ((int)args.size() != String(c[2]).to_int()) {
+					fail(x->line, x->col, x->t + " takes " + String(c[2]) + " arguments");
+				}
+				const char *const names[3] = { "a", "b", "c" }, *const choose[3] = { "condition", "a", "b" };
+				String vals;
+				for (size_t k = 0; k < args.size(); k++) {
+					vals += (k ? "," : "") + q(x->t == "select" ? choose[k] : names[k]) + ":" + group_expr(args[k]);
+				}
+				return node_src(graph_builder->node(graph_builder->decl(c[1]), ",\"values\":{" + vals + "}"));
+			}
+			fail(x->line, x->col, "'" + x->t + "' is not a relation or a function: floor, abs, pow, min, max, and, or, not, select, float2, float3");
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
@@ -719,6 +804,31 @@ struct Translator {
 			}
 			return { sw, ex };
 		}
+		if (it.size() == 2 && is(0, Node::ID, "send") && is(1, Node::ID)) {
+			// send name: the custom event of the `on name:` handler (event/send)
+			const int *e = custom_events.getptr(it[1]->t);
+			if (!e) {
+				fail(it[1]->line, it[1]->col, "'" + it[1]->t + "' has no on " + it[1]->t + ": handler");
+			}
+			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}");
+			return { n, { { n, "out" } } };
+		}
+		if (it.size() == 2 && is(0, Node::ID, "wait") && is(1, Node::NUM)) {
+			// wait seconds: the goals after it run when the delay is done (flow/setDelay)
+			String seconds = it[1]->t.find_char('.') == -1 ? it[1]->t + ".0" : it[1]->t;
+			int n = graph_builder->node(graph_builder->decl("flow/setDelay"), ",\"values\":{\"duration\":" + lit(FLOAT, seconds) + "}");
+			return { n, { { n, "done" } } };
+		}
+		if (it.size() >= 5 && is(0, Node::ID, "pointer") && is(1, Node::ID) && is(2, Node::STR) && is(3, Node::OP, ":=")) {
+			// pointer type "/materials/{m}/...": write a glTF property (pointer/set)
+			const String &templ = it[2]->t;
+			String vals = template_values(x, templ);
+			String e = expr(it, 4, it.size());
+			int n = graph_builder->node(graph_builder->decl("pointer/set"),
+					",\"configuration\":{\"pointer\":{\"value\":[" + q(templ) + "]},\"type\":{\"value\":[" + type_index(it[1]) +
+							"]}},\"values\":{" + vals + (vals.is_empty() ? "" : ",") + "\"value\":" + e + "}");
+			return { n, { { n, "out" } } };
+		}
 		if (it.size() == 2 && is(0, Node::ID, "log") && is(1, Node::PARENS)) {
 			if (it[1]->kids.size() != 1 || it[1]->kids[0]->kids.size() != 1 || it[1]->kids[0]->kids[0]->k != Node::STR) {
 				fail(x->line, x->col, "log(\"text {name}\")");
@@ -767,7 +877,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...) or v := e");
+		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...), v := e, send name, wait seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
@@ -849,6 +959,30 @@ struct Translator {
 				fail(tick_group->line, tick_group->col, "tick is reserved for the on tick entry");
 			}
 		}
+		// `on name:` handlers are custom events after the relations and the tick; `on select n:` handlers are
+		// KHR_node_selectability's event/onSelect.
+		LocalVector<P> handlers;
+		for (auto &g : p_doc) {
+			auto &it = g->kids;
+			if (it.size() < 3 || it[0]->k != Node::ID || it[0]->t != "on" || it[1]->k != Node::ID ||
+					it[1]->t == "start" || it[1]->t == "tick") {
+				continue;
+			}
+			handlers.push_back(g);
+			if (it[1]->t == "select") {
+				if (it.size() != 4 || it[2]->k != Node::NUM || it[3]->k != Node::BLOCK) {
+					fail(g->line, g->col, "on select node: goals");
+				}
+				continue;
+			}
+			if (it.size() != 3 || it[2]->k != Node::BLOCK) {
+				fail(g->line, g->col, "on name: goals");
+			}
+			if (custom_events.has(it[1]->t) || rels.has(it[1]->t)) {
+				fail(g->line, g->col, "on " + it[1]->t + " is defined twice or names a relation");
+			}
+			custom_events[it[1]->t] = next_event + (has_tick ? 1 : 0) + (int)custom_events.size();
+		}
 		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
 		String main_graph;
 		int mains = 0;
@@ -876,6 +1010,10 @@ struct Translator {
 				gb.flows[recv]["out"] = h;
 				(void)ex;
 				continue;
+			}
+			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && it[1]->k == Node::ID && it[1]->t != "start" &&
+					it[1]->t != "tick") {
+				continue; // a handler: compiled after on start, which declares the variables
 			}
 			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && it[1]->k == Node::ID &&
 					it[1]->t == "tick") {
@@ -934,7 +1072,7 @@ struct Translator {
 							fail(gg->line, gg->col, "var " + v[1]->t + " is declared twice");
 						}
 						khr_vars[v[1]->t] = (int)gb.variables.size();
-						gb.variables.push_back("{\"type\":" + itos(t) + ",\"value\":[" + val->t + "]}");
+						gb.variables.push_back("{\"name\":" + q(v[1]->t) + ",\"type\":" + itos(t) + ",\"value\":[" + val->t + "]}");
 					} else {
 						blk->kids.push_back(gg);
 					}
@@ -973,6 +1111,32 @@ struct Translator {
 			gb.flows[recv]["out"] = h;
 			(void)ex;
 		}
+		// Custom events after the tick, in their pre-scanned order; then each handler's body.
+		for (int e = 0; e < (int)custom_events.size(); e++) {
+			for (auto &kv : custom_events) {
+				if (kv.value == next_event + (has_tick ? 1 : 0) + e) {
+					all.events.push_back("{\"id\":" + q(kv.key) + "}");
+				}
+			}
+		}
+		for (auto &g : handlers) {
+			auto &it = g->kids;
+			GraphB &gb = all;
+			begin_scope();
+			int entry;
+			if (it[1]->t == "select") {
+				selects = true;
+				entry = gb.node(gb.decl("event/onSelect",
+										",\"extension\":\"KHR_node_selectability\",\"outputValueSockets\":{\"selectedNodeIndex\":{\"type\":0},"
+										"\"controllerIndex\":{\"type\":0},\"selectionPoint\":{\"type\":%float3%},\"selectionRayOrigin\":{\"type\":%float3%}}"),
+						",\"configuration\":{\"nodeIndex\":{\"value\":[" + it[2]->t + "]}}");
+			} else {
+				entry = gb.node(gb.decl("event/receive"), ",\"configuration\":{\"event\":{\"value\":[" + itos(custom_events[it[1]->t]) + "]}}");
+			}
+			auto [h, ex] = goals(it.back());
+			gb.flows[entry]["out"] = h;
+			(void)ex;
+		}
 		if (mains != 1) {
 			fail(1, 1, "a file holds exactly one run or on start");
 		}
@@ -993,7 +1157,8 @@ struct Translator {
 			graph_property = ",\"graph\":" + itos(graphs.size() - 1);
 			graphs[0] = fallback_graph();
 		}
-		String used = ours ? "[\"KHR_interactivity\",\"VSEKAI_interactivity_relations\"]" : "[\"KHR_interactivity\"]";
+		String used = String("[\"KHR_interactivity\"") + (selects ? ",\"KHR_node_selectability\"" : "") +
+				(ours ? ",\"VSEKAI_interactivity_relations\"]" : "]");
 		String out = "{\"asset\":{\"version\":\"2.0\"},\"extensionsUsed\":" + used + ",\"extensions\":{";
 		if (ours) {
 			String members = answers != 1 ? ",\"answers\":" + itos(answers) : "";
