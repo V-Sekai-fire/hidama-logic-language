@@ -43,93 +43,123 @@ struct JsonNode {
 	}
 };
 
-static JsonNode jpr(const char *s, int n, int &pos) {
-	auto skip = [&]() { while (pos < n && std::isspace(static_cast<unsigned char>(s[pos]))){ ++pos;
-} };
+namespace khr_json {
+inline void utf8(std::string &r_out, unsigned p_code) {
+	if (p_code < 0x80) {
+		r_out += (char)p_code;
+	} else if (p_code < 0x800) {
+		r_out += (char)(0xc0 | (p_code >> 6));
+		r_out += (char)(0x80 | (p_code & 0x3f));
+	} else if (p_code < 0x10000) {
+		r_out += (char)(0xe0 | (p_code >> 12));
+		r_out += (char)(0x80 | ((p_code >> 6) & 0x3f));
+		r_out += (char)(0x80 | (p_code & 0x3f));
+	} else {
+		r_out += (char)(0xf0 | (p_code >> 18));
+		r_out += (char)(0x80 | ((p_code >> 12) & 0x3f));
+		r_out += (char)(0x80 | ((p_code >> 6) & 0x3f));
+		r_out += (char)(0x80 | (p_code & 0x3f));
+	}
+}
+inline unsigned hex4(const char *s, int n, int pos) {
+	unsigned v = 0;
+	for (int k = 0; k < 4; ++k) {
+		char c = pos + k < n ? s[pos + k] : '0';
+		v = v * 16 + (c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+									 : c >= 'A' && c <= 'F'					? c - 'A' + 10
+																			: 0);
+	}
+	return v;
+}
+// A string from the quote at s[pos]; pos ends after the closing quote.
+inline std::string string_at(const char *s, int n, int &pos) {
+	std::string t;
+	++pos;
+	while (pos < n && s[pos] != '"') {
+		if (s[pos] != '\\' || pos + 1 >= n) {
+			t += s[pos++];
+			continue;
+		}
+		char e = s[pos + 1];
+		pos += 2;
+		if (e == 'n') {
+			t += '\n';
+		} else if (e == 't') {
+			t += '\t';
+		} else if (e == 'r') {
+			t += '\r';
+		} else if (e == 'b') {
+			t += '\b';
+		} else if (e == 'f') {
+			t += '\f';
+		} else if (e == 'u') {
+			unsigned code = hex4(s, n, pos);
+			pos += 4;
+			if (code >= 0xd800 && code < 0xdc00 && pos + 1 < n && s[pos] == '\\' && s[pos + 1] == 'u') {
+				unsigned low = hex4(s, n, pos + 2);
+				if (low >= 0xdc00 && low < 0xe000) {
+					code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+					pos += 6;
+				}
+			}
+			utf8(t, code);
+		} else {
+			t += e;
+		}
+	}
+	++pos;
+	return t;
+}
+inline bool word_at(const char *s, int n, int pos, const char *p_word) {
+	int len = (int)std::strlen(p_word);
+	return pos + len <= n && std::strncmp(s + pos, p_word, len) == 0;
+}
+inline JsonNode parse_at(const char *s, int n, int &pos) {
+	auto skip = [&]() {
+		while (pos < n && std::isspace(static_cast<unsigned char>(s[pos]))) {
+			++pos;
+		}
+	};
 	skip();
 	JsonNode r;
 	if (pos >= n) {
 		return r;
 	}
 	char c = s[pos];
-	if (c == '{') {
+	if (c == '{' || c == '[') {
+		bool object = c == '{';
+		char close = object ? '}' : ']';
+		r.kind = object ? JsonNode::N_OBJECT : JsonNode::N_ARRAY;
 		++pos;
 		skip();
-		r.kind = JsonNode::N_OBJECT;
-		if (pos < n && s[pos] == '}') {
-			++pos;
-			return r;
-		}
-		for (;;) {
-			skip();
-			int st = pos;
-			++pos;
-			while (pos < n && s[pos] != '"') {
-				if (s[pos] == '\\') {
+		while (pos < n && s[pos] != close) {
+			if (object) {
+				if (s[pos] != '"') {
+					break;
+				}
+				r.keys.push_back(string_at(s, n, pos));
+				skip();
+				if (pos < n && s[pos] == ':') {
 					++pos;
 				}
-				++pos;
 			}
-			r.keys.push_back(std::string(s + st + 1, pos - st - 1));
-			++pos;
+			r.vals.push_back(parse_at(s, n, pos));
 			skip();
-			if (pos < n && s[pos] == ':') {
+			if (pos < n && s[pos] == ',') {
 				++pos;
 				skip();
+			} else {
+				break;
 			}
-			r.vals.push_back(jpr(s, n, pos));
-			skip();
-			if (pos < n && s[pos] == ',') {
-				++pos;
-				continue;
-			}
-			break;
 		}
-		if (pos < n && s[pos] == '}') {
-			++pos;
-		}
-		return r;
-	}
-	if (c == '[') {
-		++pos;
-		skip();
-		r.kind = JsonNode::N_ARRAY;
-		if (pos < n && s[pos] == ']') {
-			++pos;
-			return r;
-		}
-		for (;;) {
-			skip();
-			r.vals.push_back(jpr(s, n, pos));
-			skip();
-			if (pos < n && s[pos] == ',') {
-				++pos;
-				continue;
-			}
-			break;
-		}
-		if (pos < n && s[pos] == ']') {
+		if (pos < n && s[pos] == close) {
 			++pos;
 		}
 		return r;
 	}
 	if (c == '"') {
-		++pos;
-		std::string t;
-		while (pos < n && s[pos] != '"') {
-			if (s[pos] == '\\') {
-				++pos;
-				if (pos < n) {
-					t += s[pos];
-				}
-			} else {
-				t += s[pos];
-			}
-			++pos;
-		}
-		++pos;
 		r.kind = JsonNode::N_STR;
-		r.text = t;
+		r.text = string_at(s, n, pos);
 		return r;
 	}
 	if (c == '-' || (c >= '0' && c <= '9')) {
@@ -138,36 +168,52 @@ static JsonNode jpr(const char *s, int n, int &pos) {
 			++pos;
 		}
 		r.kind = JsonNode::N_NUM;
-		r.num = std::strtod(s + st, nullptr);
+		r.num = std::strtod(std::string(s + st, pos - st).c_str(), nullptr);
 		return r;
 	}
-	if (std::string_view(s + pos) == "true") {
+	if (word_at(s, n, pos, "true") || word_at(s, n, pos, "false")) {
 		r.kind = JsonNode::N_BOOL;
-		r.bval = true;
-		pos += 4;
+		r.bval = s[pos] == 't';
+		pos += r.bval ? 4 : 5;
 		return r;
 	}
-	if (std::string_view(s + pos) == "false") {
-		r.kind = JsonNode::N_BOOL;
-		r.bval = false;
-		pos += 5;
-		return r;
-	}
-	if (std::string_view(s + pos) == "null") {
-		r.kind = JsonNode::N_NULL;
+	if (word_at(s, n, pos, "null")) {
 		pos += 4;
-		return r;
 	}
 	return r;
 }
-static JsonNode json_parse(const std::string &p) {
+} // namespace khr_json
+
+inline JsonNode json_parse(const std::string &p) {
 	int pos = 0;
-	return jpr(p.c_str(), (int)p.size(), pos);
+	return khr_json::parse_at(p.c_str(), (int)p.size(), pos);
+}
+
+// A JSON string literal.
+inline std::string json_quote(const std::string &p_text) {
+	std::string r = "\"";
+	for (unsigned char ch : p_text) {
+		if (ch == '"' || ch == '\\') {
+			r += '\\';
+			r += (char)ch;
+		} else if (ch == '\n') {
+			r += "\\n";
+		} else if (ch < 0x20) {
+			char buf[8];
+			std::snprintf(buf, sizeof(buf), "\\u%04x", ch);
+			r += buf;
+		} else {
+			r += (char)ch;
+		}
+	}
+	return r + "\"";
 }
 // A Lottie (lottie-web 5.x schema) writer: shape layers (ty 4) of groups of rc/sh/el items with fl/st/tm/tr, and
 // text layers (ty 5). Layers are collected bottom-first and written top-first, as Lottie draws layers[0] on top.
 namespace lt {
 static std::string out;
+// Inter Regular, Inter Bold and Adwaita Mono (tools/fonts, or --fonts <dir>): empty when not found.
+static std::string fonts[3];
 static std::string num(double p_value) {
 	char buf[32];
 	std::snprintf(buf, sizeof(buf), "%.2f", p_value);
@@ -269,11 +315,21 @@ static std::string transform(double p_x, double p_y, const std::string &p_opacit
 struct Composition {
 	double width = 0, height = 0, frames = 0;
 	std::vector<std::string> layers; // bottom first
+	// While set, layers are the run's (class "run"): what changes as the graph runs, apart from the graph drawn
+	// once, so a viewer can draw the graph once and only these per frame.
+	bool run = false;
+	// A drawing too large to read whole plays through a camera: a null layer (index 1) that every layer hangs from,
+	// except the ones drawn on the screen (hud), and whose keyframed anchor and scale frame what the run is doing. The
+	// composition is then view_width by view_height.
+	bool camera = false, hud = false;
+	double view_width = 1920, view_height = 1080;
+	std::string camera_transform;
+	std::string cls() const { return std::string(run ? ",\"cl\":\"run\"" : "") + (camera && !hud ? ",\"parent\":1" : ""); }
 	// p_fade_from < 0: always shown.
 	void shapes(const std::string &p_name, double p_fade_from, double p_fade_to, const std::string &p_shapes) {
 		std::string opacity = p_fade_from < 0 ? fixed("100") : ramp(p_fade_from, p_fade_to);
 		layers.push_back("{\"ddd\":0,\"ty\":4,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(0, 0, opacity) +
-				",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
+				cls() + ",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
 	}
 	// p_justify: 0 left, 1 right, 2 center. The position is the first baseline's anchor.
 	void text(const std::string &p_name, double p_x, double p_y, double p_fade_from, const std::string &p_text, double p_size,
@@ -293,19 +349,19 @@ struct Composition {
 					"]},\"t\":" + num(v.first) + "}";
 		}
 		layers.push_back("{\"ddd\":0,\"ty\":5,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" +
-				transform(p_x, p_y, ramp(p_fade_from, p_fade_from + 14)) + ",\"ao\":0,\"t\":{\"d\":{\"k\":[" + keys +
+				transform(p_x, p_y, ramp(p_fade_from, p_fade_from + 14)) + cls() + ",\"ao\":0,\"t\":{\"d\":{\"k\":[" + keys +
 				"]},\"p\":{},\"m\":{\"g\":1,\"a\":" + fixed(vec2(0, 0)) + "},\"a\":[]},\"ip\":0,\"op\":" + num(frames) +
 				",\"st\":0,\"bm\":0");
 	}
 	void shapes_with(const std::string &p_name, const std::string &p_opacity, const std::string &p_shapes) {
 		layers.push_back("{\"ddd\":0,\"ty\":4,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(0, 0, p_opacity) +
-				",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
+				cls() + ",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
 	}
 	// p_font: 0 Sans, 1 SansBold, 2 Mono.
 	void text_with(const std::string &p_name, double p_x, double p_y, const std::string &p_opacity, const std::string &p_text,
 			double p_size, unsigned p_rgb, int p_justify, int p_font = 0) {
 		layers.push_back("{\"ddd\":0,\"ty\":5,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(p_x, p_y, p_opacity) +
-				",\"ao\":0,\"t\":{\"d\":{\"k\":[{\"s\":{\"s\":" + num(p_size) + ",\"f\":" +
+				cls() + ",\"ao\":0,\"t\":{\"d\":{\"k\":[{\"s\":{\"s\":" + num(p_size) + ",\"f\":" +
 				std::string(p_font == 1 ? "\"SansBold\"" : p_font == 2 ? "\"Mono\""
 																	   : "\"Sans\"") +
 				",\"t\":" + quote(p_text) +
@@ -313,16 +369,42 @@ struct Composition {
 				"]},\"t\":0}]},\"p\":{},\"m\":{\"g\":1,\"a\":" + fixed(vec2(0, 0)) + "},\"a\":[]},\"ip\":0,\"op\":" + num(frames) +
 				",\"st\":0,\"bm\":0");
 	}
-	static std::string font(const char *p_name, const char *p_family, const char *p_style, int p_weight) {
-		return std::string("{\"fName\":\"") + p_name + "\",\"fFamily\":\"" + p_family + "\",\"fStyle\":\"" + p_style +
-				"\",\"fWeight\":\"" + std::to_string(p_weight) + "\",\"ascent\":71.6}";
+	// A font, embedded (origin 3: its TrueType data in fPath) when its file was read, so every renderer draws the same
+	// glyphs; else named by family for the renderer to find.
+	static std::string font(const char *p_name, const char *p_family, const char *p_style, int p_weight, const std::string &p_ttf) {
+		std::string r = std::string("{\"fName\":\"") + p_name + "\",\"fFamily\":\"" + p_family + "\",\"fStyle\":\"" + p_style +
+				"\",\"fWeight\":\"" + std::to_string(p_weight) + "\",\"ascent\":71.6";
+		if (!p_ttf.empty()) {
+			r += ",\"origin\":3,\"fPath\":\"data:font/ttf;base64," + base64(p_ttf) + "\"";
+		}
+		return r + "}";
+	}
+	static std::string base64(const std::string &p_bytes) {
+		static const char *digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		std::string r;
+		for (size_t k = 0; k < p_bytes.size(); k += 3) {
+			unsigned v = (unsigned char)p_bytes[k] << 16;
+			v |= k + 1 < p_bytes.size() ? (unsigned char)p_bytes[k + 1] << 8 : 0;
+			v |= k + 2 < p_bytes.size() ? (unsigned char)p_bytes[k + 2] : 0;
+			r += digits[(v >> 18) & 63];
+			r += digits[(v >> 12) & 63];
+			r += k + 1 < p_bytes.size() ? digits[(v >> 6) & 63] : '=';
+			r += k + 2 < p_bytes.size() ? digits[v & 63] : '=';
+		}
+		return r;
 	}
 	std::string json(const std::string &p_name, const std::string &p_description) const {
-		std::string r = "{\"v\":\"5.7.0\",\"fr\":30,\"ip\":0,\"op\":" + num(frames) + ",\"w\":" + num(width) + ",\"h\":" +
-				num(height) + ",\"nm\":" + quote(p_name) + ",\"ddd\":0,\"assets\":[],\"fonts\":{\"list\":[" + font("Sans", "Helvetica, Arial, sans-serif", "Regular", 400) + "," +
-				font("SansBold", "Helvetica, Arial, sans-serif", "Bold", 700) + "," + font("Mono", "ui-monospace, Menlo, Consolas, monospace", "Regular", 400) + "]},\"layers\":[";
+		std::string r = "{\"v\":\"5.7.0\",\"fr\":30,\"ip\":0,\"op\":" + num(frames) + ",\"w\":" + num(camera ? view_width : width) + ",\"h\":" +
+				num(camera ? view_height : height) + ",\"nm\":" + quote(p_name) + ",\"ddd\":0,\"assets\":[],\"fonts\":{\"list\":[" + font("Sans", "Inter", "Regular", 400, fonts[0]) + "," +
+				font("SansBold", "Inter", "Bold", 700, fonts[1]) + "," + font("Mono", "Adwaita Mono", "Regular", 400, fonts[2]) + "]},\"layers\":[";
+		size_t first = 1;
+		if (camera) {
+			r += "{\"ddd\":0,\"ind\":1,\"ty\":3,\"nm\":\"camera\",\"sr\":1,\"ks\":" + camera_transform + ",\"ao\":0,\"ip\":0,\"op\":" +
+					num(frames) + ",\"st\":0,\"bm\":0}";
+			first = 2;
+		}
 		for (size_t i = 0; i < layers.size(); ++i) {
-			r += (i ? "," : "") + layers[layers.size() - 1 - i] + ",\"ind\":" + std::to_string(i + 1) + "}";
+			r += (i || camera ? "," : "") + layers[layers.size() - 1 - i] + ",\"ind\":" + std::to_string(i + first) + "}";
 		}
 		return r + "],\"markers\":[],\"meta\":{\"g\":\"vsrel_diagrams\",\"k\":\"KHR_interactivity\",\"d\":" + quote(p_description) + "}}";
 	}
@@ -332,6 +414,7 @@ struct Composition {
 enum : unsigned {
 	CANVAS = 0xffffff,
 	DOTS = 0xb1b1b7, // the canvas's dot grid
+	BANNER = 0xdfe3ea, // the canvas's banner
 	CARD = 0xffffff, // a node
 	CARD_EDGE = 0x000000,
 	INK = 0x1c1c1c, // a node's header text
@@ -404,6 +487,12 @@ static std::string value_text(const JsonNode &p_value) {
 	return text;
 }
 
+// The glTF nodes the run selects after start (--select), in order.
+static std::vector<int> selections;
+// The glTF document the run's pointer/get reads (--model); without one, the program's own.
+static JsonNode model_document;
+static bool has_model = false;
+
 namespace kd {
 struct Pin {
 	std::string name, type, note; // type: the signature, or "flow"; note: an unwired input's literal
@@ -423,6 +512,10 @@ struct Wire {
 	size_t from_pin, to_pin;
 	bool flow;
 };
+// The drawn graph as text (written beside the .lot as <name>.nodes.json): each node's operation, configuration,
+// inputs and outputs with their types, and where each socket's wire comes from or goes to, for a reader who cannot
+// see the drawing.
+static std::string listing;
 static double text_width(const std::string &p_text, double p_size) {
 	return p_text.size() * p_size * 0.58;
 }
@@ -460,7 +553,7 @@ static std::string ellipse(double p_cx, double p_cy, double p_d) {
 // and 2 px wires (flows purple, values in their type's color), laid out left to right in columns ranked along the
 // flows. Then the graph runs from event/onStart: each step outlines its node in green, each flow taken draws itself,
 // and each debug/log adds its filled-in message to the log.
-static bool render_graph(const JsonNode &g, const std::string &p_title, const LocalVector<String> *p_answers, std::string &r_why) {
+static bool render_graph(const JsonNode &g, const JsonNode *document, const std::string &p_title, const LocalVector<String> *p_answers, std::string &r_why) {
 	using namespace lt;
 	const JsonNode *nodes = g.find("nodes");
 	const JsonNode *decls = g.find("declarations");
@@ -495,12 +588,21 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			const JsonNode *value = cfg->vals[k].find("value");
 			std::string text = value ? value_text(*value) : std::string();
 			const std::string &key = cfg->keys[k];
-			if ((key == "variable" || key == "variables") && value && value->kind == JsonNode::N_ARRAY && variables) {
+			// Variables and custom events are indices into the graph's arrays: show the name each one stands for (its
+			// name, else its id), then the index and a variable's type.
+			const JsonNode *table = key == "variable" || key == "variables" ? variables : key == "event" ? g.find("events")
+																										 : nullptr;
+			if (table && value && value->kind == JsonNode::N_ARRAY) {
 				text.clear();
 				for (const JsonNode &x : value->vals) {
-					size_t vi = x.kind == JsonNode::N_NUM ? (size_t)x.num : variables->vals.size();
-					std::string type = vi < variables->vals.size() ? signature(variables->vals[vi].find("type")) : std::string();
-					text += (text.empty() ? "" : ", ") + std::to_string(vi) + (type.empty() ? "" : " (" + type + ")");
+					size_t vi = x.kind == JsonNode::N_NUM ? (size_t)x.num : table->vals.size();
+					const JsonNode *entry = vi < table->vals.size() ? &table->vals[vi] : nullptr;
+					const JsonNode *name = entry ? entry->find("name") : nullptr;
+					name = name && name->kind == JsonNode::N_STR ? name : entry ? entry->find("id")
+																				: nullptr;
+					std::string type = table == variables && entry ? signature(entry->find("type")) : std::string();
+					text += (text.empty() ? "" : ", ") + (name && name->kind == JsonNode::N_STR ? name->text + " " : std::string()) + "(#" +
+							std::to_string(vi) + (type.empty() ? "" : ", " + type) + ")";
 				}
 			}
 			b[i].config.push_back(key + ": " + text);
@@ -670,96 +772,275 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 		n.rank = (n.rank == UNSET ? lowest : n.rank) - lowest;
 		highest = std::max(highest, n.rank);
 	}
-	const double STEP = 16, START = 30, LOGROW = 20, PANELS_TOP = 92;
+	const double STEP = 16, START = 30, LOGROW = 20, PANELS_TOP = 68;
 	// Run the graph from each event/onStart as a KHR_interactivity engine would: a flow runs to its end before the
 	// next, values are pulled when an operation needs them, and a debug/log fills its {name} placeholders from its
 	// inputs. The steps, the flows taken and the log drive the animation.
 	struct Value {
-		double v = 0;
-		int kind = 0; // 0 int, 1 float, 2 bool
+		double v = 0; // the first component
+		int kind = 0; // 0 int, 1 float, 2 bool, 3 float2, 4 float3, 5 float4, 6 ref
+		double more[3] = { 0, 0, 0 };
+		std::string ref; // a ref's JSON pointer, such as /nodes/4
 	};
-	auto show = [](const Value &p_value) -> std::string {
+	auto count = [](int p_kind) { return p_kind >= 3 && p_kind <= 5 ? p_kind - 1 : 1; };
+	auto comp = [](const Value &p_value, int p_k) { return p_k == 0 ? p_value.v : p_k < 4 && p_value.kind >= 3 && p_value.kind <= 5 ? p_value.more[p_k - 1]
+																																	: p_value.v; };
+	auto put = [](Value &r_value, int p_k, double p_x) {
+		if (p_k == 0) {
+			r_value.v = p_x;
+		} else if (p_k < 4) {
+			r_value.more[p_k - 1] = p_x;
+		}
+	};
+	auto number = [](double p_x) -> std::string {
+		if (p_x == (double)(long long)p_x) {
+			return std::to_string((long long)p_x);
+		}
+		char buf[32];
+		std::snprintf(buf, sizeof(buf), "%g", p_x);
+		return buf;
+	};
+	auto show = [&](const Value &p_value) -> std::string {
 		if (p_value.kind == 2) {
 			return p_value.v != 0 ? "true" : "false";
 		}
-		if (p_value.kind == 0 || p_value.v == (double)(long long)p_value.v) {
-			return std::to_string((long long)p_value.v);
+		if (p_value.kind == 6) {
+			return p_value.ref;
 		}
-		char buf[32];
-		std::snprintf(buf, sizeof(buf), "%g", p_value.v);
-		return buf;
+		if (p_value.kind >= 3 && p_value.kind <= 5) {
+			std::string r = "(";
+			for (int k = 0; k < count(p_value.kind); ++k) {
+				r += (k ? ", " : "") + number(comp(p_value, k));
+			}
+			return r + ")";
+		}
+		return p_value.kind == 0 ? std::to_string((long long)p_value.v) : number(p_value.v);
 	};
-	auto kind_of = [](const std::string &p_signature) { return p_signature == "float" ? 1 : p_signature == "bool" ? 2
-																												  : 0; };
+	auto kind_of = [](const std::string &p_signature) {
+		return p_signature == "float" ? 1 : p_signature == "bool" ? 2
+				: p_signature == "float2"						  ? 3
+				: p_signature == "float3"						  ? 4
+				: p_signature == "float4"						  ? 5
+				: p_signature == "ref"							  ? 6
+																  : 0;
+	};
+	// A literal's value array as a value of the given kind.
+	auto literal = [&](const JsonNode *p_array, int p_kind) {
+		Value r;
+		r.kind = p_kind;
+		for (size_t k = 0; p_array && p_array->kind == JsonNode::N_ARRAY && k < p_array->vals.size() && k < 4; ++k) {
+			const JsonNode &x = p_array->vals[k];
+			if (x.kind == JsonNode::N_STR) {
+				r.ref = x.text;
+			} else {
+				put(r, (int)k, x.kind == JsonNode::N_BOOL ? (x.bval ? 1 : 0) : x.num);
+			}
+			if (k == 0 && x.kind == JsonNode::N_BOOL) {
+				r.kind = 2;
+			}
+		}
+		return r;
+	};
 	auto config_values = [&](int p_node, const char *p_key) -> const JsonNode * {
 		const JsonNode *cfg = nodes->vals[p_node].find("configuration");
 		const JsonNode *entry = cfg ? cfg->find(p_key) : nullptr;
 		const JsonNode *value = entry ? entry->find("value") : nullptr;
 		return value && value->kind == JsonNode::N_ARRAY ? value : nullptr;
 	};
+	auto config_number = [&](int p_node, const char *p_key, double p_default) {
+		const JsonNode *value = config_values(p_node, p_key);
+		return value && !value->vals.empty() && value->vals[0].kind == JsonNode::N_NUM ? value->vals[0].num : p_default;
+	};
 	std::vector<Value> vars;
 	for (size_t k = 0; variables && k < variables->vals.size(); ++k) {
-		Value v;
-		v.kind = kind_of(signature(variables->vals[k].find("type")));
-		const JsonNode *init = variables->vals[k].find("value");
-		if (init && init->kind == JsonNode::N_ARRAY && !init->vals.empty()) {
-			v.v = init->vals[0].kind == JsonNode::N_BOOL ? (init->vals[0].bval ? 1 : 0) : init->vals[0].num;
-		}
-		vars.push_back(v);
+		vars.push_back(literal(variables->vals[k].find("value"), kind_of(signature(variables->vals[k].find("type")))));
 	}
 	std::string unsupported;
-	std::function<Value(int)> eval;
+	// What event nodes produced when they last fired: their output values by socket.
+	std::vector<std::vector<std::pair<std::string, Value>>> fired(N);
+	// The glTF properties the graph writes, by JSON pointer; one it has not written reads from the document.
+	std::vector<std::pair<std::string, Value>> written;
+	std::function<Value(int, const std::string &)> eval;
 	auto input = [&](int p_node, const std::string &p_socket) -> Value {
 		const JsonNode *values = nodes->vals[p_node].find("values");
 		const JsonNode *v = values ? values->find(p_socket) : nullptr;
-		Value r;
 		if (!v) {
-			return r;
+			return Value();
 		}
 		const JsonNode *ref = v->find("node");
 		if (ref && ref->kind == JsonNode::N_NUM && (int)ref->num >= 0 && (int)ref->num < N) {
-			return eval((int)ref->num);
+			const JsonNode *socket = v->find("socket");
+			return eval((int)ref->num, socket && socket->kind == JsonNode::N_STR ? socket->text : "value");
 		}
-		r.kind = kind_of(signature(v->find("type")));
-		const JsonNode *lit = v->find("value");
-		if (lit && lit->kind == JsonNode::N_ARRAY && !lit->vals.empty()) {
-			const JsonNode &x = lit->vals[0];
-			r.v = x.kind == JsonNode::N_BOOL ? (x.bval ? 1 : 0) : x.num;
-			r.kind = x.kind == JsonNode::N_BOOL ? 2 : r.kind;
+		return literal(v->find("value"), kind_of(signature(v->find("type"))));
+	};
+	// A pointer template with its {parameters} filled from the node's inputs: an int as itself, a ref by its last
+	// segment (/materials/4 fills {materialRef} with 4).
+	auto pointer_path = [&](int p_node) {
+		const JsonNode *templ = config_values(p_node, "pointer");
+		std::string text = templ && !templ->vals.empty() ? templ->vals[0].text : std::string(), path;
+		for (size_t k = 0; k < text.size(); ++k) {
+			size_t close = text[k] == '{' ? text.find('}', k) : std::string::npos;
+			if (close == std::string::npos) {
+				path += text[k];
+				continue;
+			}
+			Value p = input(p_node, text.substr(k + 1, close - k - 1));
+			path += p.kind == 6 ? p.ref.substr(p.ref.rfind('/') + 1) : std::to_string((long long)p.v);
+			k = close;
+		}
+		return path;
+	};
+	auto pointer_kind = [&](int p_node) {
+		const JsonNode *type = config_values(p_node, "type");
+		return kind_of(signature(type && !type->vals.empty() ? &type->vals[0] : nullptr));
+	};
+	auto read_pointer = [&](const std::string &p_path, int p_kind) {
+		for (const auto &w : written) {
+			if (w.first == p_path) {
+				return w.second;
+			}
+		}
+		const JsonNode *at = document;
+		for (size_t k = 1; at && k <= p_path.size();) {
+			size_t end = p_path.find('/', k);
+			end = end == std::string::npos ? p_path.size() : end;
+			std::string key = p_path.substr(k, end - k);
+			at = at->kind == JsonNode::N_ARRAY		 ? (std::strtoul(key.c_str(), nullptr, 10) < at->vals.size() ? &at->vals[std::strtoul(key.c_str(), nullptr, 10)] : nullptr)
+					: at->kind == JsonNode::N_OBJECT ? at->find(key)
+													 : nullptr;
+			k = end + 1;
+		}
+		if (at && at != document) {
+			JsonNode one;
+			one.kind = JsonNode::N_ARRAY;
+			one.vals.push_back(*at);
+			return literal(at->kind == JsonNode::N_ARRAY ? at : &one, p_kind);
+		}
+		// The glTF default: a scale is all ones, anything else zero.
+		Value r;
+		r.kind = p_kind;
+		bool scale = p_path.size() >= 6 && p_path.substr(p_path.size() - 6) == "/scale";
+		for (int k = 0; k < count(p_kind); ++k) {
+			put(r, k, scale ? 1 : 0);
 		}
 		return r;
 	};
-	eval = [&](int p_node) -> Value {
+	auto unary = [&](const Value &p_x, double (*p_f)(double)) {
+		Value r = p_x;
+		for (int k = 0; k < count(p_x.kind); ++k) {
+			put(r, k, p_f(comp(p_x, k)));
+		}
+		return r;
+	};
+	eval = [&](int p_node, const std::string &p_socket) -> Value {
 		const std::string &op = b[p_node].op;
+		for (const auto &out : fired[p_node]) {
+			if (out.first == p_socket) {
+				return out.second;
+			}
+		}
 		if (op == "variable/get") {
 			const JsonNode *which = config_values(p_node, "variable");
 			size_t i = which && !which->vals.empty() ? (size_t)which->vals[0].num : vars.size();
 			return i < vars.size() ? vars[i] : Value();
 		}
+		if (op == "pointer/get") {
+			Value r = read_pointer(pointer_path(p_node), pointer_kind(p_node));
+			if (p_socket == "isValid") {
+				r = Value();
+				r.kind = 2;
+				r.v = 1;
+			}
+			return r;
+		}
+		if (op == "math/select") {
+			return input(p_node, "condition").v != 0 ? input(p_node, "a") : input(p_node, "b");
+		}
+		if (op == "math/switch") {
+			Value selection = input(p_node, "selection");
+			const JsonNode *cases = config_values(p_node, "cases");
+			for (size_t k = 0; cases && k < cases->vals.size(); ++k) {
+				if (cases->vals[k].num == selection.v) {
+					return input(p_node, std::to_string((long long)cases->vals[k].num));
+				}
+			}
+			return input(p_node, "default");
+		}
+		if (op == "math/combine2" || op == "math/combine3" || op == "math/combine4") {
+			Value r;
+			int n = op.back() - '0';
+			r.kind = n + 1;
+			const char *names[4] = { "a", "b", "c", "d" };
+			for (int k = 0; k < n; ++k) {
+				put(r, k, input(p_node, names[k]).v);
+			}
+			return r;
+		}
+		if (op == "math/extract2" || op == "math/extract3" || op == "math/extract4") {
+			Value r;
+			r.kind = 1;
+			r.v = comp(input(p_node, "a"), std::atoi(p_socket.c_str()));
+			return r;
+		}
+		if (op == "ref/eq") {
+			Value r;
+			r.kind = 2;
+			r.v = input(p_node, "a").ref == input(p_node, "b").ref;
+			return r;
+		}
 		Value x = input(p_node, "a"), y = input(p_node, "b"), r;
 		r.kind = x.kind == 1 || y.kind == 1 ? 1 : x.kind;
+		r.kind = x.kind >= 3 && x.kind <= 5 ? x.kind : y.kind >= 3 && y.kind <= 5 ? y.kind
+																				  : r.kind;
+		int n = count(r.kind);
+		auto each = [&](double (*p_f)(double, double, int)) {
+			for (int k = 0; k < n; ++k) {
+				put(r, k, p_f(comp(x, k), comp(y, k), r.kind));
+			}
+		};
 		if (op == "math/add") {
-			r.v = x.v + y.v;
+			each([](double a, double b, int) { return a + b; });
 		} else if (op == "math/sub") {
-			r.v = x.v - y.v;
+			each([](double a, double b, int) { return a - b; });
 		} else if (op == "math/mul") {
-			r.v = x.v * y.v;
+			each([](double a, double b, int) { return a * b; });
 		} else if (op == "math/div") {
-			r.v = y.v == 0 ? 0 : r.kind == 1 ? x.v / y.v
-											 : (double)((long long)x.v / (long long)y.v);
+			// Floats divide as IEEE 754 does (a zero divisor gives an infinity or NaN); ints truncate, and a zero divisor
+			// gives 0.
+			each([](double a, double b, int kind) { return kind != 0 ? a / b : b == 0 ? 0
+																					  : (double)((long long)a / (long long)b); });
 		} else if (op == "math/rem") {
-			r.v = y.v == 0 ? 0 : std::fmod(x.v, y.v);
+			each([](double a, double b, int kind) { return kind != 0 ? std::fmod(a, b) : b == 0 ? 0
+																								: std::fmod(a, b); });
+		} else if (op == "math/min") {
+			each([](double a, double b, int) { return std::min(a, b); });
+		} else if (op == "math/max") {
+			each([](double a, double b, int) { return std::max(a, b); });
+		} else if (op == "math/pow") {
+			each([](double a, double b, int) { return std::pow(a, b); });
 		} else if (op == "math/lt" || op == "math/le" || op == "math/gt" || op == "math/ge" || op == "math/eq") {
+			bool all = true;
+			for (int k = 0; k < n; ++k) {
+				double a = comp(x, k), c = comp(y, k);
+				all = all && (op == "math/lt" ? a < c : op == "math/le" ? a <= c
+											 : op == "math/gt"			? a > c
+											 : op == "math/ge"			? a >= c
+																		: a == c);
+			}
+			r = Value();
 			r.kind = 2;
-			r.v = op == "math/lt" ? x.v < y.v : op == "math/le" ? x.v <= y.v
-					: op == "math/gt"							? x.v > y.v
-					: op == "math/ge"							? x.v >= y.v
-																: x.v == y.v;
+			r.v = all;
 		} else if (op == "math/neg") {
-			r.v = -x.v;
+			r = unary(x, [](double a) { return -a; });
 		} else if (op == "math/abs") {
-			r.v = std::fabs(x.v);
+			r = unary(x, [](double a) { return std::fabs(a); });
+		} else if (op == "math/floor") {
+			r = unary(x, [](double a) { return std::floor(a); });
+		} else if (op == "math/ceil") {
+			r = unary(x, [](double a) { return std::ceil(a); });
 		} else if (op == "math/not") {
+			r.kind = x.kind;
 			r.v = x.kind == 2 ? (x.v == 0) : (double)~(long long)x.v;
 		} else if (op == "math/and" || op == "math/or") {
 			r.v = x.kind == 2 ? (op == "math/and" ? (x.v != 0 && y.v != 0) : (x.v != 0 || y.v != 0))
@@ -784,11 +1065,13 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 	std::vector<Step> steps;
 	std::vector<Hop> hops;
 	std::vector<Said> said;
-	// The variables, as a debugger's watch list: each one's value from the start, then each write and when.
+	// The variables, as a debugger's watch list: each one's value from the start, then each write and when. The
+	// glTF properties the run writes follow them, each from its first write.
 	std::vector<std::vector<std::pair<double, std::string>>> watch(vars.size());
 	for (size_t k = 0; k < vars.size(); ++k) {
 		watch[k].push_back({ 0, show(vars[k]) });
 	}
+	std::vector<std::string> watched_pointers;
 	const size_t LIMIT = 2000;
 	auto now = [&]() { return START + (steps.empty() ? 0 : steps.size() - 1) * STEP; };
 	std::function<void(int)> run;
@@ -801,6 +1084,10 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			}
 		}
 	};
+	std::vector<int> delays; // flow/setDelay nodes whose done is still to come, in order
+	// Custom events sent and not yet received, by event index with their values.
+	std::vector<std::pair<size_t, std::vector<std::pair<std::string, Value>>>> sent;
+	const JsonNode *events = g.find("events");
 	run = [&](int p_node) {
 		if (steps.size() >= LIMIT) {
 			return;
@@ -827,11 +1114,33 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			}
 			follow(p_node, taken);
 		} else if (op == "flow/sequence") {
+			// Outputs run in the order of their socket ids, compared as UTF-16 code units.
+			auto utf16 = [](const std::string &p_text) {
+				std::vector<unsigned> units;
+				for (size_t k = 0; k < p_text.size();) {
+					unsigned char c = p_text[k];
+					int extra = c >= 0xf0 ? 3 : c >= 0xe0 ? 2
+							: c >= 0xc0					  ? 1
+														  : 0;
+					unsigned code = extra ? c & (0x3f >> extra) : c;
+					for (int e = 1; e <= extra && k + e < p_text.size(); ++e) {
+						code = (code << 6) | (p_text[k + e] & 0x3f);
+					}
+					k += extra + 1;
+					if (code >= 0x10000) {
+						units.push_back(0xd800 + ((code - 0x10000) >> 10));
+						units.push_back(0xdc00 + ((code - 0x10000) & 0x3ff));
+					} else {
+						units.push_back(code);
+					}
+				}
+				return units;
+			};
 			std::vector<std::string> outs;
 			for (const kd::Pin &pin : b[p_node].out) {
 				outs.push_back(pin.name);
 			}
-			std::sort(outs.begin(), outs.end());
+			std::sort(outs.begin(), outs.end(), [&](const std::string &p_a, const std::string &p_b) { return utf16(p_a) < utf16(p_b); });
 			for (const std::string &o : outs) {
 				follow(p_node, o);
 			}
@@ -847,6 +1156,34 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 						watch[i].push_back({ now(), show(vars[i]) });
 					}
 				}
+			} else if (op == "pointer/set") {
+				std::string path = pointer_path(p_node);
+				Value value = input(p_node, "value");
+				value.kind = pointer_kind(p_node);
+				size_t k = 0;
+				while (k < written.size() && written[k].first != path) {
+					++k;
+				}
+				if (k == written.size()) {
+					written.push_back({ path, value });
+				}
+				written[k].second = value;
+				size_t row = std::find(watched_pointers.begin(), watched_pointers.end(), path) - watched_pointers.begin();
+				if (row == watched_pointers.size()) {
+					watched_pointers.push_back(path);
+					watch.push_back({});
+				}
+				watch[vars.size() + row].push_back({ now(), show(value) });
+			} else if (op == "flow/setDelay") {
+				delays.push_back(p_node);
+			} else if (op == "event/send") {
+				size_t e = (size_t)config_number(p_node, "event", -1);
+				const JsonNode *declared = events && e < events->vals.size() ? events->vals[e].find("values") : nullptr;
+				std::vector<std::pair<std::string, Value>> values;
+				for (size_t k = 0; declared && k < declared->keys.size(); ++k) {
+					values.push_back({ declared->keys[k], input(p_node, declared->keys[k]) });
+				}
+				sent.push_back({ e, values });
 			} else if (op.rfind("debug/", 0) == 0) {
 				const JsonNode *message = config_values(p_node, "message");
 				std::string text = message && !message->vals.empty() ? message->vals[0].text : std::string();
@@ -867,9 +1204,44 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			follow(p_node, "out");
 		}
 	};
+	// After a flow ends, each custom event it sent reaches every event/receive for it, in the order sent; then each
+	// delay is done, in the order set; until nothing is left.
+	size_t delivered = 0;
+	auto drain = [&]() {
+		while (steps.size() < LIMIT) {
+			if (delivered < sent.size()) {
+				auto event = sent[delivered++];
+				for (int n = 0; n < N; ++n) {
+					if (b[n].op == "event/receive" && (size_t)config_number(n, "event", -1) == event.first) {
+						fired[n] = event.second;
+						run(n);
+					}
+				}
+			} else if (!delays.empty()) {
+				int d = delays.front();
+				delays.erase(delays.begin());
+				follow(d, "done");
+			} else {
+				break;
+			}
+		}
+	};
+	// Each event/onStart runs; then the selections (--select) in order, each running the event/onSelect for its node.
 	for (int n = 0; n < N; ++n) {
 		if (b[n].op == "event/onStart") {
 			run(n);
+		}
+	}
+	drain();
+	for (int selected : selections) {
+		for (int n = 0; n < N; ++n) {
+			if (b[n].op == "event/onSelect" && (int)config_number(n, "nodeIndex", -1) == selected) {
+				Value index;
+				index.v = selected;
+				fired[n] = { { "selectedNodeIndex", index } };
+				run(n);
+				drain();
+			}
 		}
 	}
 	if (!unsupported.empty()) {
@@ -887,14 +1259,19 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			}
 		}
 	}
+	// A variable by its name when it has one, else by its index; a glTF property by its JSON pointer.
 	auto variable_name = [&](size_t p_k) {
+		if (p_k >= vars.size()) {
+			return watched_pointers[p_k - vars.size()];
+		}
+		const JsonNode *name = variables->vals[p_k].find("name");
 		std::string type = signature(variables->vals[p_k].find("type"));
-		return "variable " + std::to_string(p_k) + (type.empty() ? "" : " (" + type + ")");
+		return (name && name->kind == JsonNode::N_STR ? name->text : "variable " + std::to_string(p_k)) + (type.empty() ? "" : " (" + type + ")");
 	};
 	double log_h = said.empty() ? 0 : 44 + said.size() * LOGROW;
 	double vars_h = watch.empty() ? 0 : 44 + watch.size() * LOGROW;
 	double panels_h = std::max(log_h, vars_h);
-	// The debugging panels sit under the subtitle; the graph starts below them.
+	// The debugging panels sit under the title; the graph starts below them.
 	const double HEAD = 32, CFG = 20, ROW = 26, PAD = 10, GAPX = 120, GAPY = 30, LEFT = 50, TOP = PANELS_TOP + (panels_h > 0 ? panels_h + 24 : 8);
 	for (kd::Node &n : b) {
 		double pins = 0;
@@ -933,10 +1310,51 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			n.out[r].y = n.y + HEAD + n.config.size() * CFG + ROW * (r + 0.5);
 		}
 	}
+	{
+		auto socket = [](const kd::Pin &p_pin) { return "\"name\":" + json_quote(p_pin.name) + ",\"type\":" + json_quote(p_pin.type); };
+		auto end = [&](int p_node, const std::string &p_socket) { return "{\"node\":" + std::to_string(p_node) + ",\"socket\":" + json_quote(p_socket) + "}"; };
+		std::string list = "{\"nodes\":[";
+		for (size_t i = 0; i < b.size(); ++i) {
+			const kd::Node &n = b[i];
+			list += (i ? "," : "") + std::string("{\"op\":") + json_quote(n.op) + ",\"config\":[";
+			for (size_t k = 0; k < n.config.size(); ++k) {
+				list += (k ? "," : "") + json_quote(n.config[k]);
+			}
+			list += "],\"in\":[";
+			for (size_t k = 0; k < n.in.size(); ++k) {
+				list += (k ? "," : "") + std::string("{") + socket(n.in[k]) + ",\"value\":" + json_quote(n.in[k].note.empty() ? "" : n.in[k].note.substr(2)) + ",\"from\":[";
+				bool first = true;
+				for (const kd::Wire &w : wires) {
+					if (w.to == (int)i && w.to_pin == k) {
+						list += (first ? "" : ",") + end(w.from, b[w.from].out[w.from_pin].name);
+						first = false;
+					}
+				}
+				list += "]}";
+			}
+			list += "],\"out\":[";
+			for (size_t k = 0; k < n.out.size(); ++k) {
+				list += (k ? "," : "") + std::string("{") + socket(n.out[k]) + ",\"to\":[";
+				bool first = true;
+				for (const kd::Wire &w : wires) {
+					if (w.from == (int)i && w.from_pin == k) {
+						list += (first ? "" : ",") + end(w.to, b[w.to].in[w.to_pin].name);
+						first = false;
+					}
+				}
+				list += "]}";
+			}
+			list += "]}";
+		}
+		kd::listing = list + "]}";
+	}
 	lt::Composition c;
 	c.width = std::max(960.0, right + 10);
 	c.height = std::max(540.0, bottom + 30);
 	c.frames = START + std::max<size_t>(1, steps.size()) * STEP + 60;
+	c.camera = c.width > c.view_width || c.height > c.view_height;
+	// The screen: the composition itself, or the camera's view of it.
+	const double SCREEN_W = c.camera ? c.view_width : c.width, SCREEN_H = c.camera ? c.view_height : c.height;
 	// Wires, handles and badges are graphical objects: at least 3:1 against the canvas (WCAG 1.4.11).
 	auto type_color = [](const kd::Pin &p) { return at_least(p.flow ? FLOW : signature_color(p.type), CANVAS, 3.0); };
 	// The canvas: white with a dot every 20 px (dashed lines of round, zero-length dashes).
@@ -949,6 +1367,11 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			group(rows + ",{\"ty\":\"st\",\"c\":" + fixed("[" + rgb(DOTS) + ",1]") + ",\"o\":" + fixed("100") + ",\"w\":" + fixed("1.6") +
 					",\"lc\":2,\"lj\":2,\"d\":[{\"n\":\"d\",\"nm\":\"dash\",\"v\":" + fixed("0.01") + "},{\"n\":\"g\",\"nm\":\"gap\",\"v\":" +
 					fixed("19.99") + "},{\"n\":\"o\",\"nm\":\"offset\",\"v\":" + fixed("0") + "}]}"));
+	// The graph's kind as a banner in the canvas's lower right, under everything else, as Unreal Engine's Blueprint
+	// editor marks its graphs.
+	c.hud = true;
+	c.text_with("banner", SCREEN_W - 28, SCREEN_H - 26, fixed("100"), "KHR_interactivity", 60, BANNER, 1, 1);
+	c.hud = false;
 	for (const kd::Wire &w : wires) {
 		const kd::Pin &a = b[w.from].out[w.from_pin], &z = b[w.to].in[w.to_pin];
 		std::string name = std::to_string(w.from) + "." + a.name + " -> " + std::to_string(w.to) + "." + z.name;
@@ -998,6 +1421,7 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 		}
 	}
 	// The run: each step outlines its node in green, and each flow taken draws itself along its wire.
+	c.run = true;
 	for (size_t k = 0; k < hops.size(); ++k) {
 		const kd::Wire &w = wires[hops[k].wire];
 		const kd::Pin &from = b[w.from].out[w.from_pin], &to = b[w.to].in[w.to_pin];
@@ -1010,8 +1434,11 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 		c.shapes_with("running " + std::to_string(k), blink(steps[k].t, steps[k].t + STEP),
 				group(rect(n.x + n.w / 2, n.y + n.h / 2, n.w + 6, n.h + 6, 8) + "," + stroke(ACTIVE, 3, 2)));
 	}
+	c.run = false;
 	// Debugging panels above the graph, which stays stateless: Variables (each variable's value, changing as the run
-	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right.
+	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right. Through
+	// a camera they stay on the screen.
+	c.hud = true;
 	double panel_top = PANELS_TOP;
 	double vars_w = 0;
 	for (size_t k = 0; k < watch.size(); ++k) {
@@ -1022,29 +1449,79 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 	vars_w = watch.empty() ? 0 : std::max(260.0, vars_w);
 	double log_x = said.empty() ? 30 : (watch.empty() ? 30 : 30 + vars_w + 20);
 	if (!watch.empty()) {
-		double w = said.empty() ? c.width - 60 : vars_w;
+		double w = said.empty() ? SCREEN_W - 60 : vars_w;
 		c.shapes("variables", 2, 14, group(rect(30 + w / 2, panel_top + panels_h / 2, w, panels_h, 6) + "," + fill(LOG_PANEL)));
 		c.text("variables title", 44, panel_top + 24, 2, "Variables", 14, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < watch.size(); ++k) {
 			double y = panel_top + 46 + k * LOGROW;
 			c.text("variable " + std::to_string(k), 44, y, 2, variable_name(k), 14, LOG_DIM, 0, 2);
+			c.run = true;
 			c.text_keys("value " + std::to_string(k), 44 + kd::text_width(variable_name(k), 14) * 1.1 + 16, y, 2, watch[k], 14, LOG_TEXT, 0, 2);
+			c.run = false;
 		}
 	}
 	if (!said.empty()) {
-		double w = c.width - 30 - log_x;
+		double w = SCREEN_W - 30 - log_x;
 		c.shapes("log", 2, 14, group(rect(log_x + w / 2, panel_top + panels_h / 2, w, panels_h, 6) + "," + fill(LOG_PANEL)));
 		c.text("log title", log_x + 14, panel_top + 24, 2, "Log", 14, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < said.size(); ++k) {
 			double t = said[k].t;
+			c.run = true;
 			c.text_with("log " + std::to_string(k), log_x + 14, panel_top + 46 + k * LOGROW, ramp(t, t + 6), said[k].text, 14, LOG_TEXT, 0, 2);
+			c.run = false;
 		}
 	}
 	c.text("title", 30, 44, 0, p_title, 22, INK, 0, 1);
-	c.text("subtitle", 30, 70, 4,
-			std::to_string(N) + " nodes of the KHR_interactivity graph. Purple wires are flows; the others carry values in their "
-								"type's color. A node's outline turns green each time it runs; the Variables and Log panels above show what the run does.",
-			14, MUTED, 0);
+	c.hud = false;
+	if (c.camera) {
+		// The camera: the whole drawing first; then, from just before each step, the nodes of that step and the next
+		// three, framed in the screen below the panels at no more than full size, moving only when they leave the
+		// frame or need a quarter more or less zoom; the whole drawing again at the end.
+		const double top = panels_h > 0 ? PANELS_TOP + panels_h + 12 : 0, room_h = SCREEN_H - top;
+		struct Shot {
+			double t, x, y, z;
+		};
+		std::vector<Shot> shots;
+		const double whole = std::min(SCREEN_W / c.width, room_h / c.height);
+		auto shoot = [&](double p_t, double p_x0, double p_y0, double p_x1, double p_y1) {
+			double w = std::max(p_x1 - p_x0 + 160, SCREEN_W * 0.6), h = std::max(p_y1 - p_y0 + 160, room_h * 0.6);
+			double z = std::max(whole, std::min(1.0, std::min(SCREEN_W / w, room_h / h)));
+			Shot shot = { p_t, (p_x0 + p_x1) / 2, (p_y0 + p_y1) / 2, z };
+			if (!shots.empty()) {
+				const Shot &last = shots.back();
+				double half_w = SCREEN_W / 2 / last.z, half_h = room_h / 2 / last.z;
+				bool inside = p_x0 >= last.x - half_w && p_x1 <= last.x + half_w && p_y0 >= last.y - half_h && p_y1 <= last.y + half_h;
+				if (inside && z / last.z < 1.25 && last.z / z < 1.25) {
+					return;
+				}
+				shots.push_back({ std::max(last.t, p_t - 10), last.x, last.y, last.z }); // hold until the move
+			}
+			shots.push_back(shot);
+		};
+		shoot(0, 0, 0, c.width, c.height);
+		for (size_t k = 0; k < steps.size(); ++k) {
+			double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+			for (size_t j = k; j < std::min(steps.size(), k + 4); ++j) {
+				const kd::Node &n = b[steps[j].node];
+				x0 = std::min(x0, n.x), y0 = std::min(y0, n.y), x1 = std::max(x1, n.x + n.w), y1 = std::max(y1, n.y + n.h);
+			}
+			shoot(std::max(12.0, steps[k].t), x0, y0, x1, y1);
+		}
+		shots.push_back({ std::max(shots.back().t, c.frames - 50), shots.back().x, shots.back().y, shots.back().z });
+		shots.push_back({ c.frames - 10, c.width / 2, c.height / 2, whole });
+		auto track = [&](auto p_value) {
+			std::string keys;
+			for (size_t k = 0; k < shots.size(); ++k) {
+				keys += (k ? "," : "") + std::string("{\"t\":") + num(shots[k].t) + ",\"s\":" + p_value(shots[k]) +
+						(k + 1 < shots.size() ? ",\"i\":{\"x\":[0.4],\"y\":[1]},\"o\":{\"x\":[0.6],\"y\":[0]}" : "") + "}";
+			}
+			return "{\"a\":1,\"k\":[" + keys + "]}";
+		};
+		c.camera_transform = "{\"a\":" + track([](const Shot &p) { return "[" + num(p.x) + "," + num(p.y) + ",0]"; }) +
+				",\"p\":{\"a\":0,\"k\":[" + num(SCREEN_W / 2) + "," + num(top + room_h / 2) + ",0]},\"s\":" +
+				track([](const Shot &p) { return "[" + num(p.z * 100) + "," + num(p.z * 100) + ",100]"; }) +
+				",\"r\":{\"a\":0,\"k\":0},\"o\":{\"a\":0,\"k\":100}}";
+	}
 	// The text alternative: the counts, how many steps the run takes, and what the log says.
 	std::string description = p_title + ": a KHR_interactivity graph of " + std::to_string(N) + " nodes, " +
 			std::to_string(std::count_if(wires.begin(), wires.end(), [](const kd::Wire &w) { return w.flow; })) + " flows and " +
@@ -1070,8 +1547,9 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 	return true;
 }
 
-// The graph to draw: KHR_interactivity's own default graph (its `graph` property). A graph that uses another
-// extension's operations is not plain KHR_interactivity, and is refused: bake the program for its plain graph.
+// The graph to draw: KHR_interactivity's own default graph (its `graph` property). A graph may use operations from
+// other Khronos extensions (KHR_node_selectability's event/onSelect); one that uses a vendor extension's operations is
+// not portable, and is refused: bake the program for its plain graph.
 static const JsonNode *program_graph(const JsonNode &p_root, std::string &r_why) {
 	const JsonNode *ext = p_root.find("extensions");
 	const JsonNode *khri = ext ? ext->find("KHR_interactivity") : nullptr;
@@ -1089,7 +1567,7 @@ static const JsonNode *program_graph(const JsonNode &p_root, std::string &r_why)
 	const JsonNode *decls = graphs->vals[i].find("declarations");
 	for (size_t d = 0; decls && d < decls->vals.size(); ++d) {
 		const JsonNode *extension = decls->vals[d].find("extension");
-		if (extension && extension->kind == JsonNode::N_STR) {
+		if (extension && extension->kind == JsonNode::N_STR && extension->text.rfind("KHR_", 0) != 0) {
 			const JsonNode *op = decls->vals[d].find("op");
 			r_why = "not plain KHR_interactivity: " + (op ? op->text : std::string("an operation")) + " is from " + extension->text;
 			return nullptr;
@@ -1119,6 +1597,31 @@ static bool read_answers(const std::string &p_path, LocalVector<String> &r_answe
 	return true;
 }
 
+static bool read_text(const std::string &p_path, std::string &r_text) {
+	FILE *f = std::fopen(p_path.c_str(), "rb");
+	if (!f) {
+		return false;
+	}
+	char buf[4096];
+	size_t n;
+	while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+		r_text.append(buf, n);
+	}
+	std::fclose(f);
+	return true;
+}
+
+static bool use_model(const std::string &p_path) {
+	std::string text;
+	if (!read_text(p_path, text)) {
+		std::fprintf(stderr, "vsrel_diagrams: cannot read %s\n", p_path.c_str());
+		return false;
+	}
+	model_document = json_parse(text);
+	has_model = true;
+	return true;
+}
+
 static bool render_file(const std::string &in, const std::string &out, const LocalVector<String> *p_baked) {
 	FILE *f = std::fopen(in.c_str(), "rb");
 	if (!f) {
@@ -1132,14 +1635,19 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 		src.append(buf.data(), n);
 	}
 	std::fclose(f);
-	String srcc(src.c_str());
-	String outc;
-	VkrErrorText e;
-	if (!vsrel_to_json(srcc, outc, e, p_baked)) {
-		std::fprintf(stderr, "%s: %s\n", in.c_str(), e.text);
-		return false;
+	JsonNode root;
+	if (in.size() > 5 && in.substr(in.size() - 5) == ".gltf") {
+		root = json_parse(src);
+	} else {
+		String srcc(src.c_str());
+		String outc;
+		VkrErrorText e;
+		if (!vsrel_to_json(srcc, outc, e, p_baked)) {
+			std::fprintf(stderr, "%s: %s\n", in.c_str(), e.text);
+			return false;
+		}
+		root = json_parse(std::string(outc.get_data()));
 	}
-	JsonNode root = json_parse(std::string(outc.get_data()));
 	std::string why;
 	const JsonNode *graph = program_graph(root, why);
 	if (!graph) {
@@ -1147,7 +1655,7 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 				p_baked ? "" : " (bake it with --bake <answers> for the portable KHR_interactivity graph)");
 		return false;
 	}
-	if (!render_graph(*graph, std::filesystem::path(in).filename().string(), p_baked, why)) {
+	if (!render_graph(*graph, has_model ? &model_document : &root, std::filesystem::path(in).filename().string(), p_baked, why)) {
 		std::fprintf(stderr, "%s: %s\n", in.c_str(), why.c_str());
 		return false;
 	}
@@ -1162,12 +1670,27 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 	}
 	std::fwrite(lt::out.data(), 1, lt::out.size(), o);
 	std::fclose(o);
+	std::string listing_path = (std::filesystem::path(out).parent_path() / std::filesystem::path(out).stem()).string() + ".nodes.json";
+	if (FILE *l = std::fopen(listing_path.c_str(), "wb")) {
+		std::fwrite(kd::listing.data(), 1, kd::listing.size(), l);
+		std::fclose(l);
+	}
 	std::fprintf(stderr, "wrote %s (%zu bytes)\n", out.c_str(), lt::out.size());
 	return true;
 }
 
 int main(int argc, char **argv) {
-	const char *usage = "usage: vsrel_diagrams [--bake <answers.txt>] <in.vsrel> [out.lot] | vsrel_diagrams --all\n";
+	const char *usage = "usage: vsrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n,n,...] [--bake <answers.txt>] <in.vsrel|in.gltf> [out.lot] | vsrel_diagrams --all\n";
+	std::string font_dir = "tools/fonts";
+	if (argc >= 3 && std::string_view(argv[1]) == "--fonts") {
+		font_dir = argv[2];
+		argv += 2;
+		argc -= 2;
+	}
+	const char *font_files[3] = { "Inter-Regular.ttf", "Inter-Bold.ttf", "AdwaitaMono-Regular.ttf" };
+	for (int k = 0; k < 3; ++k) {
+		read_text(font_dir + "/" + font_files[k], lt::fonts[k]);
+	}
 	if (argc >= 2 && std::string_view(argv[1]) == "--all") {
 		// Each example is drawn as its portable graph, baked from its examples/<name>.expected answers.
 		std::string dir = "diagrams/";
@@ -1183,11 +1706,49 @@ int main(int argc, char **argv) {
 			bool baked = read_answers("examples/" + stem + ".expected", answers);
 			ok &= render_file(entry.path().string(), dir + stem + ".lot", baked ? &answers : nullptr);
 		}
+		// Each vsrel program in models/<name>/ is drawn with that folder's glTF model as its document.
+		if (std::filesystem::is_directory("models")) {
+			for (const auto &folder : std::filesystem::directory_iterator("models")) {
+				std::string model, program;
+				for (const auto &entry : std::filesystem::directory_iterator(folder.path())) {
+					if (entry.path().extension() == ".gltf") {
+						model = entry.path().string();
+					} else if (entry.path().extension() == ".vsrel") {
+						program = entry.path().string();
+					}
+				}
+				if (!program.empty()) {
+					has_model = !model.empty() && use_model(model);
+					ok &= render_file(program, dir + std::filesystem::path(program).stem().string() + ".lot", nullptr);
+					has_model = false;
+				}
+			}
+		}
 		return ok ? 0 : 1;
 	}
 	LocalVector<String> answers;
 	bool baked = false;
 	int a = 1;
+	if (argc >= 3 && std::string_view(argv[1]) == "--model") {
+		if (!use_model(argv[2])) {
+			return 2;
+		}
+		argv += 2;
+		argc -= 2;
+	}
+	if (argc >= 3 && std::string_view(argv[1]) == "--select") {
+		for (const char *at = argv[2]; *at;) {
+			char *end;
+			selections.push_back((int)std::strtol(at, &end, 10));
+			at = *end == ',' ? end + 1 : end;
+			if (end == at && *at) {
+				std::fprintf(stderr, "vsrel_diagrams: --select takes node indices such as 5,6,19\n");
+				return 2;
+			}
+		}
+		argv += 2;
+		argc -= 2;
+	}
 	if (argc >= 3 && std::string_view(argv[1]) == "--bake") {
 		if (!read_answers(argv[2], answers)) {
 			std::fprintf(stderr, "vsrel_diagrams: cannot read %s\n", argv[2]);
@@ -1201,6 +1762,6 @@ int main(int argc, char **argv) {
 		return 2;
 	}
 	std::string in = argv[a];
-	std::string out = argc - a == 2 ? argv[a + 1] : in.substr(0, in.size() - (in.size() > 6 && in.substr(in.size() - 6) == ".vsrel" ? 6 : 0)) + ".lot";
+	std::string out = argc - a == 2 ? argv[a + 1] : (std::filesystem::path(in).parent_path() / std::filesystem::path(in).stem()).string() + ".lot";
 	return render_file(in, out, baked ? &answers : nullptr) ? 0 : 1;
 }
