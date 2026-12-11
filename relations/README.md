@@ -3,6 +3,11 @@
 A visual logic language: KHR_interactivity behavior graphs whose operations are microKanren goals, with the
 `VSEKAI_interactivity_relations` extension for the five primitives KHR lacks (`event/apply`, `flow/case`, `type/match`, `match/fresh`, `type/tuple`) plus the empty list as the term type's type-default; a relation is a KHR custom event, and a constant term is an inline JSON value. The extension, in glTF extension form (Status: Draft), is [extension/VSEKAI_interactivity_relations](extension/VSEKAI_interactivity_relations/README.md).
 
+The language is those six primitives with tabling, and its search is KanrenSlang (slang/). Everything else a
+program does, it does with KHR_interactivity's operations, which vsrel's standard library provides:
+std/interactivity.vsrel declares each pure operation, called by its name, and notes/khr-coverage.md lists every
+operation of the specification with how vsrel writes it.
+
     compiler/   vsrel.cpp: the canonical shrubbery text (*.vsrel) to graph JSON;
                 vkrc: graph JSON to goal bytecode, written into a copy of the guest ELF
     front/      yamlld_to_json: the derived YAML-LD form to and from JSON (lean-yaml-ld)

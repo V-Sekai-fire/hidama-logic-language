@@ -33,6 +33,11 @@ jobs:
         with:
           fetch-depth: 0 # the squash commits name the vendored upstream commits
 
+      - name: Check that the compiler embeds the standard library as it is
+        run: |
+          cd relations/std
+          xxd -i interactivity.vsrel | diff - ../compiler/std_interactivity.inc
+
       - name: Build and run the tests
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

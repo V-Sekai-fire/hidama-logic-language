@@ -1,9 +1,10 @@
 # vsrel and KHR_interactivity
 
-Every operation of the KHR_interactivity specification (extensions/2.0/Khronos/KHR_interactivity/Specification.adoc),
-with how vsrel writes it. A pure operation is a call by its own name, its inputs in the specification's order or by
-socket (`name(socket: e)`); a name two categories share (`eq`) is written in full (`math/eq`, `ref/eq`). There are no
-infix operators. 13 operations have no vsrel form yet.
+vsrel is six primitives with tabling; its standard library provides KHR_interactivity's operations
+(std/interactivity.vsrel declares the pure ones). This lists every operation of the KHR_interactivity specification
+(extensions/2.0/Khronos/KHR_interactivity/Specification.adoc) with how vsrel writes it. A pure operation is a call by
+its own name, its inputs in the specification's order or by socket (`name(socket: e)`); a name two categories share
+(`eq`) is written in full (`math/eq`, `ref/eq`). There are no infix operators. 13 operations have no vsrel form yet.
 
 vsrel's own forms, which are not operations: `var name = literal` declares a variable; `let name = e` names a node
 that several sockets read; `ref "/nodes/5"`, `float3(-1.0, 1.0, 1.0)` and `-2` are inline values; `e.socket` reads

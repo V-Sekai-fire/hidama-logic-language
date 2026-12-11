@@ -3,6 +3,7 @@
 // extension/VSEKAI_interactivity_relations/README.md.
 #include "vsrel.h"
 
+#include "std_interactivity.inc"
 #include "vkr_core.h"
 
 #include <cctype>
@@ -84,8 +85,10 @@ LocalVector<Tok> lex(const String &p_s) {
 			adv(j - i);
 			continue;
 		}
-		if (isdigit((unsigned char)c)) {
-			size_t j = i;
+		// A number, signed as shrubbery's are: a '-' right before a digit is its sign unless it follows a term.
+		const bool after_term = !out.is_empty() && (out[out.size() - 1].k == Tok::ID || out[out.size() - 1].k == Tok::NUM || out[out.size() - 1].k == Tok::STR || out[out.size() - 1].k == Tok::CLOSE);
+		if (isdigit((unsigned char)c) || (c == '-' && i + 1 < p_s.length() && isdigit((unsigned char)p_s[i + 1]) && !after_term)) {
+			size_t j = i + 1;
 			while (j < p_s.length() && (isdigit((unsigned char)p_s[j]) || p_s[j] == '.')) {
 				j++;
 			}
@@ -481,6 +484,29 @@ struct Translator {
 		return vals;
 	}
 
+	// The standard library (std/interactivity.vsrel, embedded by xxd): each operation's name and input sockets, read
+	// with the shrubbery reader from its `operation category/name(socket, ...)` groups.
+	LocalVector<Pair<String, LocalVector<String>>> std_ops;
+	RBMap<String, int> std_literals; // `literal type(n, ...)`: a type written as its numbers, and how many
+	void read_std() {
+		Reader reader(String((const char *)interactivity_vsrel, (int)interactivity_vsrel_len));
+		for (auto &g : reader.document()) {
+			auto &k = g->kids;
+			if (k.size() == 3 && k[0]->t == "literal" && k[2]->k == Node::PARENS) {
+				std_literals[k[1]->t] = (int)k[2]->kids.size();
+				continue;
+			}
+			if (k.size() != 5 || k[0]->t != "operation" || k[2]->t != "/" || k[4]->k != Node::PARENS) {
+				fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...) or literal type(n, ...)");
+			}
+			LocalVector<String> sockets;
+			for (auto &socket : k[4]->kids) {
+				sockets.push_back(socket->kids[0]->t);
+			}
+			std_ops.push_back({ k[1]->t + "/" + k[3]->t, sockets });
+		}
+	}
+
 	// Top-level `let name = e`: each compiled once, where first used, in a scope of its own, so every handler that uses
 	// it shares its node.
 	RBMap<String, P> top_lets;
@@ -556,140 +582,34 @@ struct Translator {
 				",\"values\":{\"first\":" + p_first + ",\"rest\":" + p_rest + "}");
 		return node_src(n);
 	}
-	// Every pure operation of KHR_interactivity (Specification.adoc), with its input value sockets in order: a call
-	// name(...) is the operation of that name; category/name(...) when two categories share it.
-	static constexpr const char *SPEC_OPS[][2] = {
-		{ "math/E", "" },
-		{ "math/Pi", "" },
-		{ "math/Tau", "" },
-		{ "math/Inf", "" },
-		{ "math/NaN", "" },
-		{ "math/abs", "a" },
-		{ "math/sign", "a" },
-		{ "math/trunc", "a" },
-		{ "math/floor", "a" },
-		{ "math/ceil", "a" },
-		{ "math/round", "a" },
-		{ "math/fract", "a" },
-		{ "math/neg", "a" },
-		{ "math/add", "a,b" },
-		{ "math/sub", "a,b" },
-		{ "math/mul", "a,b" },
-		{ "math/div", "a,b" },
-		{ "math/rem", "a,b" },
-		{ "math/min", "a,b" },
-		{ "math/max", "a,b" },
-		{ "math/clamp", "a,b,c" },
-		{ "math/saturate", "a" },
-		{ "math/mix", "a,b,c" },
-		{ "math/smoothStep", "a,b,c" },
-		{ "math/eq", "a,b" },
-		{ "math/lt", "a,b" },
-		{ "math/le", "a,b" },
-		{ "math/gt", "a,b" },
-		{ "math/ge", "a,b" },
-		{ "math/isNaN", "a" },
-		{ "math/isInf", "a" },
-		{ "math/select", "condition,a,b" },
-		{ "math/random", "" },
-		{ "math/rad", "a" },
-		{ "math/deg", "a" },
-		{ "math/sin", "a" },
-		{ "math/cos", "a" },
-		{ "math/tan", "a" },
-		{ "math/asin", "a" },
-		{ "math/acos", "a" },
-		{ "math/atan", "a" },
-		{ "math/atan2", "a,b" },
-		{ "math/exp", "a" },
-		{ "math/log", "a" },
-		{ "math/log2", "a" },
-		{ "math/log10", "a" },
-		{ "math/sqrt", "a" },
-		{ "math/cbrt", "a" },
-		{ "math/pow", "a,b" },
-		{ "math/length", "a" },
-		{ "math/dot", "a,b" },
-		{ "math/cross", "a,b" },
-		{ "math/rotate2D", "a,angle" },
-		{ "math/rotate3D", "a,rotation" },
-		{ "math/transform", "a,b" },
-		{ "math/slerp", "a,b,c" },
-		{ "math/transpose", "a" },
-		{ "math/determinant", "a" },
-		{ "math/matMul", "a,b" },
-		{ "math/matCompose", "translation,rotation,scale" },
-		{ "math/quatConjugate", "a" },
-		{ "math/quatMul", "a,b" },
-		{ "math/quatAngleBetween", "a,b" },
-		{ "math/quatFromAxisAngle", "axis,angle" },
-		{ "math/quatFromDirections", "a,b" },
-		{ "math/quatFromUpForward", "up,forward" },
-		{ "math/quatSlerp", "a,b,c" },
-		{ "math/combine2", "a,b" },
-		{ "math/combine3", "a,b,c" },
-		{ "math/combine4", "a,b,c,d" },
-		{ "math/combine2x2", "a,b,c,d" },
-		{ "math/combine3x3", "a,b,c,d,e,f,g,h,i" },
-		{ "math/combine4x4", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p" },
-		{ "math/extract4x4", "a" },
-		{ "math/not", "a" },
-		{ "math/and", "a,b" },
-		{ "math/or", "a,b" },
-		{ "math/xor", "a,b" },
-		{ "math/asr", "a,b" },
-		{ "math/lsl", "a,b" },
-		{ "math/clz", "a" },
-		{ "math/ctz", "a" },
-		{ "math/popcnt", "a" },
-		{ "ref/eq", "a,b" },
-		{ "type/boolToInt", "a" },
-		{ "type/boolToFloat", "a" },
-		{ "type/intToBool", "a" },
-		{ "type/intToFloat", "a" },
-		{ "type/floatToBool", "a" },
-		{ "type/floatToInt", "a" },
-		{ "math/switch", "selection,default" },
-		{ "math/extract2", "a" },
-		{ "math/extract3", "a" },
-		{ "math/extract4", "a" },
-		{ "math/extract2x2", "a" },
-		{ "math/extract3x3", "a" },
-		{ "math/matDecompose", "a" },
-		{ "math/quatToAxisAngle", "a" },
-		{ "math/normalize", "a" },
-		{ "math/inverse", "a" },
-		{ "math/rgbToOkLCh", "a" },
-		{ "math/rgbFromOkLCh", "a" },
-	};
 	// name(a, ...) or name(socket: a, ...): the operation called name (or category/name), its input value sockets given in
 	// the order the specification lists them or by name. float2(...) to float4x4(...) of numbers are inline values of
 	// that type. math/switch takes its cases from the numbered sockets.
 	String call(const P &p_at, const String &p_name, const P &p_args) {
-		static const char *const literal_types[] = { "float2", "float3", "float4", "float2x2", "float3x3", "float4x4" };
-		for (const char *t : literal_types) {
-			if (p_name != t) {
-				continue;
-			}
+		if (std_literals.has(p_name)) {
+			// a literal type of the standard library: its numbers as one inline value
 			String items;
 			for (auto &a : p_args->kids) {
 				const auto &k = a->kids;
-				const bool negative = k.size() == 2 && k[0]->k == Node::OP && k[0]->t == "-" && k[1]->k == Node::NUM;
-				if (!negative && !(k.size() == 1 && k[0]->k == Node::NUM)) {
-					fail(a->line, a->col, String(t) + "(...) holds numbers");
+				if (k.size() != 1 || k[0]->k != Node::NUM) {
+					fail(a->line, a->col, p_name + "(...) holds numbers");
 				}
-				const String n = negative ? "-" + k[1]->t : k[0]->t;
+				const String &n = k[0]->t;
 				items += (items.is_empty() ? "" : ",") + (n.find_char('.') == -1 ? n + ".0" : n);
 			}
-			return "{\"value\":[" + items + "],\"type\":%" + String(t) + "%}";
+			if ((int)p_args->kids.size() != std_literals[p_name]) {
+				fail(p_at->line, p_at->col, p_name + " holds " + itos(std_literals[p_name]) + " numbers");
+			}
+			return "{\"value\":[" + items + "],\"type\":%" + p_name + "%}";
 		}
-		String op, sockets;
+		String op;
+		LocalVector<String> names;
 		int found = 0;
-		for (const auto &row : SPEC_OPS) {
-			const String full = row[0];
+		for (const auto &entry : std_ops) {
+			const String &full = entry.first;
 			if (full == p_name || (p_name.find_char('/') == -1 && full.substr(full.find_char('/') + 1) == p_name)) {
 				op = full;
-				sockets = row[1];
+				names = entry.second;
 				found++;
 			}
 		}
@@ -698,13 +618,6 @@ struct Translator {
 		}
 		if (found > 1) {
 			fail(p_at->line, p_at->col, "'" + p_name + "' names more than one operation: write category/" + p_name);
-		}
-		LocalVector<String> names;
-		for (int start = 0; start <= sockets.length() && !sockets.is_empty();) {
-			int comma = sockets.find_char(',', start);
-			comma = comma == -1 ? sockets.length() : comma;
-			names.push_back(sockets.substr(start, comma - start));
-			start = comma + 1;
 		}
 		String vals, cases;
 		size_t position = 0;
@@ -735,24 +648,28 @@ struct Translator {
 		if (p_b >= p_e) {
 			fail(0, 0, "an empty expression");
 		}
-		const size_t count = p_e - p_b;
-		if (count >= 3 && p_it[p_e - 2]->k == Node::OP && p_it[p_e - 2]->t == "." &&
-				(p_it[p_e - 1]->k == Node::NUM || p_it[p_e - 1]->k == Node::ID)) {
-			// e.socket: one output value socket of the operation e
-			String src = expr(p_it, p_b, p_e - 2);
-			if (!src.begins_with("{\"node\":") || src.find("\"socket\"") != -1) {
-				fail(p_it[p_e - 2]->line, p_it[p_e - 2]->col, "a .socket follows an operation");
+		// A name or a call (a name, or names joined by '/' as in category/name, then its arguments in parentheses),
+		// then any number of .socket, each selecting one output of the operation before it.
+		if (p_it[p_b]->k == Node::ID && p_it[p_b]->t != "pair") {
+			size_t k = p_b + 1;
+			String name = p_it[p_b]->t;
+			while (k + 1 < p_e && p_it[k]->k == Node::OP && p_it[k]->t == "/" && p_it[k + 1]->k == Node::ID) {
+				name += "/" + p_it[k + 1]->t;
+				k += 2;
 			}
-			return src.substr(0, src.length() - 1) + ",\"socket\":" + q(p_it[p_e - 1]->t) + "}";
-		}
-		if (count == 2 && p_it[p_b]->k == Node::OP && p_it[p_b]->t == "-" && p_it[p_b + 1]->k == Node::NUM) {
-			// -1.0: a negative number
-			const String &t = p_it[p_b + 1]->t;
-			return t.find_char('.') == -1 ? lit(INT, "-" + t) : lit(FLOAT, "-" + t);
-		}
-		if (count == 4 && p_it[p_b]->k == Node::ID && p_it[p_b + 1]->k == Node::OP && p_it[p_b + 1]->t == "/" &&
-				p_it[p_b + 2]->k == Node::ID && p_it[p_b + 3]->k == Node::PARENS) {
-			return call(p_it[p_b], p_it[p_b]->t + "/" + p_it[p_b + 2]->t, p_it[p_b + 3]);
+			const bool called = k < p_e && p_it[k]->k == Node::PARENS;
+			if (called || (k == p_b + 1 && k + 1 < p_e && p_it[k]->k == Node::OP && p_it[k]->t == ".")) {
+				String src = called ? call(p_it[p_b], name, p_it[k++]) : lookup(p_it[p_b]);
+				for (; k + 1 < p_e && p_it[k]->k == Node::OP && p_it[k]->t == "." && (p_it[k + 1]->k == Node::NUM || p_it[k + 1]->k == Node::ID); k += 2) {
+					if (!src.begins_with("{\"node\":") || src.find("\"socket\"") != -1) {
+						fail(p_it[k]->line, p_it[k]->col, "a .socket follows an operation");
+					}
+					src = src.substr(0, src.length() - 1) + ",\"socket\":" + q(p_it[k + 1]->t) + "}";
+				}
+				if (k == p_e) {
+					return src;
+				}
+			}
 		}
 		const P &x = p_it[p_b];
 		if (p_e - p_b == 2 && x->k == Node::OP && x->t == "#'" && p_it[p_b + 1]->k == Node::ID) {
@@ -771,9 +688,6 @@ struct Translator {
 		if (p_e - p_b == 2 && x->k == Node::ID && x->t == "ref" && p_it[p_b + 1]->k == Node::STR) {
 			// ref "/nodes/5": a reference, a JSON Pointer to a glTF object
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":%ref%}";
-		}
-		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t != "pair") {
-			return call(x, x->t, p_it[p_b + 1]);
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
@@ -1140,6 +1054,7 @@ struct Translator {
 	}
 
 	String translate(const LocalVector<P> &p_doc) {
+		read_std();
 		// top-level lets, compiled where first used
 		for (auto &g : p_doc) {
 			auto &it = g->kids;

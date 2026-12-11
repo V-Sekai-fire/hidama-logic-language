@@ -2,9 +2,9 @@
 """gltf_to_vsrel.py <model.gltf> <out.vsrel>: a glTF model's KHR_interactivity graph (its default graph) as a vsrel
 program, the reverse of vsrel_to_json. Each event is a handler (variables are declared in on start, custom events
 are on name(value type, ...) handlers); each flow is a statement (variable/set, pointer/set, event/send, flow/branch,
-flow/sequence, flow/setDelay, debug/log); each value is a call of the operation by its name (compiler/vsrel.cpp's
-table, the specification's input order) or a variable, an event's output, a pointer read or an inline value. A value
-operation that more than one socket reads is a let, so the program has one node for it as the graph does. A pointer
+flow/sequence, flow/setDelay, debug/log); each value is a call of the operation by its name (the standard
+library, std/interactivity.vsrel, in the specification's input order) or a variable, an event's output, a
+pointer read or an inline value. A value operation that more than one socket reads is a let, so the program has one node for it as the graph does. A pointer
 template parameter given as a literal is written into the pointer. Exits 1 with the reason for what has no vsrel
 form.
 """
@@ -15,8 +15,8 @@ from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-TABLE = re.findall(r'\{ "([a-z]+/[A-Za-z0-9]+)", "([^"]*)" \}', (HERE / "compiler" / "vsrel.cpp").read_text(encoding="utf-8"))
-SOCKETS = {op: [s for s in sockets.split(",") if s] for op, sockets in TABLE}
+TABLE = re.findall(r"^operation ([a-z]+/[A-Za-z0-9]+)\(([^)]*)\)$", (HERE / "std" / "interactivity.vsrel").read_text(encoding="utf-8"), re.M)
+SOCKETS = {op: [s.strip() for s in sockets.split(",") if s.strip()] for op, sockets in TABLE}
 SHORT = {}
 for op in SOCKETS:
     SHORT.setdefault(op.split("/")[1], []).append(op)
