@@ -105,7 +105,7 @@ a{{color:#256f25}}
 </style>
 <main>
 <h1>{title}</h1>
-<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, at the end of its run from <code>event/onStart</code>. Zoom with the buttons, a double click, a pinch or the + and - keys, and drag or use the arrow keys to move. The run and the nodes follow each diagram as text. The .lot download holds the animated run.</p>
+<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, at the end of its run from <code>event/onStart</code>. Zoom with the mouse wheel, the buttons, a double click, a pinch or the + and - keys, and drag or use the arrow keys to move. The run and the nodes follow each diagram as text. The .lot download holds the animated run.</p>
 {figures}
 </main>
 <script src="{OPENSEADRAGON}"></script>
@@ -113,8 +113,7 @@ a{{color:#256f25}}
 // Each diagram is a Deep Zoom image of its .lot's last frame, which OpenSeadragon loads a tile at a time.
 document.querySelectorAll('.viewer').forEach((element) => {{
   OpenSeadragon({{element, tileSources: element.dataset.dzi, prefixUrl: '{OSD_IMAGES}', showNavigator: true,
-    navigatorPosition: 'TOP_RIGHT', visibilityRatio: 0.5, maxZoomPixelRatio: 2,
-    gestureSettingsMouse: {{scrollToZoom: false}}}});
+    navigatorPosition: 'TOP_RIGHT', visibilityRatio: 0.5, maxZoomPixelRatio: 2}});
 }});
 </script>
 </html>
