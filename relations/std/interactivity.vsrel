@@ -9,7 +9,6 @@ statement while flow/while
 statement switch flow/switch
 statement sequence flow/sequence
 statement delay flow/setDelay
-statement send event/send
 statement log debug/log
 statement pointer pointer/set
 

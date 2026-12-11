@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gltf_to_vsrel.py <model.gltf> <out.vsrel>: a glTF model's KHR_interactivity graph (its default graph) as a vsrel
 program, the reverse of vsrel_to_json. Each event is a handler (variables are declared in on start, custom events
-are on name(value type, ...) handlers); each flow is a statement (variable/set, pointer/set, event/send, flow/branch,
+are on name(value type, ...) handlers); each flow is a statement (variable/set, pointer/set, event/send as a call of the event, flow/branch,
 flow/sequence, flow/setDelay, debug/log); each value is a call of the operation by its name (the standard
 library, std/interactivity.vsrel, in the specification's input order) or a variable, an event's output, a
 pointer read or an inline value. A value operation that more than one socket reads is a let, so the program has one node for it as the graph does. A pointer
@@ -179,7 +179,7 @@ class Converter:
                 e = self.config(i, "event")[0]
                 keys = list(self.events[e].get("values", {}).keys())
                 args = ", ".join(self.source(vals[k]) for k in keys)
-                line(f"send {self.event_names[e]}" + (f"({args})" if keys else ""))
+                line(f"{self.event_names[e]}({args})")
                 i = out.get("out", {}).get("node")
             elif op == "flow/setDelay":
                 if "out" in out or "node" in vals.get("duration", {}):

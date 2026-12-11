@@ -83,7 +83,7 @@ on start:
   node_4_typing := false
   node_4_error := false
   node_4_display := 0.0
-  send Refresh(ref "/nodes/4")
+  Refresh(ref "/nodes/4")
 
 on select 5:
   sequence
@@ -91,7 +91,7 @@ on select 5:
     | node_4_display := n77
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/5/translation" := mul(add(n45, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/5/translation" := mul(add(n45, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -102,7 +102,7 @@ on select 14:
     | node_4_display := n34
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/14/translation" := mul(add(n101, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/14/translation" := mul(add(n101, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -113,7 +113,7 @@ on select 6:
     | node_4_display := n518
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/6/translation" := mul(add(n118, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/6/translation" := mul(add(n118, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -124,7 +124,7 @@ on select 7:
     | node_4_display := n129
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/7/translation" := mul(add(n138, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/7/translation" := mul(add(n138, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -135,7 +135,7 @@ on select 8:
     | node_4_display := n143
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/8/translation" := mul(add(n172, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/8/translation" := mul(add(n172, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -160,7 +160,7 @@ on select 9:
     | node_4_display := n177
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/9/translation" := mul(add(n74, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/9/translation" := mul(add(n74, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -175,7 +175,7 @@ on select 17:
       | node_4_op := 2
         node_4_typing := false
         node_4_display := n1
-        send Refresh(ref "/nodes/4")
+        Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/17/translation" := mul(add(n184, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/17/translation" := mul(add(n184, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -190,7 +190,7 @@ on select 16:
       | node_4_op := 3
         node_4_typing := false
         node_4_display := n1
-        send Refresh(ref "/nodes/4")
+        Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/16/translation" := mul(add(n147, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/16/translation" := mul(add(n147, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -205,7 +205,7 @@ on select 15:
       | node_4_op := 4
         node_4_typing := false
         node_4_display := n1
-        send Refresh(ref "/nodes/4")
+        Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/15/translation" := mul(add(n124, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/15/translation" := mul(add(n124, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -220,7 +220,7 @@ on select 20:
       | node_4_op := 0
         node_4_typing := false
         node_4_display := n1
-        send Refresh(ref "/nodes/4")
+        Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/20/translation" := mul(add(n95, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/20/translation" := mul(add(n95, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -233,7 +233,7 @@ on select 18:
     node_4_typing := false
     node_4_error := false
     node_4_display := 0.0
-    send Refresh(ref "/nodes/4")
+    Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/18/translation" := mul(add(n89, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/18/translation" := mul(add(n89, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -248,7 +248,7 @@ on select 19:
       | node_4_op := 1
         node_4_typing := false
         node_4_display := n1
-        send Refresh(ref "/nodes/4")
+        Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/19/translation" := mul(add(n83, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/19/translation" := mul(add(n83, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -259,7 +259,7 @@ on select 10:
     | node_4_display := n70
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/10/translation" := mul(add(n65, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/10/translation" := mul(add(n65, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -270,7 +270,7 @@ on select 11:
     | node_4_display := n61
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/11/translation" := mul(add(n54, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/11/translation" := mul(add(n54, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -281,7 +281,7 @@ on select 12:
     | node_4_display := n50
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/12/translation" := mul(add(n39, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/12/translation" := mul(add(n39, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
@@ -292,7 +292,7 @@ on select 13:
     | node_4_display := n35
       node_4_entry := n32
       node_4_typing := true
-      send Refresh(ref "/nodes/4")
+      Refresh(ref "/nodes/4")
   | pointer float3 "/nodes/13/translation" := mul(add(n26, float3(0.0, -0.012, 0.0)), float3(-1.0, 1.0, 1.0))
     delay 0.1
     pointer float3 "/nodes/13/translation" := mul(add(n26, float3(0.0, 0.012, 0.0)), float3(-1.0, 1.0, 1.0))
