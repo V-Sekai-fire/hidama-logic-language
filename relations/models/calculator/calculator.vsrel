@@ -1,17 +1,14 @@
 // The Calculator model's behavior (models/calculator). Each key is a glTF node that KHR_node_selectability makes
 // selectable; node 14 types 0 and node 18 clears, whatever their names say. Selecting a key presses it down for
-// 0.1 s and types a digit, applies an operator, or clears. The display is seven digit materials, right to left 4 to
+// 0.1 s and sends digit(d), operate(next) or clear, whose handlers hold the logic once. The display is seven digit materials, right to left 4 to
 // 10: each one's KHR_texture_transform offset picks a cell of a 32-cell glyph atlas (0-9, then E, r, o, -, a blank
 // at 14, and 0. to 9. at 16 to 25).
 on start:
   var acc = 0.0
   var entry = 0.0
   var op = 0
-  var next = 0
   var typing = false
   var error = false
-  var d = 0.0
-  var key = 0
   var shown = 0.0
   var neg = false
   var dec = 0.0
@@ -23,107 +20,109 @@ on start:
   send refresh
 
 on select 5:
-  key := 5
-  send press
-  d := 1.0
-  send digit
+  send digit(1.0)
+  send down(5)
+  wait 0.1
+  send up(5)
 
 on select 6:
-  key := 6
-  send press
-  d := 2.0
-  send digit
+  send digit(2.0)
+  send down(6)
+  wait 0.1
+  send up(6)
 
 on select 7:
-  key := 7
-  send press
-  d := 3.0
-  send digit
+  send digit(3.0)
+  send down(7)
+  wait 0.1
+  send up(7)
 
 on select 8:
-  key := 8
-  send press
-  d := 4.0
-  send digit
+  send digit(4.0)
+  send down(8)
+  wait 0.1
+  send up(8)
 
 on select 9:
-  key := 9
-  send press
-  d := 5.0
-  send digit
+  send digit(5.0)
+  send down(9)
+  wait 0.1
+  send up(9)
 
 on select 10:
-  key := 10
-  send press
-  d := 6.0
-  send digit
+  send digit(6.0)
+  send down(10)
+  wait 0.1
+  send up(10)
 
 on select 11:
-  key := 11
-  send press
-  d := 7.0
-  send digit
+  send digit(7.0)
+  send down(11)
+  wait 0.1
+  send up(11)
 
 on select 12:
-  key := 12
-  send press
-  d := 8.0
-  send digit
+  send digit(8.0)
+  send down(12)
+  wait 0.1
+  send up(12)
 
 on select 13:
-  key := 13
-  send press
-  d := 9.0
-  send digit
+  send digit(9.0)
+  send down(13)
+  wait 0.1
+  send up(13)
 
 on select 14:
-  key := 14
-  send press
-  d := 0.0
-  send digit
+  send digit(0.0)
+  send down(14)
+  wait 0.1
+  send up(14)
 
 on select 18:
-  key := 18
-  send press
   send clear
+  send down(18)
+  wait 0.1
+  send up(18)
 
 on select 15:
-  key := 15
-  send press
-  next := 4
-  send operate
+  send operate(4)
+  send down(15)
+  wait 0.1
+  send up(15)
 
 on select 16:
-  key := 16
-  send press
-  next := 3
-  send operate
+  send operate(3)
+  send down(16)
+  wait 0.1
+  send up(16)
 
 on select 17:
-  key := 17
-  send press
-  next := 2
-  send operate
+  send operate(2)
+  send down(17)
+  wait 0.1
+  send up(17)
 
 on select 19:
-  key := 19
-  send press
-  next := 1
-  send operate
+  send operate(1)
+  send down(19)
+  wait 0.1
+  send up(19)
 
 on select 20:
-  key := 20
-  send press
-  next := 0
-  send operate
-
-// A key moves 1.2 cm into the body and back after 0.1 s.
-on press:
-  pointer float3 "/nodes/{key}/translation" := pointer float3 "/nodes/{key}/translation" - float3(0.0, 0.012, 0.0)
+  send operate(0)
+  send down(20)
   wait 0.1
-  pointer float3 "/nodes/{key}/translation" := pointer float3 "/nodes/{key}/translation" + float3(0.0, 0.012, 0.0)
+  send up(20)
 
-on digit:
+// A key moves 1.2 cm into the body, and back.
+on down(key int):
+  pointer float3 "/nodes/[key]/translation" := pointer float3 "/nodes/[key]/translation" - float3(0.0, 0.012, 0.0)
+
+on up(key int):
+  pointer float3 "/nodes/[key]/translation" := pointer float3 "/nodes/[key]/translation" + float3(0.0, 0.012, 0.0)
+
+on digit(d float):
   if typing
   | if entry < 100000.0
     | entry := entry * 10.0 + d
@@ -134,7 +133,7 @@ on digit:
 
 // The pending operator (1 add, 2 subtract, 3 multiply, 4 divide, 0 none) takes the entry; next becomes pending.
 // Dividing by zero, or a result too long for the display, is an error until the clear key.
-on operate:
+on operate(next int):
   if typing
   | switch op
     | 1: acc := acc + entry
@@ -176,7 +175,7 @@ on refresh:
       | 3: g := 11.0
       | 4: g := 10.0
       | else: g := 14.0
-      pointer float2 "/materials/{m}/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset" := float2(g / 32.0, 0.0)
+      pointer float2 "/materials/[m]/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset" := float2(g / 32.0, 0.0)
       p := p + 1
   | n := 1.0
     s := floor(abs(shown))
@@ -198,7 +197,7 @@ on refresh:
         | g := 13.0
           neg := false
         | g := 14.0
-      pointer float2 "/materials/{m}/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset" := float2(g / 32.0, 0.0)
+      pointer float2 "/materials/[m]/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset" := float2(g / 32.0, 0.0)
       s := floor(s / 10.0)
       p := p + 1
       n := n + 1.0
