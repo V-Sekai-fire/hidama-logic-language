@@ -13,13 +13,14 @@ operation of the specification with how vsrel writes it.
                 vkrc: graph JSON to goal bytecode, written into a copy of the guest ELF
     front/      yamlld_to_json: the derived YAML-LD form to and from JSON (lean-yaml-ld)
     slang/      KanrenSlang: the microKanren search (streams, delayed calls, tabling, the goal interpreter) written
-                in Lean with LeanSlang; gen.sh emits it as Slang and compiles it to C++ with slangc
-                (runtime/kanren_search.cpp)
+                in Lean with LeanSlang; gen.sh emits it as Slang (runtime/kanren_search.slang, kept to be read)
+                and compiles it to C++ with slangc (runtime/kanren_search.cpp)
     runtime/    vkr_runtime.cpp: the host of that kernel (loading, printing, KHR's event loop); a RV64 guest for
                 FlowRV and godot-sandbox with no libc, or a native build
     tools/      vkr_flowrv: run a guest on FlowRV (hidama-flowrv); --ticks N gives a resident guest its ticks
     tests/      run_tests.sh: native against FlowRV, the expected answers, planted defects; witness/ (Lean) the
                 plausible-witness-dag search
+    feed/       vsrel_feed (Lean): runs std/shrubbery.vsrel's lexer and grouping in pieces, and their growth frontier
                 (FLOWRV_INCLUDE, RVGCC and SLANG_INCLUDE, the Slang include directory for its C++ prelude)
     examples/   programs in shrubbery notation and the answers microKanren gives
 
