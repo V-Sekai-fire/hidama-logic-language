@@ -3,9 +3,11 @@
 drew, each below the .vsrel program it was drawn from (<sources>/<name>.vsrel, copied into <dir>).
 
 Each diagram is a figure: the program's source, an image (role="img") labelled with the text alternative the .lot
-carries in meta.d, a button that pauses and replays it, links to the .vsrel and the .lot (video/lottie+json), and
-its log as a text list. A diagram plays once; with reduced motion set it shows its last frame. The page loads
-lottie-web from cdnjs.
+carries in meta.d, a button that pauses and plays it, links to the .vsrel and the .lot (video/lottie+json), and its
+log as a text list. A diagram plays its run once where the viewer sees it (WCAG 2.2.2): it starts from its first
+frame when at least half of it is on screen, pauses when it leaves the screen and goes on when it comes back, and
+stops on its last frame. A pause from its button holds until its button plays it. With reduced motion set, a diagram
+shows its last frame until its button replays it. The page loads lottie-web from cdnjs.
 """
 import html
 import json
@@ -45,7 +47,7 @@ def figure(index, path, sources):
 <section aria-labelledby="src{index}"><h3 id="src{index}">Source</h3><pre tabindex="0"><code>{source}</code></pre></section>
 <section aria-labelledby="dia{index}"><h3 id="dia{index}">Diagram</h3><div class="anim" id="a{index}" role="img" aria-label="{description}"></div></section>
 </div>
-<p><button type="button" id="b{index}" aria-controls="a{index}" aria-pressed="false">Pause</button> <span id="m{index}" aria-live="polite"></span></p>
+<p><button type="button" id="b{index}" aria-controls="a{index}">Play</button> <span id="m{index}" aria-live="polite"></span></p>
 <h3 id="log{index}">Log</h3>{log}
 </figure>"""
 
@@ -77,27 +79,34 @@ a{{color:#256f25}}
 </style>
 <main>
 <h1>{title}</h1>
-<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, which runs once from <code>event/onStart</code>. Its button pauses or replays it. With reduced motion set, each figure shows its last frame.</p>
+<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, which runs from <code>event/onStart</code>. A diagram plays its run once when it comes into view and stops on its last frame. Its button pauses, plays or replays it. With reduced motion set, a diagram shows its last frame until you replay it.</p>
 {figures}
 </main>
 <script src="{LOTTIE_WEB}"></script>
 <script>
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 [{names}].forEach(async (n, i) => {{
-  const m = document.getElementById('m' + i), btn = document.getElementById('b' + i);
+  const m = document.getElementById('m' + i), btn = document.getElementById('b' + i), box = document.getElementById('a' + i);
   try {{
     const d = await (await fetch(n)).json();
-    const a = lottie.loadAnimation({{container: document.getElementById('a' + i), renderer: 'svg', loop: false, autoplay: !reduce,
-      animationData: d, rendererSettings: {{title: n, description: (d.meta && d.meta.d) || n}}}});
-    const set = (playing) => {{
-      btn.textContent = playing ? 'Pause' : (a.currentFrame >= a.totalFrames - 1 ? 'Replay' : 'Play');
-      btn.setAttribute('aria-pressed', String(!playing));
-    }};
-    a.addEventListener('DOMLoaded', () => {{ if (reduce) {{ a.goToAndStop(a.totalFrames - 1, true); set(false); }} }});
-    a.addEventListener('complete', () => set(false));
+    const a = lottie.loadAnimation({{container: box, renderer: 'svg', loop: false, autoplay: false, animationData: d,
+      rendererSettings: {{title: n, description: (d.meta && d.meta.d) || n}}}});
+    // A plain button whose label is its action (no aria-pressed): Pause while playing, Play when paused partway,
+    // Replay when the run has ended.
+    let held = reduce, started = false, ended = reduce, visible = false;
+    const show = () => {{ btn.textContent = !a.isPaused ? 'Pause' : ended ? 'Replay' : 'Play'; }};
+    const run = (from_start) => {{ if (from_start) a.goToAndPlay(0, true); else a.play(); started = true; ended = false; show(); }};
+    a.addEventListener('DOMLoaded', () => {{ a.goToAndStop(reduce ? a.totalFrames - 1 : 0, true); show(); }});
+    a.addEventListener('complete', () => {{ ended = true; show(); }});
+    new IntersectionObserver((entries) => {{
+      visible = entries[0].isIntersecting;
+      if (visible && !held && !ended) run(!started);
+      else if (!visible && !a.isPaused) {{ a.pause(); show(); }}
+    }}, {{threshold: 0.5}}).observe(box);
     btn.addEventListener('click', () => {{
-      if (a.isPaused) {{ if (a.currentFrame >= a.totalFrames - 1) a.goToAndPlay(0, true); else a.play(); set(true); }}
-      else {{ a.pause(); set(false); }}
+      if (!a.isPaused) {{ held = true; a.pause(); }}
+      else {{ held = false; run(ended || !started); }}
+      show();
     }});
   }} catch (e) {{ m.textContent = 'Could not load ' + n + ': ' + e.message; }}
 }});
