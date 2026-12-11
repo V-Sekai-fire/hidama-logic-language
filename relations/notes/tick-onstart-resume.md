@@ -48,24 +48,24 @@ Multiple onTick nodes run in JSON order, same values in a tick.
    int tick_event = -1;  // custom event index of the onTick entry, or -1
    bool has_tick = false;
 
-### 2. vsrel.cpp translate(): pre-scan + build
+### 2. vsrel.cpp translate(): pre-scan + build (implemented)
    - top-level group `on tick:` is parsed like `on start:` (block of goals).
-   - The graph has TWO entries: rel 0 = event/onStart (the init body),
-     and the tick = a custom event `tick` with 2 float params.
+   - In addition to ordinary relations, the graph has two program entries:
+     rel 0 = event/onStart (the init body), and a custom event `tick` with
+     2 float params.
    - The tick body is the goals after `on tick:`.
-   - Build the tick relation's graph piece:
-         gb.events.push_back("{id:tick, values:{dt:{type:2}, t:{type:2}}}");
+   - Build the tick relation's graph piece (float is type index 1 in `GraphB`):
+         gb.events.push_back("{id:tick, values:{dt:{type:1}, t:{type:1}}}");
          recv = node(decl("event/receive", "{event:{value:[N]}}")); // N=next_event
          (in the relational main graph)
      and the tick's goals are compiled as a relation body (p_event=N).
-   - Set tick_event = N (the custom event index, 1..M).
+   - Set tick_event = N (the zero-based custom-event array index).
 
-### 3. vkrc.cpp compile(): header W[4]
-   - Find the tick event in the relational graph's `events`; its index N
-     becomes the tick rel. In the rel loop, relation(N) is compiled with
-     p_event=N; it must be NOT tabled (rel_tabled[N]=false) so it can log/set.
-   - Emit header: W[4] = (N+1)  [rel_index: rel0=start, rel1..=custom events,
-     so the tick rel is rel_index[N]+1]. If no tick, VKR_NONE.
+### 3. vkrc.cpp compile(): header W[4] (implemented)
+   - Find the tick custom event at event index N. Its relation index is
+     rel_index[N] (N+1, because rel 0 is start). Compile it with
+     p_event=N and leave rel_tabled[rel_index[N]] false so it can log/set.
+   - Emit header W[4] = rel_index[N]. If there is no tick event, use VKR_NONE.
 
    NOTE: rel_index maps custom event index e -> rel number (0=start, e+1 for
    custom events in JSON order). tick rel index = rel_index[tick_event].
@@ -79,10 +79,18 @@ Multiple onTick nodes run in JSON order, same values in a tick.
    /mnt/fire/4-entities/zone/modules/cassie/thirdparty/slang-prelude
    -DVKR_NATIVE relations/runtime/vkr_runtime.cpp -o vkr_native`
 - Tick test: a `on start:` + `on tick:` program logging dt/t each tick.
-  Run `vkr_native <prog.vkl> --ticks 4` and confirm 4 ticks, t=0,1/64? no:
-  t starts at 0 (first tick), dt=1/64, then t grows 64Hz. Expected first
-  tick timeSinceStart=0, timeSinceLastTick=NaN.
+  Run `vkr_native <prog.vkl> --ticks 4` and confirm four ticks. The native driver
+  increments its tick counter before supplying values, so its
+  first tick uses `t=1/64` and `dt=1/64`. (The earlier expectation of `t=0` and
+  `dt=NaN` does not match the current native driver.)
+  Confirm W[4] is the tick relation and that it is untabled; the regression
+  check also verifies four executions and persistent custom-variable state.
   Check W[4] != VKR_NONE (header byte at offset 16..19 little-endian u32 = tick rel).
+- FlowRV: `vkr_flowrv <guest.elf> --ticks 4` drives the same resident protocol (the NETPHYS_TICK
+  hypercall) and prints the same text as `vkr_native <prog.vkr> --ticks 4`; run_tests.sh compares them.
+- Full gate: `relations/tests/run_tests.sh <build-dir>` with FLOWRV_INCLUDE, RVGCC and SLANG_INCLUDE
+  set (a Nix shell with `shader-slang` and `pkgsCross.riscv64.stdenv.cc` provides them) and a
+  `yamlld_to_json` already in <build-dir> (`lake build yamlld_to_json` in relations/front).
 
 ## Why this is the "power" we wanted
 A ticking program is a pure, deterministic transition function over the
