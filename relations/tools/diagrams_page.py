@@ -4,7 +4,7 @@ vsrel_diagrams --all drew, each below the .vsrel program it was drawn from (<sou
 <models>/*/<name>.vsrel; copied into <dir>).
 
 Each diagram is a figure: the program's source; the diagram, its .lot in lotzoom.js (copied into <dir>): Deep
-Zoom's controls from OpenSeadragon (mouse wheel, drag, pinch, keyboard, zoom buttons) and ThorVG's webcanvas
+Zoom's controls from OpenSeadragon (drag, pinch, double click, keyboard, zoom buttons; the mouse wheel scrolls the page) and ThorVG's webcanvas
 (WebAssembly) drawing the .lot for the view on screen, both from jsDelivr; it plays once where the viewer sees it (WCAG
 2.2.2), with a button that pauses, plays or replays it, and its
 last frame under reduced motion; then the same as text, for a reader who cannot see it: the run (the text alternative
