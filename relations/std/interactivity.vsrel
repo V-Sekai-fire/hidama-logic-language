@@ -1,8 +1,7 @@
 // vsrel's standard library: the operations of KHR_interactivity (Specification.adoc), each pure one with its input
 // value sockets in the specification's order, and the words a program writes for the rest. vsrel itself is six
 // primitives with tabling; a program calls an operation by its name, name(...), or category/name(...) when two
-// categories share the name. compiler/vsrel.cpp reads
-// this file, embedded with xxd as compiler/std_interactivity.inc.
+// categories share the name. compiler/vsrel.cpp reads this file, embedded with xxd as compiler/std_interactivity.inc.
 
 // Statements: the word a program writes for each flow operation.
 statement branch flow/branch
