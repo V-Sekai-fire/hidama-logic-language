@@ -2,9 +2,10 @@
 """same_behavior.py <vsrel_diagrams> <model.gltf> <program.vsrel> [count]: check that a vsrel program behaves as the
 KHR_interactivity graph a glTF model carries. Both runs start, then select the same random sequence of the model's
 selectable nodes (KHR_node_selectability), count sequences of 1 to 14 selections (default 100, seeded, so every run
-checks the same ones). Each run ends with the glTF properties it wrote, which vsrel_diagrams lists in the drawing's
+checks the same ones), each 0.02 to 1 s after the one before, so some come while an earlier selection's delays run. Each run ends with the glTF properties it wrote, which vsrel_diagrams lists in the drawing's
 text alternative; the program reads the model's own properties (--model). The runs must end with the same values
-for every property either one wrote. Exits 1 on the first sequence where they differ.
+for every property either one wrote, a property one side left alone counting as the model's own value. Exits 1 on
+the first sequence where they differ.
 """
 import json
 import random
@@ -23,23 +24,53 @@ def written(tool, args):
     return dict(re.findall(r"(/(?:nodes|materials)/[^ ]+) = (\([^)]*\)|[^,.]+)", text))
 
 
+def model_value(document, path):
+    """A glTF property's value in the model, written as vsrel_diagrams writes values; the glTF default (a scale of
+    ones, otherwise zeros) when the model leaves it out."""
+    at = document
+    for key in path.strip("/").split("/"):
+        at = at[int(key)] if isinstance(at, list) and key.isdigit() and int(key) < len(at) else at.get(key) if isinstance(at, dict) else None
+        if at is None:
+            break
+    if at is None:
+        size = 2 if "KHR_texture_transform" in path else 3
+        at = [1.0 if path.endswith("/scale") else 0.0] * size
+    values = at if isinstance(at, list) else [at]
+
+    def number(x):
+        return str(int(x)) if float(x) == int(x) else f"{float(x):g}"
+
+    return "(" + ", ".join(number(x) for x in values) + ")" if len(values) > 1 else number(values[0])
+
+
 def main():
     if len(sys.argv) not in (4, 5):
         sys.exit("usage: same_behavior.py <vsrel_diagrams> <model.gltf> <program.vsrel> [count]")
     tool, model, program = sys.argv[1:4]
     count = int(sys.argv[4]) if len(sys.argv) == 5 else 100
-    nodes = json.loads(Path(model).read_text(encoding="utf-8"))["nodes"]
+    document = json.loads(Path(model).read_text(encoding="utf-8"))
+    nodes = document["nodes"]
     selectable = [i for i, n in enumerate(nodes)
                   if n.get("extensions", {}).get("KHR_node_selectability", {}).get("selectable")]
     if not selectable:
         sys.exit(f"same_behavior.py: {model} has no selectable nodes")
     rng = random.Random(7)
     for k in range(count):
-        picks = ",".join(str(rng.choice(selectable)) for _ in range(rng.randint(1, 14)))
+        # Each selection comes 0.02 to 1 s after the one before, so some come while an earlier one's delays run.
+        at = 0.0
+        times = []
+        for _ in range(rng.randint(1, 14)):
+            at += rng.choice((0.02, 0.05, 0.08, 0.3, 1.0))
+            times.append(f"{rng.choice(selectable)}@{at:.2f}")
+        picks = ",".join(times)
         theirs = written(tool, ["--select", picks, model])
         ours = written(tool, ["--model", model, "--select", picks, program])
+        # A property only one side wrote ends, on the other side, as the model has it.
+        for path in set(theirs) | set(ours):
+            theirs.setdefault(path, model_value(document, path))
+            ours.setdefault(path, model_value(document, path))
         if theirs != ours:
-            for path in sorted(set(theirs) | set(ours)):
+            for path in sorted(theirs):
                 if theirs.get(path) != ours.get(path):
                     print(f"{path}: the model's graph {theirs.get(path)}, the program {ours.get(path)}", file=sys.stderr)
             sys.exit(f"same_behavior.py: selecting {picks} ends differently")

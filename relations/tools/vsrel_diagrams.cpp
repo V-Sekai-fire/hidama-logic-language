@@ -315,8 +315,6 @@ static std::string transform(double p_x, double p_y, const std::string &p_opacit
 struct Composition {
 	double width = 0, height = 0, frames = 0;
 	std::vector<std::string> layers; // bottom first
-	// While set, layers are the run's (class "run"): what changes as the graph runs, apart from the graph drawn
-	// once, so a viewer can draw the graph once and only these per frame.
 	// p_fade_from < 0: always shown.
 	void shapes(const std::string &p_name, double p_fade_from, double p_fade_to, const std::string &p_shapes) {
 		std::string opacity = p_fade_from < 0 ? fixed("100") : ramp(p_fade_from, p_fade_to);
@@ -473,8 +471,8 @@ static std::string value_text(const JsonNode &p_value) {
 	return text;
 }
 
-// The glTF nodes the run selects after start (--select), in order.
-static std::vector<int> selections;
+// The glTF nodes the run selects after start (--select), in order, each at its time in seconds after start.
+static std::vector<std::pair<int, double>> selections;
 // The glTF document the run's pointer/get reads (--model); without one, the program's own.
 static JsonNode model_document;
 static bool has_model = false;
@@ -860,16 +858,26 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 		return literal(v->find("value"), kind_of(signature(v->find("type"))));
 	};
-	// A pointer template with its {parameters} filled from the node's inputs: an int as itself, a ref by its last
-	// segment (/materials/4 fills {materialRef} with 4).
+	// A pointer template with its parameters filled from the node's inputs: [name] an int as itself, {name} a ref by its
+	// last segment (/materials/4 fills {materialRef} with 4).
 	auto pointer_path = [&](int p_node) {
 		const JsonNode *templ = config_values(p_node, "pointer");
 		std::string text = templ && !templ->vals.empty() ? templ->vals[0].text : std::string(), path;
 		for (size_t k = 0; k < text.size(); ++k) {
-			size_t close = text[k] == '{' ? text.find('}', k) : std::string::npos;
-			if (close == std::string::npos) {
-				path += text[k];
+			const char open = text[k];
+			if (open != '[' && open != '{') {
+				path += open;
 				continue;
+			}
+			if (k + 1 < text.size() && text[k + 1] == open) { // a doubled bracket is a literal one
+				path += open;
+				++k;
+				continue;
+			}
+			size_t close = text.find(open == '[' ? ']' : '}', k);
+			if (close == std::string::npos) {
+				path += text.substr(k);
+				break;
 			}
 			Value p = input(p_node, text.substr(k + 1, close - k - 1));
 			path += p.kind == 6 ? p.ref.substr(p.ref.rfind('/') + 1) : std::to_string((long long)p.v);
@@ -1058,7 +1066,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		watch[k].push_back({ 0, show(vars[k]) });
 	}
 	std::vector<std::string> watched_pointers;
+	// Each activation from outside (the start, a selection, a tick, a delay done) runs at most LIMIT steps.
 	const size_t LIMIT = 2000;
+	size_t limit_at = LIMIT;
 	auto now = [&]() { return START + (steps.empty() ? 0 : steps.size() - 1) * STEP; };
 	std::function<void(int)> run;
 	auto follow = [&](int p_node, const std::string &p_socket) {
@@ -1070,12 +1080,14 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			}
 		}
 	};
-	std::vector<int> delays; // flow/setDelay nodes whose done is still to come, in order
+	// The run's clock in seconds, and the flow/setDelay nodes whose done is still to come, each with when it is due.
+	double clock = 0;
+	std::vector<std::pair<double, int>> delays;
 	// Custom events sent and not yet received, by event index with their values.
 	std::vector<std::pair<size_t, std::vector<std::pair<std::string, Value>>>> sent;
 	const JsonNode *events = g.find("events");
 	run = [&](int p_node) {
-		if (steps.size() >= LIMIT) {
+		if (steps.size() >= limit_at) {
 			return;
 		}
 		steps.push_back({ p_node, START + steps.size() * STEP });
@@ -1083,7 +1095,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		if (op == "flow/branch") {
 			follow(p_node, input(p_node, "condition").v != 0 ? "true" : "false");
 		} else if (op == "flow/while") {
-			while (steps.size() < LIMIT && input(p_node, "condition").v != 0) {
+			while (steps.size() < limit_at && input(p_node, "condition").v != 0) {
 				follow(p_node, "loopBody");
 				steps.push_back({ p_node, START + steps.size() * STEP });
 			}
@@ -1161,7 +1173,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 				}
 				watch[vars.size() + row].push_back({ now(), show(value) });
 			} else if (op == "flow/setDelay") {
-				delays.push_back(p_node);
+				delays.push_back({ clock + std::max(0.0, input(p_node, "duration").v), p_node });
 			} else if (op == "event/send") {
 				size_t e = (size_t)config_number(p_node, "event", -1);
 				const JsonNode *declared = events && e < events->vals.size() ? events->vals[e].find("values") : nullptr;
@@ -1193,43 +1205,106 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	// After a flow ends, each custom event it sent reaches every event/receive for it, in the order sent; then each
 	// delay is done, in the order set; until nothing is left.
 	size_t delivered = 0;
+	// After a flow ends, each custom event it sent reaches every event/receive for it, in the order sent, until none
+	// is left.
 	auto drain = [&]() {
-		while (steps.size() < LIMIT) {
-			if (delivered < sent.size()) {
-				auto event = sent[delivered++];
-				for (int n = 0; n < N; ++n) {
-					if (b[n].op == "event/receive" && (size_t)config_number(n, "event", -1) == event.first) {
-						fired[n] = event.second;
-						run(n);
-					}
+		while (steps.size() < limit_at && delivered < sent.size()) {
+			auto event = sent[delivered++];
+			for (int n = 0; n < N; ++n) {
+				if (b[n].op == "event/receive" && (size_t)config_number(n, "event", -1) == event.first) {
+					fired[n] = event.second;
+					run(n);
 				}
-			} else if (!delays.empty()) {
-				int d = delays.front();
-				delays.erase(delays.begin());
-				follow(d, "done");
-			} else {
-				break;
 			}
 		}
 	};
-	// Each event/onStart runs; then the selections (--select) in order, each running the event/onSelect for its node.
+	// The clock moves to p_to. On the way, each delay due is done at its time, the earliest first (in the order set when
+	// two are due together), and each 64 Hz tick runs the graph's event/onTick, as the resident runtime ticks
+	// (vkr_native --ticks): tick k at k/64 s, timeSinceLastTick NaN on the first and 1/64 after. What each sends is
+	// delivered before the next.
+	bool ticking = false;
+	for (int n = 0; n < N; ++n) {
+		ticking = ticking || b[n].op == "event/onTick";
+	}
+	long tick = 0;
+	auto advance = [&](double p_to, bool p_ticks) {
+		for (;;) {
+			limit_at = steps.size() + LIMIT;
+			size_t next = delays.size();
+			for (size_t k = 0; k < delays.size(); ++k) {
+				if (next == delays.size() || delays[k].first < delays[next].first) {
+					next = k;
+				}
+			}
+			const bool delay = next < delays.size(), ticks = ticking && p_ticks;
+			const double due = delay ? delays[next].first : 0, tick_at = tick / 64.0;
+			if ((!delay || due > p_to) && (!ticks || tick_at > p_to)) {
+				break;
+			}
+			if (delay && due <= p_to && (!ticks || due <= tick_at)) {
+				clock = due;
+				int d = delays[next].second;
+				delays.erase(delays.begin() + next);
+				follow(d, "done");
+			} else {
+				clock = tick_at;
+				Value since_start, since_last;
+				since_start.kind = since_last.kind = 1;
+				since_start.v = tick_at;
+				since_last.v = tick ? 1.0 / 64.0 : std::nan("");
+				++tick;
+				for (int n = 0; n < N; ++n) {
+					if (b[n].op == "event/onTick") {
+						fired[n] = { { "timeSinceStart", since_start }, { "timeSinceLastTick", since_last } };
+						run(n);
+					}
+				}
+			}
+			drain();
+		}
+		clock = std::max(clock, p_to);
+	};
+	// Each event/onStart runs; then the selections (--select), each at its time, running the event/onSelect for its node;
+	// then a second of ticks, and every delay still to come.
 	for (int n = 0; n < N; ++n) {
 		if (b[n].op == "event/onStart") {
 			run(n);
 		}
 	}
 	drain();
-	for (int selected : selections) {
-		for (int n = 0; n < N; ++n) {
-			if (b[n].op == "event/onSelect" && (int)config_number(n, "nodeIndex", -1) == selected) {
-				Value index;
-				index.v = selected;
-				fired[n] = { { "selectedNodeIndex", index } };
-				run(n);
-				drain();
+	// A selection reaches the selected node first, then each of its ancestors (KHR_node_selectability's propagation);
+	// at each, its event/onSelect nodes run in the order of the graph, with the selected node as selectedNode.
+	std::vector<int> parent;
+	const JsonNode *gltf_nodes = document ? document->find("nodes") : nullptr;
+	for (size_t i = 0; gltf_nodes && i < gltf_nodes->vals.size(); ++i) {
+		parent.resize(std::max(parent.size(), i + 1), -1);
+		const JsonNode *children = gltf_nodes->vals[i].find("children");
+		for (size_t k = 0; children && k < children->vals.size(); ++k) {
+			size_t child = (size_t)children->vals[k].num;
+			parent.resize(std::max(parent.size(), child + 1), -1);
+			parent[child] = (int)i;
+		}
+	}
+	for (const auto &[selected, at_time] : selections) {
+		advance(at_time, true);
+		limit_at = steps.size() + LIMIT;
+		Value selected_node;
+		selected_node.kind = 6;
+		selected_node.ref = "/nodes/" + std::to_string(selected);
+		Value controller;
+		for (int at = selected, hops = 0; at >= 0 && hops < 1000; at = at < (int)parent.size() ? parent[at] : -1, ++hops) {
+			for (int n = 0; n < N; ++n) {
+				if (b[n].op == "event/onSelect" && (int)config_number(n, "nodeIndex", -1) == at) {
+					fired[n] = { { "selectedNode", selected_node }, { "controllerIndex", controller } };
+					run(n);
+					drain();
+				}
 			}
 		}
 	}
+	// One more second of ticks after the last selection, then whatever delays are left.
+	advance((selections.empty() ? 0 : selections.back().second) + 1, true);
+	advance(1e300, false);
 	if (!unsupported.empty()) {
 		std::fprintf(stderr, "%s: the run does not model %s, so its log may be incomplete\n", p_title.c_str(), unsupported.c_str());
 	}
@@ -1603,7 +1678,7 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 }
 
 int main(int argc, char **argv) {
-	const char *usage = "usage: vsrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n,n,...] [--bake <answers.txt>] <in.vsrel|in.gltf> [out.lot] | vsrel_diagrams --all\n";
+	const char *usage = "usage: vsrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n[@seconds],...] [--bake <answers.txt>] <in.vsrel|in.gltf> [out.lot] | vsrel_diagrams --all\n";
 	std::string font_dir = "tools/fonts";
 	if (argc >= 3 && std::string_view(argv[1]) == "--fonts") {
 		font_dir = argv[2];
@@ -1660,14 +1735,24 @@ int main(int argc, char **argv) {
 		argc -= 2;
 	}
 	if (argc >= 3 && std::string_view(argv[1]) == "--select") {
+		// n or n@seconds: a node index, and when it is selected (by default one second after the one before).
+		double previous = 0;
 		for (const char *at = argv[2]; *at;) {
 			char *end;
-			selections.push_back((int)std::strtol(at, &end, 10));
-			at = *end == ',' ? end + 1 : end;
-			if (end == at && *at) {
-				std::fprintf(stderr, "vsrel_diagrams: --select takes node indices such as 5,6,19\n");
+			int node = (int)std::strtol(at, &end, 10);
+			double when = previous + 1;
+			if (end != at && *end == '@') {
+				char *time_end;
+				when = std::strtod(end + 1, &time_end);
+				end = time_end;
+			}
+			if (end == at || (*end && *end != ',')) {
+				std::fprintf(stderr, "vsrel_diagrams: --select takes node indices, each with an optional @seconds: 5,6@1.05,19\n");
 				return 2;
 			}
+			selections.push_back({ node, when });
+			previous = when;
+			at = *end == ',' ? end + 1 : end;
 		}
 		argv += 2;
 		argc -= 2;

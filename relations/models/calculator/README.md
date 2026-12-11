@@ -13,3 +13,7 @@ calculator.vsrel is the same behavior in vsrel: 277 nodes where the model's
 own graph has 639. The pages workflow checks with tools/same_behavior.py that
 the program and the model's graph end with the same display and key positions
 on 100 random sequences of key selections.
+
+A selected key goes down at once and comes back up after 0.1 s, counted in
+`on tick:`, KHR_interactivity's `event/onTick`, so every engine that
+follows the specification lets it up.
