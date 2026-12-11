@@ -496,6 +496,10 @@ struct Wire {
 	size_t from_pin, to_pin;
 	bool flow;
 };
+// The drawn graph as text (written beside the .lot as <name>.nodes.json): each node's operation, configuration,
+// inputs and outputs with their types, and where each socket's wire comes from or goes to, for a reader who cannot
+// see the drawing.
+static std::string listing;
 static double text_width(const std::string &p_text, double p_size) {
 	return p_text.size() * p_size * 0.58;
 }
@@ -1281,6 +1285,44 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			n.out[r].y = n.y + HEAD + n.config.size() * CFG + ROW * (r + 0.5);
 		}
 	}
+	{
+		auto socket = [](const kd::Pin &p_pin) { return "\"name\":" + json_quote(p_pin.name) + ",\"type\":" + json_quote(p_pin.type); };
+		auto end = [&](int p_node, const std::string &p_socket) { return "{\"node\":" + std::to_string(p_node) + ",\"socket\":" + json_quote(p_socket) + "}"; };
+		std::string list = "{\"nodes\":[";
+		for (size_t i = 0; i < b.size(); ++i) {
+			const kd::Node &n = b[i];
+			list += (i ? "," : "") + std::string("{\"op\":") + json_quote(n.op) + ",\"config\":[";
+			for (size_t k = 0; k < n.config.size(); ++k) {
+				list += (k ? "," : "") + json_quote(n.config[k]);
+			}
+			list += "],\"in\":[";
+			for (size_t k = 0; k < n.in.size(); ++k) {
+				list += (k ? "," : "") + std::string("{") + socket(n.in[k]) + ",\"value\":" + json_quote(n.in[k].note.empty() ? "" : n.in[k].note.substr(2)) + ",\"from\":[";
+				bool first = true;
+				for (const kd::Wire &w : wires) {
+					if (w.to == (int)i && w.to_pin == k) {
+						list += (first ? "" : ",") + end(w.from, b[w.from].out[w.from_pin].name);
+						first = false;
+					}
+				}
+				list += "]}";
+			}
+			list += "],\"out\":[";
+			for (size_t k = 0; k < n.out.size(); ++k) {
+				list += (k ? "," : "") + std::string("{") + socket(n.out[k]) + ",\"to\":[";
+				bool first = true;
+				for (const kd::Wire &w : wires) {
+					if (w.from == (int)i && w.from_pin == k) {
+						list += (first ? "" : ",") + end(w.to, b[w.to].in[w.to_pin].name);
+						first = false;
+					}
+				}
+				list += "]}";
+			}
+			list += "]}";
+		}
+		kd::listing = list + "]}";
+	}
 	lt::Composition c;
 	c.width = std::max(960.0, right + 10);
 	c.height = std::max(540.0, bottom + 30);
@@ -1540,6 +1582,11 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 	}
 	std::fwrite(lt::out.data(), 1, lt::out.size(), o);
 	std::fclose(o);
+	std::string listing_path = (std::filesystem::path(out).parent_path() / std::filesystem::path(out).stem()).string() + ".nodes.json";
+	if (FILE *l = std::fopen(listing_path.c_str(), "wb")) {
+		std::fwrite(kd::listing.data(), 1, kd::listing.size(), l);
+		std::fclose(l);
+	}
 	std::fprintf(stderr, "wrote %s (%zu bytes)\n", out.c_str(), lt::out.size());
 	return true;
 }
