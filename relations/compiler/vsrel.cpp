@@ -836,12 +836,6 @@ struct Translator {
 			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}" + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}"));
 			return { n, { { n, "out" } } };
 		}
-		if (it.size() == 2 && is(0, Node::ID, "wait") && is(1, Node::NUM)) {
-			// wait seconds: the goals after it run when the delay is done (flow/setDelay)
-			String seconds = it[1]->t.find_char('.') == -1 ? it[1]->t + ".0" : it[1]->t;
-			int n = graph_builder->node(graph_builder->decl("flow/setDelay"), ",\"values\":{\"duration\":" + lit(FLOAT, seconds) + "}");
-			return { n, { { n, "done" } } };
-		}
 		if (it.size() >= 5 && is(0, Node::ID, "pointer") && is(1, Node::ID) && is(2, Node::STR) && is(3, Node::OP, ":=")) {
 			// pointer type "/materials/{m}/...": write a glTF property (pointer/set)
 			const String &templ = it[2]->t;
@@ -900,7 +894,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...), v := e, send name, wait seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...), v := e, send name(...) or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
@@ -1147,6 +1141,11 @@ struct Translator {
 			auto [h, ex] = goals(it[2]);
 			gb.flows[recv]["out"] = h;
 			(void)ex;
+			// A KHR_interactivity engine ticks with event/onTick: each of its ticks sends the tick event, dt its
+			// timeSinceLastTick and t its timeSinceStart. The resident runtime sends the tick event itself.
+			int on_tick = gb.node(gb.decl("event/onTick"));
+			int send = gb.node(gb.decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(tick_event) + "]}},\"values\":{\"dt\":{\"node\":" + itos(on_tick) + ",\"socket\":\"timeSinceLastTick\"},\"t\":{\"node\":" + itos(on_tick) + ",\"socket\":\"timeSinceStart\"}}");
+			gb.flows[on_tick]["out"] = send;
 		}
 		// Custom events after the tick, in their pre-scanned order; then each handler's body.
 		for (int e = 0; e < (int)custom_events.size(); e++) {
