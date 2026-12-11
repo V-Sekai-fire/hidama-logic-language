@@ -46,7 +46,8 @@ The language is six primitives, `event/apply`, `flow/case`, `type/match`, `match
 empty list, with tabling; its search is KanrenSlang, written in Lean with LeanSlang. Everything else a graph does,
 it does with `KHR_interactivity`'s own operations, which the text form's standard library provides: each pure
 operation is called by its name, and flow, variable, pointer and event operations have statements (see
-*Appendix: Text Form*).
+*Appendix: Text Form*). The text form is a Lisp-1: one namespace holds variables, lets, parameters, relations, custom
+events and the library's operations, a name means one thing, and a call means the same wherever it is written.
 
 ### States, goals and answers
 
@@ -238,11 +239,11 @@ run (q):
 | `run (x, y):`, `run 4 (q):` | the default graph and `answers`; query variable names distinct |
 | `on start:`, `on tick:` | `event/onStart`, `event/onTick` (`timeSinceStart`, `timeSinceLastTick` in scope) |
 | `on select n:` | `event/onSelect` of KHR_node_selectability for node `n` and its subtree (`selectedNode` in scope) |
-| `on name(p type, ...):`, `send name(a, ...)` | a custom event `name` with typed values, its `event/receive` (`p` in scope), `event/send` |
+| `on name(p type, ...):`, `name(a, ...)` as a goal | a custom event `name` with typed values, its `event/receive` (`p` in scope), `event/send` |
 | `a == b` (a goal) | a unification guard: `type/match`, `flow/branch`, empty `flow/case` |
 | `conde` with `\| ...` | `flow/case` |
 | `fresh (a, d):` | `match/fresh`; names must be fresh (not shadow a parameter or KHR var) |
-| `name(args)` | `event/apply` of the event `name` |
+| `name(args)` as a goal | `event/apply` of the relation `name`, or `event/send` of the custom event `name` |
 | `log("text {v}")` | `debug/log` |
 | `branch c` with `\| true \| false` | `flow/branch` |
 | `while c:` | `flow/while` (body to `loopBody`, exit to `completed`) |

@@ -139,6 +139,6 @@ one output of a multi-output operation.
 | `event/onTick` | `on tick:` (`timeSinceStart`, `timeSinceLastTick`) |
 | `event/stopPropagation` | none |
 | `event/receive` | `on name(value type, ...):` |
-| `event/send` | `send name(a, ...)` |
+| `event/send` | `name(a, ...)` as a goal |
 | `debug/log` | `log("text {name}")` |
 | `event/onSelect` (KHR_node_selectability) | `on select n:` (`selectedNode` in scope) |
