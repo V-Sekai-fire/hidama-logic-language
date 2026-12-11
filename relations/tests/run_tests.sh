@@ -52,7 +52,7 @@ on start:
   var count = 0
 
 on tick:
-  count := count + 1
+  count := add(count, 1)
   log("tick {count} {timeSinceLastTick} {timeSinceStart}")
 EOF
 "$B/vsrel_to_json" "$w/tick.vsrel" "$w/tick.json" &&

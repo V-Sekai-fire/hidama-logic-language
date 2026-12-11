@@ -9,11 +9,9 @@ Calculator.gltf and Calculator.bin come unchanged from
 Needle donated the model for glTF testing. The model is licensed under the
 [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
 
-calculator.vsrel is the same behavior in vsrel: 277 nodes where the model's
-own graph has 639. The pages workflow checks with tools/same_behavior.py that
-the program and the model's graph end with the same display and key positions
-on 100 random sequences of key selections.
-
-A selected key goes down at once and comes back up after 0.1 s, counted in
-`on tick:`, KHR_interactivity's `event/onTick`, so every engine that
-follows the specification lets it up.
+calculator.vsrel is the model's whole KHR_interactivity graph converted to
+vsrel by tools/gltf_to_vsrel.py; vsrel_to_json compiles it back to a graph of
+the same 639 operations. The pages workflow converts the model again and
+requires the same program, then checks with tools/same_behavior.py that the
+program leaves the display and the keys as the model's graph does on 100 random
+timed sequences of key selections.

@@ -251,6 +251,13 @@ struct Reader {
 			if (t.k == Tok::COLON) {
 				const Tok colon = t;
 				i++;
+				if (p_in_pair) {
+					// inside (), [] or {}, `name: e` is one group: its block ends at the next ',' or the close
+					P b = mk(Node::BLOCK, colon);
+					b->kids.push_back(group(cur().col, true));
+					g->kids.push_back(b);
+					continue;
+				}
 				g->kids.push_back(block_after(colon, p_gcol));
 				continue;
 			}
@@ -359,9 +366,9 @@ struct GraphB {
 		const bool term = body.find("\"type\":3") != -1 || body.find("VSEKAI_interactivity_relations") != -1;
 		String types = "{\"signature\":\"int\"},{\"signature\":\"float\"},{\"signature\":\"bool\"}" +
 				String(term ? ",{\"signature\":\"custom\",\"extensions\":{\"VSEKAI_interactivity_relations\":{}}}" : "");
-		// float2, float3 and ref follow, each only when used: their indices are placeholders until now.
+		// float2 to float4x4 and ref follow, each only when used: their indices are placeholders until now.
 		int next = term ? 4 : 3;
-		for (const char *vec : { "float2", "float3", "ref" }) {
+		for (const char *vec : { "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "ref" }) {
 			const String mark = String("%") + vec + "%";
 			if (body.find(mark) != -1) {
 				const String index = itos(next++);
@@ -434,10 +441,10 @@ struct Translator {
 			return itos(t == "int" ? INT : t == "float" ? FLOAT
 														: BOOL);
 		}
-		if (t == "float2" || t == "float3" || t == "ref") {
+		if (t == "float2" || t == "float3" || t == "float4" || t == "float2x2" || t == "float3x3" || t == "float4x4" || t == "ref") {
 			return "%" + t + "%";
 		}
-		fail(p_name->line, p_name->col, "a type is int, float, bool, float2, float3 or ref");
+		fail(p_name->line, p_name->col, "a type is int, float, bool, float2, float3, float4, float2x2, float3x3, float4x4 or ref");
 	}
 	// A pointer template's {name} parameters as value sockets, each a name in scope.
 	// A pointer template's parameters as value sockets, each a name in scope: [name] an int, {name} a ref
@@ -474,11 +481,33 @@ struct Translator {
 		return vals;
 	}
 
+	// Top-level `let name = e`: each compiled once, where first used, in a scope of its own, so every handler that uses
+	// it shares its node.
+	RBMap<String, P> top_lets;
+	RBMap<String, String> top_let_src;
+	RBMap<String, bool> top_let_busy;
+
 	String lookup(const P &p_id) {
 		for (size_t i = scopes.size(); i-- > 0;) {
 			if (const String *found = scopes[i].getptr(p_id->t)) {
 				return *found;
 			}
+		}
+		if (const String *found = top_let_src.getptr(p_id->t)) {
+			return *found;
+		}
+		if (const P *g = top_lets.getptr(p_id->t)) {
+			if (top_let_busy.has(p_id->t)) {
+				fail(p_id->line, p_id->col, "let " + p_id->t + " uses itself");
+			}
+			top_let_busy[p_id->t] = true;
+			LocalVector<RBMap<String, String>> outer = scopes;
+			scopes.clear();
+			scopes.push_back({});
+			const String src = expr((*g)->kids, 3, (*g)->kids.size());
+			scopes = outer;
+			top_let_src[p_id->t] = src;
+			return src;
 		}
 		if (const int *v = khr_vars.getptr(p_id->t)) {
 			int n = graph_builder->node(graph_builder->decl("variable/get"),
@@ -527,35 +556,203 @@ struct Translator {
 				",\"values\":{\"first\":" + p_first + ",\"rest\":" + p_rest + "}");
 		return node_src(n);
 	}
-	// An expression: items of a group (no block). Precedence: * over + and -, over < and <=, over ==.
+	// Every pure operation of KHR_interactivity (Specification.adoc), with its input value sockets in order: a call
+	// name(...) is the operation of that name; category/name(...) when two categories share it.
+	static constexpr const char *SPEC_OPS[][2] = {
+		{ "math/E", "" },
+		{ "math/Pi", "" },
+		{ "math/Tau", "" },
+		{ "math/Inf", "" },
+		{ "math/NaN", "" },
+		{ "math/abs", "a" },
+		{ "math/sign", "a" },
+		{ "math/trunc", "a" },
+		{ "math/floor", "a" },
+		{ "math/ceil", "a" },
+		{ "math/round", "a" },
+		{ "math/fract", "a" },
+		{ "math/neg", "a" },
+		{ "math/add", "a,b" },
+		{ "math/sub", "a,b" },
+		{ "math/mul", "a,b" },
+		{ "math/div", "a,b" },
+		{ "math/rem", "a,b" },
+		{ "math/min", "a,b" },
+		{ "math/max", "a,b" },
+		{ "math/clamp", "a,b,c" },
+		{ "math/saturate", "a" },
+		{ "math/mix", "a,b,c" },
+		{ "math/smoothStep", "a,b,c" },
+		{ "math/eq", "a,b" },
+		{ "math/lt", "a,b" },
+		{ "math/le", "a,b" },
+		{ "math/gt", "a,b" },
+		{ "math/ge", "a,b" },
+		{ "math/isNaN", "a" },
+		{ "math/isInf", "a" },
+		{ "math/select", "condition,a,b" },
+		{ "math/random", "" },
+		{ "math/rad", "a" },
+		{ "math/deg", "a" },
+		{ "math/sin", "a" },
+		{ "math/cos", "a" },
+		{ "math/tan", "a" },
+		{ "math/asin", "a" },
+		{ "math/acos", "a" },
+		{ "math/atan", "a" },
+		{ "math/atan2", "a,b" },
+		{ "math/exp", "a" },
+		{ "math/log", "a" },
+		{ "math/log2", "a" },
+		{ "math/log10", "a" },
+		{ "math/sqrt", "a" },
+		{ "math/cbrt", "a" },
+		{ "math/pow", "a,b" },
+		{ "math/length", "a" },
+		{ "math/dot", "a,b" },
+		{ "math/cross", "a,b" },
+		{ "math/rotate2D", "a,angle" },
+		{ "math/rotate3D", "a,rotation" },
+		{ "math/transform", "a,b" },
+		{ "math/slerp", "a,b,c" },
+		{ "math/transpose", "a" },
+		{ "math/determinant", "a" },
+		{ "math/matMul", "a,b" },
+		{ "math/matCompose", "translation,rotation,scale" },
+		{ "math/quatConjugate", "a" },
+		{ "math/quatMul", "a,b" },
+		{ "math/quatAngleBetween", "a,b" },
+		{ "math/quatFromAxisAngle", "axis,angle" },
+		{ "math/quatFromDirections", "a,b" },
+		{ "math/quatFromUpForward", "up,forward" },
+		{ "math/quatSlerp", "a,b,c" },
+		{ "math/combine2", "a,b" },
+		{ "math/combine3", "a,b,c" },
+		{ "math/combine4", "a,b,c,d" },
+		{ "math/combine2x2", "a,b,c,d" },
+		{ "math/combine3x3", "a,b,c,d,e,f,g,h,i" },
+		{ "math/combine4x4", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p" },
+		{ "math/extract4x4", "a" },
+		{ "math/not", "a" },
+		{ "math/and", "a,b" },
+		{ "math/or", "a,b" },
+		{ "math/xor", "a,b" },
+		{ "math/asr", "a,b" },
+		{ "math/lsl", "a,b" },
+		{ "math/clz", "a" },
+		{ "math/ctz", "a" },
+		{ "math/popcnt", "a" },
+		{ "ref/eq", "a,b" },
+		{ "type/boolToInt", "a" },
+		{ "type/boolToFloat", "a" },
+		{ "type/intToBool", "a" },
+		{ "type/intToFloat", "a" },
+		{ "type/floatToBool", "a" },
+		{ "type/floatToInt", "a" },
+		{ "math/switch", "selection,default" },
+		{ "math/extract2", "a" },
+		{ "math/extract3", "a" },
+		{ "math/extract4", "a" },
+		{ "math/extract2x2", "a" },
+		{ "math/extract3x3", "a" },
+		{ "math/matDecompose", "a" },
+		{ "math/quatToAxisAngle", "a" },
+		{ "math/normalize", "a" },
+		{ "math/inverse", "a" },
+		{ "math/rgbToOkLCh", "a" },
+		{ "math/rgbFromOkLCh", "a" },
+	};
+	// name(a, ...) or name(socket: a, ...): the operation called name (or category/name), its input value sockets given in
+	// the order the specification lists them or by name. float2(...) to float4x4(...) of numbers are inline values of
+	// that type. math/switch takes its cases from the numbered sockets.
+	String call(const P &p_at, const String &p_name, const P &p_args) {
+		static const char *const literal_types[] = { "float2", "float3", "float4", "float2x2", "float3x3", "float4x4" };
+		for (const char *t : literal_types) {
+			if (p_name != t) {
+				continue;
+			}
+			String items;
+			for (auto &a : p_args->kids) {
+				const auto &k = a->kids;
+				const bool negative = k.size() == 2 && k[0]->k == Node::OP && k[0]->t == "-" && k[1]->k == Node::NUM;
+				if (!negative && !(k.size() == 1 && k[0]->k == Node::NUM)) {
+					fail(a->line, a->col, String(t) + "(...) holds numbers");
+				}
+				const String n = negative ? "-" + k[1]->t : k[0]->t;
+				items += (items.is_empty() ? "" : ",") + (n.find_char('.') == -1 ? n + ".0" : n);
+			}
+			return "{\"value\":[" + items + "],\"type\":%" + String(t) + "%}";
+		}
+		String op, sockets;
+		int found = 0;
+		for (const auto &row : SPEC_OPS) {
+			const String full = row[0];
+			if (full == p_name || (p_name.find_char('/') == -1 && full.substr(full.find_char('/') + 1) == p_name)) {
+				op = full;
+				sockets = row[1];
+				found++;
+			}
+		}
+		if (found == 0) {
+			fail(p_at->line, p_at->col, "'" + p_name + "' is not a relation or a KHR_interactivity operation");
+		}
+		if (found > 1) {
+			fail(p_at->line, p_at->col, "'" + p_name + "' names more than one operation: write category/" + p_name);
+		}
+		LocalVector<String> names;
+		for (int start = 0; start <= sockets.length() && !sockets.is_empty();) {
+			int comma = sockets.find_char(',', start);
+			comma = comma == -1 ? sockets.length() : comma;
+			names.push_back(sockets.substr(start, comma - start));
+			start = comma + 1;
+		}
+		String vals, cases;
+		size_t position = 0;
+		for (auto &a : p_args->kids) {
+			const auto &k = a->kids;
+			String socket, src;
+			if (k.size() == 2 && (k[0]->k == Node::ID || k[0]->k == Node::NUM) && k[1]->k == Node::BLOCK) {
+				socket = k[0]->t;
+				src = group_expr(k[1]->kids[0]);
+				if (k[0]->k == Node::NUM && op == "math/switch") {
+					cases += (cases.is_empty() ? "" : ",") + k[0]->t;
+				}
+			} else {
+				if (position >= names.size()) {
+					fail(a->line, a->col, op + " takes " + itos(names.size()) + " values in order; name any others");
+				}
+				socket = names[position++];
+				src = group_expr(a);
+			}
+			vals += (vals.is_empty() ? "" : ",") + q(socket) + ":" + src;
+		}
+		const String config = op == "math/switch" ? ",\"configuration\":{\"cases\":{\"value\":[" + cases + "]}}" : String();
+		return node_src(graph_builder->node(graph_builder->decl(op), config + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}")));
+	}
+
+	// An expression: items of a group (no block). There are no operators: an operation is a call by its name.
 	String expr(const LocalVector<P> &p_it, size_t p_b, size_t p_e) {
 		if (p_b >= p_e) {
 			fail(0, 0, "an empty expression");
 		}
-		for (const char *ops : { "==", "<,<=", "+,-", "*,/,%" }) {
-			int depth = 0;
-			(void)depth;
-			for (size_t k = p_e; k-- > p_b + 1;) {
-				const P &x = p_it[k];
-				if (x->k != Node::OP) {
-					continue;
-				}
-				String set = String(",") + ops + ",";
-				if (set.find("," + x->t + ",") == -1) {
-					continue;
-				}
-				static const char *const ops_khr[][2] = { { "==", "math/eq" }, { "<", "math/lt" }, { "<=", "math/le" },
-					{ "+", "math/add" }, { "-", "math/sub" }, { "*", "math/mul" }, { "/", "math/div" }, { "%", "math/rem" } };
-				String khr_op;
-				for (const auto &o : ops_khr) {
-					if (x->t == o[0]) {
-						khr_op = o[1];
-					}
-				}
-				String a = expr(p_it, p_b, k), c = expr(p_it, k + 1, p_e);
-				int n = graph_builder->node(graph_builder->decl(khr_op), ",\"values\":{\"a\":" + a + ",\"b\":" + c + "}");
-				return node_src(n);
+		const size_t count = p_e - p_b;
+		if (count >= 3 && p_it[p_e - 2]->k == Node::OP && p_it[p_e - 2]->t == "." &&
+				(p_it[p_e - 1]->k == Node::NUM || p_it[p_e - 1]->k == Node::ID)) {
+			// e.socket: one output value socket of the operation e
+			String src = expr(p_it, p_b, p_e - 2);
+			if (!src.begins_with("{\"node\":") || src.find("\"socket\"") != -1) {
+				fail(p_it[p_e - 2]->line, p_it[p_e - 2]->col, "a .socket follows an operation");
 			}
+			return src.substr(0, src.length() - 1) + ",\"socket\":" + q(p_it[p_e - 1]->t) + "}";
+		}
+		if (count == 2 && p_it[p_b]->k == Node::OP && p_it[p_b]->t == "-" && p_it[p_b + 1]->k == Node::NUM) {
+			// -1.0: a negative number
+			const String &t = p_it[p_b + 1]->t;
+			return t.find_char('.') == -1 ? lit(INT, "-" + t) : lit(FLOAT, "-" + t);
+		}
+		if (count == 4 && p_it[p_b]->k == Node::ID && p_it[p_b + 1]->k == Node::OP && p_it[p_b + 1]->t == "/" &&
+				p_it[p_b + 2]->k == Node::ID && p_it[p_b + 3]->k == Node::PARENS) {
+			return call(p_it[p_b], p_it[p_b]->t + "/" + p_it[p_b + 2]->t, p_it[p_b + 3]);
 		}
 		const P &x = p_it[p_b];
 		if (p_e - p_b == 2 && x->k == Node::OP && x->t == "#'" && p_it[p_b + 1]->k == Node::ID) {
@@ -576,28 +773,7 @@ struct Translator {
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":%ref%}";
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t != "pair") {
-			// name(a, ...): the KHR_interactivity operation of that name on its arguments (math/name, and ref/eq as ref_eq;
-			// sockets a, b, c; select's are condition, a, b)
-			static const char *const calls[][3] = { { "floor", "math/floor", "1" }, { "abs", "math/abs", "1" },
-				{ "pow", "math/pow", "2" }, { "min", "math/min", "2" }, { "max", "math/max", "2" }, { "and", "math/and", "2" },
-				{ "or", "math/or", "2" }, { "not", "math/not", "1" }, { "select", "math/select", "3" },
-				{ "combine2", "math/combine2", "2" }, { "combine3", "math/combine3", "3" }, { "ref_eq", "ref/eq", "2" } };
-			for (const auto &c : calls) {
-				if (x->t != c[0]) {
-					continue;
-				}
-				const auto &args = p_it[p_b + 1]->kids;
-				if ((int)args.size() != String(c[2]).to_int()) {
-					fail(x->line, x->col, x->t + " takes " + String(c[2]) + " arguments");
-				}
-				const char *const names[3] = { "a", "b", "c" }, *const choose[3] = { "condition", "a", "b" };
-				String vals;
-				for (size_t k = 0; k < args.size(); k++) {
-					vals += (k ? "," : "") + q(x->t == "select" ? choose[k] : names[k]) + ":" + group_expr(args[k]);
-				}
-				return node_src(graph_builder->node(graph_builder->decl(c[1]), ",\"values\":{" + vals + "}"));
-			}
-			fail(x->line, x->col, "'" + x->t + "' is not a relation or a function: floor, abs, pow, min, max, and, or, not, select, combine2, combine3, ref_eq");
+			return call(x, x->t, p_it[p_b + 1]);
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
@@ -608,6 +784,11 @@ struct Translator {
 			return pair(h, t);
 		}
 		if (p_e - p_b != 1) {
+			for (size_t k = p_b; k < p_e; k++) {
+				if (p_it[k]->k == Node::OP) {
+					fail(p_it[k]->line, p_it[k]->col, "'" + p_it[k]->t + "' is not an operation: there are no infix operators; call the operation by name, such as add(a, b)");
+				}
+			}
 			fail(x->line, x->col, "cannot read this as a term");
 		}
 		if (x->k == Node::PARENS && x->kids.size() == 1) {
@@ -653,6 +834,9 @@ struct Translator {
 		Exits ex;
 		for (auto &g : p_block->kids) {
 			auto [h, e] = goal(g);
+			if (h < 0) {
+				continue; // a let: no flow
+			}
 			if (head < 0) {
 				head = h;
 			} else {
@@ -740,6 +924,27 @@ struct Translator {
 			auto r = goals(it[2]);
 			scopes.pop_back();
 			return r;
+		}
+		if (it.size() >= 4 && is(0, Node::ID, "let") && is(1, Node::ID) && is(2, Node::OP, "=")) {
+			// let name = e: name is e's node, shared wherever it is used (one node, several wires)
+			scopes.back()[it[1]->t] = expr(it, 3, it.size());
+			return { -1, {} };
+		}
+		if (it.size() == 2 && is(0, Node::ID, "sequence") && is(1, Node::ALTS)) {
+			// sequence | goals | goals ...: flow/sequence runs each arm in turn; the goals after it follow the last arm
+			int sq = graph_builder->node(graph_builder->decl("flow/sequence"));
+			Exits ex;
+			int k = 0;
+			for (auto &arm : it[1]->kids) {
+				auto [h, e] = goals(arm);
+				char id[8];
+				snprintf(id, sizeof id, "%03d", k++);
+				if (h >= 0) {
+					graph_builder->flows[sq][id] = h;
+				}
+				ex = e;
+			}
+			return { sq, ex };
 		}
 		if (is(0, Node::ID, "branch")) {
 			if (it.back()->k != Node::ALTS || it.back()->kids.is_empty() || it.back()->kids.size() > 2) {
@@ -900,7 +1105,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, branch, log(...), name(...), v := e, send name(...), delay seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, let, sequence, branch, log(...), name(...), v := e, send name(...), delay seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
@@ -935,6 +1140,17 @@ struct Translator {
 	}
 
 	String translate(const LocalVector<P> &p_doc) {
+		// top-level lets, compiled where first used
+		for (auto &g : p_doc) {
+			auto &it = g->kids;
+			if (it.size() >= 4 && it[0]->k == Node::ID && it[0]->t == "let" && it[1]->k == Node::ID && it[2]->k == Node::OP &&
+					it[2]->t == "=") {
+				if (top_lets.has(it[1]->t)) {
+					fail(g->line, g->col, "let " + it[1]->t + " is defined twice");
+				}
+				top_lets[it[1]->t] = g;
+			}
+		}
 		// relations first, so any entry can call any relation
 		int next_event = 0;
 		P tick_group = nullptr;
@@ -1126,7 +1342,10 @@ struct Translator {
 				}
 				continue;
 			}
-			fail(g->line, g->col, "a top-level group is relation, tabled relation, run or on start");
+			if (head->k == Node::ID && head->t == "let") {
+				continue;
+			}
+			fail(g->line, g->col, "a top-level group is let, relation, tabled relation, run, on start or on a handler");
 		}
 		if (has_tick) {
 			// KHR_interactivity's own tick: the goals run on each tick, with the seconds since the start and since the
@@ -1178,8 +1397,9 @@ struct Translator {
 			gb.flows[entry]["out"] = h;
 			(void)ex;
 		}
-		if (mains != 1) {
-			fail(1, 1, "a file holds exactly one run or on start");
+		// One run or on start; a file of handlers alone (on select, on tick, on name) needs neither.
+		if (mains > 1 || (mains == 0 && handlers.is_empty() && !has_tick)) {
+			fail(1, 1, "a file holds exactly one run or on start, or handlers alone");
 		}
 		all.finish();
 		main_graph = all.json();
