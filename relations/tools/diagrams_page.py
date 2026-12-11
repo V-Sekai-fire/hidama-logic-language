@@ -113,7 +113,7 @@ a{{color:#256f25}}
 </style>
 <main>
 <h1>{title}</h1>
-<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, which runs from <code>event/onStart</code>. A diagram plays its run once when it comes into view and stops on its last frame. Its button pauses, plays or replays it. With reduced motion set, a diagram shows its last frame until you replay it. Zoom with the mouse wheel, the buttons, a double click, a pinch or the + and - keys, and drag or use the arrow keys to move. The run and the nodes follow each diagram as text.</p>
+<p>Each figure shows a vsrel program, its KHR_interactivity graph playing its run once as a diagram you can pause, zoom and pan, and that run and graph as text.</p>
 {figures}
 </main>
 <script src="{OPENSEADRAGON}"></script>
