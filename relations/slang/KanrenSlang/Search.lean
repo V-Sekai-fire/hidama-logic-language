@@ -446,6 +446,66 @@ def tableFindF :=
     when (R 3 =? 0) [R 35 ≔ 0],
     ret (c "key_node" [v "rel"])]
 
+/-- Branch selection for a chain of disjunctions (a `conde`): when every branch is guarded by its first goal,
+    `x == c` or `x != c` for one slot `x` and a constant `c`, and `x` is bound, the branches that cannot match are
+    skipped without making their streams. A guard is an `G_EQ` or `G_NEQ` of a slot and a constant, as a branch or
+    its first conjunct, or the lowering of `x == c` through `math/eq` into a boolean slot `b`:
+    `(x == c ∧ b == t) ∨ (x != c ∧ b == f)` followed by `b == t` with `t ≠ f`. -/
+def guardShape (h : E) : E := W (h + 1) =? 1 &&? W (h + 3) =? 2
+def notB (q : E) : E := eqE q (v "false")
+/-- The word of `g`'s guard (an `G_EQ` or `G_NEQ` of slot `W (h+2)` and constant `W (h+4)`), or -1. -/
+def guardOfF :=
+  let g := v "g"; let a := v "a"; let b := v "b"; let d1 := v "d1"; let d2 := v "d2"; let e1 := v "e1"
+  let e2 := v "e2"; let n1 := v "n1"; let n2 := v "n2"; let hb := v "hb"
+  fn "guard_of" [p "g"] [
+    when ((W g =? 3 ||? W g =? 4) &&? guardShape g) [ret g],
+    when (W g !=? 5) [ret (0 - 1)],
+    int "a" (g + 2), int "b" (g + 2 + W (g + 1)),
+    when ((W a =? 3 ||? W a =? 4) &&? guardShape a) [ret a],
+    when (W a !=? 6) [ret (0 - 1)],
+    int "d1" (a + 2), int "d2" (a + 2 + W (a + 1)),
+    when (W d1 !=? 5 ||? W d2 !=? 5) [ret (0 - 1)],
+    int "e1" (d1 + 2), int "e2" (d1 + 2 + W (d1 + 1)), int "n1" (d2 + 2), int "n2" (d2 + 2 + W (d2 + 1)),
+    when (W e1 !=? 3 ||? W e2 !=? 3 ||? W n1 !=? 4 ||? W n2 !=? 3) [ret (0 - 1)],
+    when (notB (guardShape e1 &&? guardShape e2 &&? guardShape n1 &&? guardShape n2)) [ret (0 - 1)],
+    -- the same slot and constant in x == c and x != c; the same boolean slot b, t ≠ f
+    when (W (e1 + 2) !=? W (n1 + 2) ||? W (e1 + 4) !=? W (n1 + 4)) [ret (0 - 1)],
+    when (W (e2 + 2) !=? W (n2 + 2) ||? W (e2 + 4) =? W (n2 + 4)) [ret (0 - 1)],
+    -- what follows requires b == t
+    int "hb" b, when (W hb =? 5) [hb ≔ hb + 2],
+    when (W hb !=? 3 ||? notB (guardShape hb) ||? W (hb + 2) !=? W (e2 + 2) ||? W (hb + 4) !=? W (e2 + 4)) [ret (0 - 1)],
+    ret e1]
+/-- Whether walked term `x` equals constant term `k` (a constant: an int, float, bool or symbol). -/
+def constEqF :=
+  let x := v "x"; let k := v "k"
+  fn "const_eq" [p "x", p "k"] [
+    when (H x !=? H k) [ret 0],
+    when (H x =? TI ||? H x =? TF) [ret (tern (H (x + 2) =? H (k + 2) &&? H (x + 3) =? H (k + 3)) 1 0)],
+    when (H x =? TB ||? H x =? TS) [ret (tern (H (x + 1) =? H (k + 1)) 1 0)],
+    ret 0]
+/-- The disjunction chain at `p`: -2 when not every branch is guarded on one bound slot (evaluate it as it is), -1
+    when no branch can match, the one branch's first word when one can, else -2. -/
+def disjSelectF :=
+  let p0 := v "q"; let g := v "g"; let nx := v "nx"; let h := v "h"; let sl := v "sl"; let x := v "x"
+  let cnt := v "cnt"; let ch := v "ch"; let go := v "go"; let eq := v "eq"
+  fn "disj_select" [p "p0", p "frame", p "sub"] [
+    int "q" (v "p0"), int "sl" (0 - 1), int "x" 0, int "cnt" 0, int "ch" (0 - 1), int "go" 1,
+    loop (go =? 1 &&? ok0) [
+      int "g" p0, int "nx" (0 - 1),
+      when (W p0 =? 6) [g ≔ p0 + 2, nx ≔ p0 + 2 + W (p0 + 1)],
+      int "h" (c "guard_of" [g]),
+      when (h <? 0) [ret (0 - 2)],
+      iff (sl <? 0) [
+        sl ≔ W (h + 2), x ≔ c "walk" [H (v "frame" + sl), v "sub"],
+        when (H x =? TV) [ret (0 - 2)]]
+        [when (W (h + 2) !=? sl) [ret (0 - 2)]],
+      int "eq" (c "const_eq" [x, c "konst" [W (h + 4)]]),
+      when ((W h =? 3 &&? eq =? 1) ||? (W h =? 4 &&? eq =? 0)) [cnt ≔ cnt + 1, ch ≔ g],
+      iff (nx <? 0) [go ≔ 0] [p0 ≔ nx]],
+    when (cnt =? 0) [ret (0 - 1)],
+    when (cnt =? 1) [ret ch],
+    ret (0 - 2)]
+
 -- waiting streams: consumers suspended on a table until it grows
 def wait1F :=
   let w := v "w"; let a := v "arr"; let x := v "x"
@@ -547,7 +607,13 @@ def evalF :=
             int "x" (c "inst" [pc, frame]), int "y" (c "inst" [pc, frame]), int "sub" (H st),
             int "ok" (c "unify" [x, y, sub]),
             iff (op =? 3) unitIf [iff (okv =? 1) [res ≔ SNIL] [res ≔ c "unit" [st]]]]),
-          (op =? 5 ||? op =? 6, push op (pc + 1 + W pc) ++ [pc ≔ pc + 1, mode ≔ 0]),
+          (op =? 5, push op (pc + 1 + W pc) ++ [pc ≔ pc + 1, mode ≔ 0]),
+          (op =? 6, [
+            int "sel" (c "disj_select" [pc - 1, frame, H st]),
+            cond [
+              (v "sel" =? 0 - 2, push op (pc + 1 + W pc) ++ [pc ≔ pc + 1, mode ≔ 0]),
+              (v "sel" =? 0 - 1, [])]
+              [pc ≔ v "sel", mode ≔ 0]]),
           (op =? 7, [
             int "r" (W pc), int "n" (W (pc + 1)), pc ≔ pc + 2, int "a" (c "alloc" [n + 1]), int "i" 0,
             loop (i <? n &&? ok0) [int "tt" (c "inst" [pc, frame]), H (a + i) ≔ tt, i ≔ i + 1],
@@ -798,6 +864,6 @@ def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
     functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
       skipGoalF, snF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
-      keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, dfsF, mainF ()] }
+      keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, guardOfF, constEqF, disjSelectF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, dfsF, mainF ()] }
 
 end KanrenSlang.Search

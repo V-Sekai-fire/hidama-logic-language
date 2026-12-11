@@ -728,6 +728,114 @@ int table_find(int rel, int args, int n, int s) {
   return key_node(rel);
 }
 
+int guard_of(int g) {
+  if ((((W[g] == 3) || (W[g] == 4)) && ((W[(g + 1)] == 1) && (W[(g + 3)] == 2)))) {
+    return g;
+  }
+  if ((W[g] != 5)) {
+    return (0 - 1);
+  }
+  int a = (g + 2);
+  int b = ((g + 2) + W[(g + 1)]);
+  if ((((W[a] == 3) || (W[a] == 4)) && ((W[(a + 1)] == 1) && (W[(a + 3)] == 2)))) {
+    return a;
+  }
+  if ((W[a] != 6)) {
+    return (0 - 1);
+  }
+  int d1 = (a + 2);
+  int d2 = ((a + 2) + W[(a + 1)]);
+  if (((W[d1] != 5) || (W[d2] != 5))) {
+    return (0 - 1);
+  }
+  int e1 = (d1 + 2);
+  int e2 = ((d1 + 2) + W[(d1 + 1)]);
+  int n1 = (d2 + 2);
+  int n2 = ((d2 + 2) + W[(d2 + 1)]);
+  if (((W[e1] != 3) || ((W[e2] != 3) || ((W[n1] != 4) || (W[n2] != 3))))) {
+    return (0 - 1);
+  }
+  if (((((W[(e1 + 1)] == 1) && (W[(e1 + 3)] == 2)) && (((W[(e2 + 1)] == 1) && (W[(e2 + 3)] == 2)) && (((W[(n1 + 1)] == 1) && (W[(n1 + 3)] == 2)) && ((W[(n2 + 1)] == 1) && (W[(n2 + 3)] == 2))))) == false)) {
+    return (0 - 1);
+  }
+  if (((W[(e1 + 2)] != W[(n1 + 2)]) || (W[(e1 + 4)] != W[(n1 + 4)]))) {
+    return (0 - 1);
+  }
+  if (((W[(e2 + 2)] != W[(n2 + 2)]) || (W[(e2 + 4)] == W[(n2 + 4)]))) {
+    return (0 - 1);
+  }
+  int hb = b;
+  if ((W[hb] == 5)) {
+    hb = (hb + 2);
+  }
+  if (((W[hb] != 3) || ((((W[(hb + 1)] == 1) && (W[(hb + 3)] == 2)) == false) || ((W[(hb + 2)] != W[(e2 + 2)]) || (W[(hb + 4)] != W[(e2 + 4)]))))) {
+    return (0 - 1);
+  }
+  return e1;
+}
+
+int const_eq(int x, int k) {
+  if ((H[x] != H[k])) {
+    return 0;
+  }
+  if (((H[x] == 2) || (H[x] == 3))) {
+    return (((H[(x + 2)] == H[(k + 2)]) && (H[(x + 3)] == H[(k + 3)])) ? 1 : 0);
+  }
+  if (((H[x] == 4) || (H[x] == 5))) {
+    return ((H[(x + 1)] == H[(k + 1)]) ? 1 : 0);
+  }
+  return 0;
+}
+
+int disj_select(int p0, int frame, int sub) {
+  int q = p0;
+  int sl = (0 - 1);
+  int x = 0;
+  int cnt = 0;
+  int ch = (0 - 1);
+  int go = 1;
+  while (((go == 1) && (R[1] == 0))) {
+    int g = q;
+    int nx = (0 - 1);
+    if ((W[q] == 6)) {
+      g = (q + 2);
+      nx = ((q + 2) + W[(q + 1)]);
+    }
+    int h = guard_of(g);
+    if ((h < 0)) {
+      return (0 - 2);
+    }
+    if ((sl < 0)) {
+      sl = W[(h + 2)];
+      x = walk(H[(frame + sl)], sub);
+      if ((H[x] == 1)) {
+        return (0 - 2);
+      }
+    } else {
+      if ((W[(h + 2)] != sl)) {
+        return (0 - 2);
+      }
+    }
+    int eq = const_eq(x, konst(W[(h + 4)]));
+    if ((((W[h] == 3) && (eq == 1)) || ((W[h] == 4) && (eq == 0)))) {
+      cnt = (cnt + 1);
+      ch = g;
+    }
+    if ((nx < 0)) {
+      go = 0;
+    } else {
+      q = nx;
+    }
+  }
+  if ((cnt == 0)) {
+    return (0 - 1);
+  }
+  if ((cnt == 1)) {
+    return ch;
+  }
+  return (0 - 2);
+}
+
 int wait1(int e, int seen, int f) {
   int w = sn(7);
   int arr = alloc(1);
@@ -927,7 +1035,7 @@ int eval(int pc0, int frame, int st) {
               }
             }
           } else {
-            if (((op == 5) || (op == 6))) {
+            if ((op == 5)) {
               if (((sp + 2) > R[18])) {
                 die(1);
                 return 24;
@@ -938,92 +1046,114 @@ int eval(int pc0, int frame, int st) {
               pc = (pc + 1);
               mode = 0;
             } else {
-              if ((op == 7)) {
-                int r = W[pc];
-                int n = W[(pc + 1)];
-                pc = (pc + 2);
-                int a = alloc((n + 1));
-                int i = 0;
-                while (((i < n) && (R[1] == 0))) {
-                  int tt = inst(pc, frame);
-                  H[(a + i)] = tt;
-                  i = (i + 1);
-                }
-                int q = sn(6);
-                H[(q + 4)] = r;
-                H[(q + 5)] = a;
-                H[(q + 1)] = st;
-                res = imm(q);
-              } else {
-                if ((op == 8)) {
-                  int aop = W[pc];
-                  pc = (pc + 1);
-                  int x = walk(inst(pc, frame), H[st]);
-                  int y = walk(inst(pc, frame), H[st]);
-                  int z = inst(pc, frame);
-                  int r = arith(aop, x, y);
-                  if ((r != 0)) {
-                    int sub = H[st];
-                    int ok = unify(z, r, sub);
-                    if ((ok == 1)) {
-                      res = unit(with_sub(st, sub));
-                    } else {
-                      res = 24;
-                    }
+              if ((op == 6)) {
+                int sel = disj_select((pc - 1), frame, H[st]);
+                if ((sel == (0 - 2))) {
+                  if (((sp + 2) > R[18])) {
+                    die(1);
+                    return 24;
                   }
+                  EV[sp] = op;
+                  EV[(sp + 1)] = ((pc + 1) + W[pc]);
+                  sp = (sp + 2);
+                  pc = (pc + 1);
+                  mode = 0;
                 } else {
-                  if ((op == 9)) {
-                    int l = alloc(4);
-                    H[l] = W[pc];
-                    H[(l + 1)] = W[(pc + 1)];
-                    pc = (pc + 2);
-                    int n = H[(l + 1)];
-                    int terms = alloc((n + 1));
-                    H[(l + 2)] = terms;
-                    int i = 0;
-                    while (((i < n) && (R[1] == 0))) {
-                      int tt = inst(pc, frame);
-                      H[(terms + i)] = tt;
-                      i = (i + 1);
-                    }
-                    H[(l + 3)] = H[(st + 3)];
-                    int ns = dup_state(st);
-                    H[(ns + 3)] = l;
-                    res = unit(ns);
+                  if ((sel == (0 - 1))) {
+
                   } else {
-                    if ((op == 10)) {
-                      int bb = alloc(3);
-                      H[bb] = W[pc];
-                      pc = (pc + 1);
-                      int tt = inst(pc, frame);
-                      H[(bb + 1)] = walk(tt, H[st]);
-                      H[(bb + 2)] = H[(st + 2)];
+                    pc = sel;
+                    mode = 0;
+                  }
+                }
+              } else {
+                if ((op == 7)) {
+                  int r = W[pc];
+                  int n = W[(pc + 1)];
+                  pc = (pc + 2);
+                  int a = alloc((n + 1));
+                  int i = 0;
+                  while (((i < n) && (R[1] == 0))) {
+                    int tt = inst(pc, frame);
+                    H[(a + i)] = tt;
+                    i = (i + 1);
+                  }
+                  int q = sn(6);
+                  H[(q + 4)] = r;
+                  H[(q + 5)] = a;
+                  H[(q + 1)] = st;
+                  res = imm(q);
+                } else {
+                  if ((op == 8)) {
+                    int aop = W[pc];
+                    pc = (pc + 1);
+                    int x = walk(inst(pc, frame), H[st]);
+                    int y = walk(inst(pc, frame), H[st]);
+                    int z = inst(pc, frame);
+                    int r = arith(aop, x, y);
+                    if ((r != 0)) {
+                      int sub = H[st];
+                      int ok = unify(z, r, sub);
+                      if ((ok == 1)) {
+                        res = unit(with_sub(st, sub));
+                      } else {
+                        res = 24;
+                      }
+                    }
+                  } else {
+                    if ((op == 9)) {
+                      int l = alloc(4);
+                      H[l] = W[pc];
+                      H[(l + 1)] = W[(pc + 1)];
+                      pc = (pc + 2);
+                      int n = H[(l + 1)];
+                      int terms = alloc((n + 1));
+                      H[(l + 2)] = terms;
+                      int i = 0;
+                      while (((i < n) && (R[1] == 0))) {
+                        int tt = inst(pc, frame);
+                        H[(terms + i)] = tt;
+                        i = (i + 1);
+                      }
+                      H[(l + 3)] = H[(st + 3)];
                       int ns = dup_state(st);
-                      H[(ns + 2)] = bb;
+                      H[(ns + 3)] = l;
                       res = unit(ns);
                     } else {
-                      if ((op == 11)) {
-                        int i = W[pc];
+                      if ((op == 10)) {
+                        int bb = alloc(3);
+                        H[bb] = W[pc];
                         pc = (pc + 1);
                         int tt = inst(pc, frame);
-                        int bb = H[(st + 2)];
-                        while (((bb != 0) && (H[bb] != i))) {
-                          bb = H[(bb + 2)];
-                        }
-                        int x = 16;
-                        if ((bb != 0)) {
-                          x = H[(bb + 1)];
-                        }
-                        int sub = H[st];
-                        int ok = unify(tt, x, sub);
-                        if ((ok == 1)) {
-                          res = unit(with_sub(st, sub));
-                        } else {
-                          res = 24;
-                        }
+                        H[(bb + 1)] = walk(tt, H[st]);
+                        H[(bb + 2)] = H[(st + 2)];
+                        int ns = dup_state(st);
+                        H[(ns + 2)] = bb;
+                        res = unit(ns);
                       } else {
-                        die(3);
-                        return 24;
+                        if ((op == 11)) {
+                          int i = W[pc];
+                          pc = (pc + 1);
+                          int tt = inst(pc, frame);
+                          int bb = H[(st + 2)];
+                          while (((bb != 0) && (H[bb] != i))) {
+                            bb = H[(bb + 2)];
+                          }
+                          int x = 16;
+                          if ((bb != 0)) {
+                            x = H[(bb + 1)];
+                          }
+                          int sub = H[st];
+                          int ok = unify(tt, x, sub);
+                          if ((ok == 1)) {
+                            res = unit(with_sub(st, sub));
+                          } else {
+                            res = 24;
+                          }
+                        } else {
+                          die(3);
+                          return 24;
+                        }
                       }
                     }
                   }
