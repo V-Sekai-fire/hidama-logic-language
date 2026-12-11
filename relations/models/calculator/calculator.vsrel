@@ -1,6 +1,7 @@
 // The Calculator model's behavior (models/calculator). Each key is a glTF node that KHR_node_selectability makes
-// selectable; node 14 types 0 and node 18 clears, whatever their names say. Selecting a key presses it down for
-// 0.1 s and sends digit(d), operate(next) or clear, whose handlers hold the logic once. The display is seven digit materials, right to left 4 to
+// selectable; node 14 types 0 and node 18 clears, whatever their names say. Selecting a key sends digit(d),
+// operate(next) or clear, whose handlers hold the logic once, and press(key), which holds the key down for 0.1 s,
+// counted on the ticks. The display is seven digit materials, right to left 4 to
 // 10: each one's KHR_texture_transform offset picks a cell of a 32-cell glyph atlas (0-9, then E, r, o, -, a blank
 // at 14, and 0. to 9. at 16 to 25).
 on start:
@@ -17,110 +18,91 @@ on start:
   var p = 0
   var m = 0
   var g = 0.0
+  var pressed = 0
+  var held = 0.0
   send refresh
 
 on select 5:
   send digit(1.0)
-  send down(5)
-  wait 0.1
-  send up(5)
+  send press(5)
 
 on select 6:
   send digit(2.0)
-  send down(6)
-  wait 0.1
-  send up(6)
+  send press(6)
 
 on select 7:
   send digit(3.0)
-  send down(7)
-  wait 0.1
-  send up(7)
+  send press(7)
 
 on select 8:
   send digit(4.0)
-  send down(8)
-  wait 0.1
-  send up(8)
+  send press(8)
 
 on select 9:
   send digit(5.0)
-  send down(9)
-  wait 0.1
-  send up(9)
+  send press(9)
 
 on select 10:
   send digit(6.0)
-  send down(10)
-  wait 0.1
-  send up(10)
+  send press(10)
 
 on select 11:
   send digit(7.0)
-  send down(11)
-  wait 0.1
-  send up(11)
+  send press(11)
 
 on select 12:
   send digit(8.0)
-  send down(12)
-  wait 0.1
-  send up(12)
+  send press(12)
 
 on select 13:
   send digit(9.0)
-  send down(13)
-  wait 0.1
-  send up(13)
+  send press(13)
 
 on select 14:
   send digit(0.0)
-  send down(14)
-  wait 0.1
-  send up(14)
+  send press(14)
 
 on select 18:
   send clear
-  send down(18)
-  wait 0.1
-  send up(18)
+  send press(18)
 
 on select 15:
   send operate(4)
-  send down(15)
-  wait 0.1
-  send up(15)
+  send press(15)
 
 on select 16:
   send operate(3)
-  send down(16)
-  wait 0.1
-  send up(16)
+  send press(16)
 
 on select 17:
   send operate(2)
-  send down(17)
-  wait 0.1
-  send up(17)
+  send press(17)
 
 on select 19:
   send operate(1)
-  send down(19)
-  wait 0.1
-  send up(19)
+  send press(19)
 
 on select 20:
   send operate(0)
-  send down(20)
-  wait 0.1
-  send up(20)
+  send press(20)
 
-// A key moves 1.2 cm into the body, and back.
-on down(key int):
-  pointer float3 "/nodes/[key]/translation" := pointer float3 "/nodes/[key]/translation" - float3(0.0, 0.012, 0.0)
+// A key moves 1.2 cm into the body for 0.1 s. Another key's press lets the held one up first; the same key's press
+// holds it for 0.1 s more.
+on press(key int):
+  if not(pressed == key)
+  | if not(pressed == 0)
+    | pointer float3 "/nodes/[pressed]/translation" := pointer float3 "/nodes/[pressed]/translation" + float3(0.0, 0.012, 0.0)
+    pointer float3 "/nodes/[key]/translation" := pointer float3 "/nodes/[key]/translation" - float3(0.0, 0.012, 0.0)
+  pressed := key
+  held := 0.1
 
-on up(key int):
-  pointer float3 "/nodes/[key]/translation" := pointer float3 "/nodes/[key]/translation" + float3(0.0, 0.012, 0.0)
+// Each tick counts the held key's time down (the first tick has no dt) and lets it up when the time is over.
+on tick:
+  if and(not(pressed == 0), 0.0 < dt)
+  | held := held - dt
+    if held <= 0.0
+    | pointer float3 "/nodes/[pressed]/translation" := pointer float3 "/nodes/[pressed]/translation" + float3(0.0, 0.012, 0.0)
+      pressed := 0
 
 on digit(d float):
   if typing
