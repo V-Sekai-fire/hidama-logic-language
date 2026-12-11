@@ -1,7 +1,7 @@
 name: ci
 
-# Checks the vendored store, builds the language's tests with the runner's compiler and runs them, and
-# checks the C++ formatting.
+# Checks the vendored store, builds the language's tests with the runner's compiler and runs them, runs the MiniZinc
+# problems through fzn_to_vsrel and the native runtime, and checks the C++ formatting.
 
 on:
   pull_request:
@@ -38,6 +38,32 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build
           ctest --test-dir build --output-on-failure
+
+  fzn:
+    name: fzn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      - name: Get Slang's C++ prelude, which the runtime's kernel includes
+        env:
+          SLANG_URL: https://github.com/shader-slang/slang/releases/download/v2026.21/slang-2026.21-linux-x86_64.tar.gz
+          SLANG_SHA256: 691f9341e5bec099eec97ee30a83bcbef541cee7fe3b4de68a821d42f9506c2f
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/slang.tgz" "$SLANG_URL"
+          echo "$SLANG_SHA256  $RUNNER_TEMP/slang.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/slang"
+          tar xzf "$RUNNER_TEMP/slang.tgz" -C "$RUNNER_TEMP/slang" include
+
+      - name: Run the MiniZinc problems through fzn_to_vsrel, the compiler and the native runtime
+        run: |
+          g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSREL_MAIN relations/compiler/vsrel.cpp -o vsrel_to_json
+          g++ -std=c++17 -O2 -Wall relations/compiler/vkrc.cpp -o vkrc
+          g++ -std=c++17 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -fno-exceptions -fno-rtti \
+            -I"$RUNNER_TEMP/slang/include" -DVKR_NATIVE relations/runtime/vkr_runtime.cpp -o vkr_native
+          relations/tests/fzn_tests.sh "$PWD"
 
       - name: clang-format 19 changes no C or C++ file
         run: |
