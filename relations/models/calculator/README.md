@@ -9,8 +9,9 @@ Calculator.gltf and Calculator.bin come unchanged from
 Needle donated the model for glTF testing. The model is licensed under the
 [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
 
-calculator.vsrel is each key's press converted from the model's own graph:
-selecting a key sets its translation 0.012 lower, waits 0.1 s and sets it back.
-The pages workflow checks with tools/same_behavior.py that the program leaves
-the keys where the model's graph leaves them on 100 random timed sequences of
-key selections.
+calculator.vsrel is the model's whole KHR_interactivity graph converted to
+vsrel by tools/gltf_to_vsrel.py; vsrel_to_json compiles it back to a graph of
+the same 639 operations. The pages workflow converts the model again and
+requires the same program, then checks with tools/same_behavior.py that the
+program leaves the display and the keys as the model's graph does on 100 random
+timed sequences of key selections.

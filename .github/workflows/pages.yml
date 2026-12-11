@@ -44,11 +44,13 @@ jobs:
             rm -f "diagrams/$(basename "$program" .vsrel).lot"
           done
 
-      - name: Check that each model's program behaves as the model's own graph
+      - name: Check that each model's program is its graph converted, and behaves as the model's own graph
         run: |
           cd relations
           for program in models/*/*.vsrel; do
             for model in "$(dirname "$program")"/*.gltf; do
+              python3 tools/gltf_to_vsrel.py "$model" "$RUNNER_TEMP/converted.vsrel"
+              cmp "$RUNNER_TEMP/converted.vsrel" "$program"
               python3 tools/same_behavior.py ../vsrel_diagrams "$model" "$program" 100
             done
           done
