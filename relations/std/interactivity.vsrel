@@ -2,6 +2,16 @@
 // value sockets in the specification's order. vsrel itself is six primitives with tabling; a program calls one of
 // these by its name, name(...), or category/name(...) when two categories share the name. compiler/vsrel.cpp reads
 // this file, embedded with xxd as compiler/std_interactivity.inc.
+
+// Types a program writes as their numbers: float3(0.0, 1.0, 0.0) is one inline value.
+literal float2(x, y)
+literal float3(x, y, z)
+literal float4(x, y, z, w)
+literal float2x2(a, b, c, d)
+literal float3x3(a, b, c, d, e, f, g, h, i)
+literal float4x4(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)
+
+// Operations, each with its input value sockets in the specification's order.
 operation math/E()
 operation math/Pi()
 operation math/Tau()

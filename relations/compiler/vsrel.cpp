@@ -85,8 +85,10 @@ LocalVector<Tok> lex(const String &p_s) {
 			adv(j - i);
 			continue;
 		}
-		if (isdigit((unsigned char)c)) {
-			size_t j = i;
+		// A number, signed as shrubbery's are: a '-' right before a digit is its sign unless it follows a term.
+		const bool after_term = !out.is_empty() && (out[out.size() - 1].k == Tok::ID || out[out.size() - 1].k == Tok::NUM || out[out.size() - 1].k == Tok::STR || out[out.size() - 1].k == Tok::CLOSE);
+		if (isdigit((unsigned char)c) || (c == '-' && i + 1 < p_s.length() && isdigit((unsigned char)p_s[i + 1]) && !after_term)) {
+			size_t j = i + 1;
 			while (j < p_s.length() && (isdigit((unsigned char)p_s[j]) || p_s[j] == '.')) {
 				j++;
 			}
@@ -485,12 +487,17 @@ struct Translator {
 	// The standard library (std/interactivity.vsrel, embedded by xxd): each operation's name and input sockets, read
 	// with the shrubbery reader from its `operation category/name(socket, ...)` groups.
 	LocalVector<Pair<String, LocalVector<String>>> std_ops;
+	RBMap<String, int> std_literals; // `literal type(n, ...)`: a type written as its numbers, and how many
 	void read_std() {
 		Reader reader(String((const char *)interactivity_vsrel, (int)interactivity_vsrel_len));
 		for (auto &g : reader.document()) {
 			auto &k = g->kids;
+			if (k.size() == 3 && k[0]->t == "literal" && k[2]->k == Node::PARENS) {
+				std_literals[k[1]->t] = (int)k[2]->kids.size();
+				continue;
+			}
 			if (k.size() != 5 || k[0]->t != "operation" || k[2]->t != "/" || k[4]->k != Node::PARENS) {
-				fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...)");
+				fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...) or literal type(n, ...)");
 			}
 			LocalVector<String> sockets;
 			for (auto &socket : k[4]->kids) {
@@ -579,22 +586,21 @@ struct Translator {
 	// the order the specification lists them or by name. float2(...) to float4x4(...) of numbers are inline values of
 	// that type. math/switch takes its cases from the numbered sockets.
 	String call(const P &p_at, const String &p_name, const P &p_args) {
-		static const char *const literal_types[] = { "float2", "float3", "float4", "float2x2", "float3x3", "float4x4" };
-		for (const char *t : literal_types) {
-			if (p_name != t) {
-				continue;
-			}
+		if (std_literals.has(p_name)) {
+			// a literal type of the standard library: its numbers as one inline value
 			String items;
 			for (auto &a : p_args->kids) {
 				const auto &k = a->kids;
-				const bool negative = k.size() == 2 && k[0]->k == Node::OP && k[0]->t == "-" && k[1]->k == Node::NUM;
-				if (!negative && !(k.size() == 1 && k[0]->k == Node::NUM)) {
-					fail(a->line, a->col, String(t) + "(...) holds numbers");
+				if (k.size() != 1 || k[0]->k != Node::NUM) {
+					fail(a->line, a->col, p_name + "(...) holds numbers");
 				}
-				const String n = negative ? "-" + k[1]->t : k[0]->t;
+				const String &n = k[0]->t;
 				items += (items.is_empty() ? "" : ",") + (n.find_char('.') == -1 ? n + ".0" : n);
 			}
-			return "{\"value\":[" + items + "],\"type\":%" + String(t) + "%}";
+			if ((int)p_args->kids.size() != std_literals[p_name]) {
+				fail(p_at->line, p_at->col, p_name + " holds " + itos(std_literals[p_name]) + " numbers");
+			}
+			return "{\"value\":[" + items + "],\"type\":%" + p_name + "%}";
 		}
 		String op;
 		LocalVector<String> names;
@@ -642,24 +648,28 @@ struct Translator {
 		if (p_b >= p_e) {
 			fail(0, 0, "an empty expression");
 		}
-		const size_t count = p_e - p_b;
-		if (count >= 3 && p_it[p_e - 2]->k == Node::OP && p_it[p_e - 2]->t == "." &&
-				(p_it[p_e - 1]->k == Node::NUM || p_it[p_e - 1]->k == Node::ID)) {
-			// e.socket: one output value socket of the operation e
-			String src = expr(p_it, p_b, p_e - 2);
-			if (!src.begins_with("{\"node\":") || src.find("\"socket\"") != -1) {
-				fail(p_it[p_e - 2]->line, p_it[p_e - 2]->col, "a .socket follows an operation");
+		// A name or a call (a name, or names joined by '/' as in category/name, then its arguments in parentheses),
+		// then any number of .socket, each selecting one output of the operation before it.
+		if (p_it[p_b]->k == Node::ID && p_it[p_b]->t != "pair") {
+			size_t k = p_b + 1;
+			String name = p_it[p_b]->t;
+			while (k + 1 < p_e && p_it[k]->k == Node::OP && p_it[k]->t == "/" && p_it[k + 1]->k == Node::ID) {
+				name += "/" + p_it[k + 1]->t;
+				k += 2;
 			}
-			return src.substr(0, src.length() - 1) + ",\"socket\":" + q(p_it[p_e - 1]->t) + "}";
-		}
-		if (count == 2 && p_it[p_b]->k == Node::OP && p_it[p_b]->t == "-" && p_it[p_b + 1]->k == Node::NUM) {
-			// -1.0: a negative number
-			const String &t = p_it[p_b + 1]->t;
-			return t.find_char('.') == -1 ? lit(INT, "-" + t) : lit(FLOAT, "-" + t);
-		}
-		if (count == 4 && p_it[p_b]->k == Node::ID && p_it[p_b + 1]->k == Node::OP && p_it[p_b + 1]->t == "/" &&
-				p_it[p_b + 2]->k == Node::ID && p_it[p_b + 3]->k == Node::PARENS) {
-			return call(p_it[p_b], p_it[p_b]->t + "/" + p_it[p_b + 2]->t, p_it[p_b + 3]);
+			const bool called = k < p_e && p_it[k]->k == Node::PARENS;
+			if (called || (k == p_b + 1 && k + 1 < p_e && p_it[k]->k == Node::OP && p_it[k]->t == ".")) {
+				String src = called ? call(p_it[p_b], name, p_it[k++]) : lookup(p_it[p_b]);
+				for (; k + 1 < p_e && p_it[k]->k == Node::OP && p_it[k]->t == "." && (p_it[k + 1]->k == Node::NUM || p_it[k + 1]->k == Node::ID); k += 2) {
+					if (!src.begins_with("{\"node\":") || src.find("\"socket\"") != -1) {
+						fail(p_it[k]->line, p_it[k]->col, "a .socket follows an operation");
+					}
+					src = src.substr(0, src.length() - 1) + ",\"socket\":" + q(p_it[k + 1]->t) + "}";
+				}
+				if (k == p_e) {
+					return src;
+				}
+			}
 		}
 		const P &x = p_it[p_b];
 		if (p_e - p_b == 2 && x->k == Node::OP && x->t == "#'" && p_it[p_b + 1]->k == Node::ID) {
@@ -678,9 +688,6 @@ struct Translator {
 		if (p_e - p_b == 2 && x->k == Node::ID && x->t == "ref" && p_it[p_b + 1]->k == Node::STR) {
 			// ref "/nodes/5": a reference, a JSON Pointer to a glTF object
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":%ref%}";
-		}
-		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t != "pair") {
-			return call(x, x->t, p_it[p_b + 1]);
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
