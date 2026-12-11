@@ -332,6 +332,7 @@ struct Composition {
 enum : unsigned {
 	CANVAS = 0xffffff,
 	DOTS = 0xb1b1b7, // the canvas's dot grid
+	BANNER = 0xdfe3ea, // the canvas's banner
 	CARD = 0xffffff, // a node
 	CARD_EDGE = 0x000000,
 	INK = 0x1c1c1c, // a node's header text
@@ -670,7 +671,7 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 		n.rank = (n.rank == UNSET ? lowest : n.rank) - lowest;
 		highest = std::max(highest, n.rank);
 	}
-	const double STEP = 16, START = 30, LOGROW = 20, PANELS_TOP = 92;
+	const double STEP = 16, START = 30, LOGROW = 20, PANELS_TOP = 68;
 	// Run the graph from each event/onStart as a KHR_interactivity engine would: a flow runs to its end before the
 	// next, values are pulled when an operation needs them, and a debug/log fills its {name} placeholders from its
 	// inputs. The steps, the flows taken and the log drive the animation.
@@ -894,7 +895,7 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 	double log_h = said.empty() ? 0 : 44 + said.size() * LOGROW;
 	double vars_h = watch.empty() ? 0 : 44 + watch.size() * LOGROW;
 	double panels_h = std::max(log_h, vars_h);
-	// The debugging panels sit under the subtitle; the graph starts below them.
+	// The debugging panels sit under the title; the graph starts below them.
 	const double HEAD = 32, CFG = 20, ROW = 26, PAD = 10, GAPX = 120, GAPY = 30, LEFT = 50, TOP = PANELS_TOP + (panels_h > 0 ? panels_h + 24 : 8);
 	for (kd::Node &n : b) {
 		double pins = 0;
@@ -949,6 +950,9 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			group(rows + ",{\"ty\":\"st\",\"c\":" + fixed("[" + rgb(DOTS) + ",1]") + ",\"o\":" + fixed("100") + ",\"w\":" + fixed("1.6") +
 					",\"lc\":2,\"lj\":2,\"d\":[{\"n\":\"d\",\"nm\":\"dash\",\"v\":" + fixed("0.01") + "},{\"n\":\"g\",\"nm\":\"gap\",\"v\":" +
 					fixed("19.99") + "},{\"n\":\"o\",\"nm\":\"offset\",\"v\":" + fixed("0") + "}]}"));
+	// The graph's kind as a banner in the canvas's lower right, under everything else, as Unreal Engine's Blueprint
+	// editor marks its graphs.
+	c.text_with("banner", c.width - 28, c.height - 26, fixed("100"), "KHR_interactivity", 60, BANNER, 1, 1);
 	for (const kd::Wire &w : wires) {
 		const kd::Pin &a = b[w.from].out[w.from_pin], &z = b[w.to].in[w.to_pin];
 		std::string name = std::to_string(w.from) + "." + a.name + " -> " + std::to_string(w.to) + "." + z.name;
@@ -1041,10 +1045,6 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 		}
 	}
 	c.text("title", 30, 44, 0, p_title, 22, INK, 0, 1);
-	c.text("subtitle", 30, 70, 4,
-			std::to_string(N) + " nodes of the KHR_interactivity graph. Purple wires are flows; the others carry values in their "
-								"type's color. A node's outline turns green each time it runs; the Variables and Log panels above show what the run does.",
-			14, MUTED, 0);
 	// The text alternative: the counts, how many steps the run takes, and what the log says.
 	std::string description = p_title + ": a KHR_interactivity graph of " + std::to_string(N) + " nodes, " +
 			std::to_string(std::count_if(wires.begin(), wires.end(), [](const kd::Wire &w) { return w.flow; })) + " flows and " +
