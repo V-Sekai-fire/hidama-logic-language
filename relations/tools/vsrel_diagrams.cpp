@@ -3,7 +3,7 @@
 // Reuses the working compiler (relations/compiler/vsrel.cpp) as the source
 // of truth (grammar + semantics): vsrel_to_json() turns shrubbery text into
 // KHR_interactivity graph JSON. This tool walks that graph and emits a
-// self-contained GitHub-friendly Lottie (.lottie / .lot) railroad:
+// self-contained GitHub-friendly Lottie JSON railroad (.lot, the IANA-registered extension):
 //   * one labelled box per operation, in compiler flow order;
 //   * a vertical backbone rail through the boxes;
 //   * each node's non-primary out-socket(s) as labelled elbow arcs to targets
@@ -73,7 +73,7 @@ static JsonNode jpr(const char *s, int n, int &pos) {
 				}
 				++pos;
 			}
-			r.keys.push_back(std::string(s + st, pos - st - 1));
+			r.keys.push_back(std::string(s + st + 1, pos - st - 1));
 			++pos;
 			skip();
 			if (pos < n && s[pos] == ':') {
@@ -329,533 +329,187 @@ static std::string label_node(const JsonNode &n, const std::vector<JsonNode> &de
 	return op;
 }
 
+// A Lottie (lottie-web 5.x schema) writer: shape layers (ty 4) of groups of rc/sh items with fl/st/tr, and
+// text layers (ty 5). Layers are collected bottom-first and written top-first, as Lottie draws layers[0] on top.
 namespace lt {
 static std::string out;
-static std::string quote(const std::string &p) {
-	std::string r;
-	for (unsigned char c : p) {
-		if (c == '\\') {
-			r += "\\\\";
-		} else if (c == '"') {
-			r += "\\\"";
+static std::string num(double p_value) {
+	char buf[32];
+	std::snprintf(buf, sizeof(buf), "%.2f", p_value);
+	return buf;
+}
+static std::string quote(const std::string &p_text) {
+	std::string r = "\"";
+	for (unsigned char c : p_text) {
+		if (c == '\\' || c == '"') {
+			r += '\\';
+			r += (char)c;
+		} else if (c < 0x20) {
+			char buf[8];
+			std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+			r += buf;
 		} else {
-			r += c;
+			r += (char)c;
 		}
 	}
-	return "\"" + r + "\"";
+	return r + "\"";
 }
-static void k(const std::string &key) {
-	out += quote(key) + ":";
+static std::string fixed(const std::string &p_value) {
+	return "{\"a\":0,\"k\":" + p_value + "}";
 }
-static void num(double d) {
-	out += std::to_string(d);
+static std::string vec2(double p_x, double p_y) {
+	return "[" + num(p_x) + "," + num(p_y) + "]";
 }
-static void b(bool v) {
-	out += v ? "true" : "false";
+static std::string rgba(unsigned p_rgb) {
+	return "[" + num(((p_rgb >> 16) & 255) / 255.0) + "," + num(((p_rgb >> 8) & 255) / 255.0) + "," +
+			num((p_rgb & 255) / 255.0) + ",1]";
 }
-static void s(const std::string &p) {
-	out += quote(p);
+static std::string rect(double p_cx, double p_cy, double p_w, double p_h, double p_radius) {
+	return "{\"ty\":\"rc\",\"d\":1,\"s\":" + fixed(vec2(p_w, p_h)) + ",\"p\":" + fixed(vec2(p_cx, p_cy)) +
+			",\"r\":" + fixed(num(p_radius)) + "}";
 }
-static void arr_begin() {
-	out += "[";
+static std::string polyline(const std::vector<std::pair<double, double>> &p_points) {
+	std::string v, t;
+	for (size_t i = 0; i < p_points.size(); ++i) {
+		v += (i ? "," : "") + vec2(p_points[i].first, p_points[i].second);
+		t += (i ? "," : "") + vec2(0, 0);
+	}
+	return "{\"ty\":\"sh\",\"ks\":" + fixed("{\"i\":[" + t + "],\"o\":[" + t + "],\"v\":[" + v + "],\"c\":false}") + "}";
 }
-static void arr_end() {
-	out += "]";
+static std::string fill(unsigned p_rgb) {
+	return "{\"ty\":\"fl\",\"c\":" + fixed(rgba(p_rgb)) + ",\"o\":" + fixed("100") + ",\"r\":1}";
 }
-static void obj_begin() {
-	out += "{";
+static std::string stroke(unsigned p_rgb, double p_width) {
+	return "{\"ty\":\"st\",\"c\":" + fixed(rgba(p_rgb)) + ",\"o\":" + fixed("100") + ",\"w\":" + fixed(num(p_width)) +
+			",\"lc\":2,\"lj\":2}";
 }
-static void obj_end() {
-	out += "}";
+static std::string group(const std::string &p_items) {
+	return "{\"ty\":\"gr\",\"it\":[" + p_items + ",{\"ty\":\"tr\",\"p\":" + fixed(vec2(0, 0)) + ",\"a\":" +
+			fixed(vec2(0, 0)) + ",\"s\":" + fixed(vec2(100, 100)) + ",\"r\":" + fixed("0") + ",\"o\":" + fixed("100") +
+			",\"sk\":" + fixed("0") + ",\"sa\":" + fixed("0") + "}]}";
 }
-static void sep() {
-	out += ",";
+// Opacity 0 until p_delay, then 100 over 12 frames: the staggered draw-in.
+static std::string transform(double p_x, double p_y, double p_delay) {
+	std::string opacity = "{\"a\":1,\"k\":[{\"i\":{\"x\":[0.4],\"y\":[1]},\"o\":{\"x\":[0.6],\"y\":[0]},\"t\":" + num(p_delay) +
+			",\"s\":[0]},{\"t\":" + num(p_delay + 12) + ",\"s\":[100]}]}";
+	return "{\"o\":" + opacity + ",\"r\":" + fixed("0") + ",\"p\":" + fixed("[" + num(p_x) + "," + num(p_y) + ",0]") +
+			",\"a\":" + fixed("[0,0,0]") + ",\"s\":" + fixed("[100,100,100]") + "}";
 }
+struct Composition {
+	double width = 0, height = 0, frames = 0;
+	std::vector<std::string> layers; // bottom first
+	void shapes(const std::string &p_name, double p_delay, const std::string &p_shapes) {
+		layers.push_back("{\"ddd\":0,\"ty\":4,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(0, 0, p_delay) +
+				",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
+	}
+	// p_justify: 0 left, 2 center. The position is the baseline's anchor.
+	void text(const std::string &p_name, double p_x, double p_y, double p_delay, const std::string &p_text, double p_size,
+			unsigned p_rgb, int p_justify) {
+		std::string color = "[" + num(((p_rgb >> 16) & 255) / 255.0) + "," + num(((p_rgb >> 8) & 255) / 255.0) + "," +
+				num((p_rgb & 255) / 255.0) + "]";
+		layers.push_back("{\"ddd\":0,\"ty\":5,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(p_x, p_y, p_delay) +
+				",\"ao\":0,\"t\":{\"d\":{\"k\":[{\"s\":{\"s\":" + num(p_size) + ",\"f\":\"mono\",\"t\":" + quote(p_text) +
+				",\"j\":" + std::to_string(p_justify) + ",\"tr\":0,\"lh\":" + num(p_size * 1.2) + ",\"ls\":0,\"fc\":" + color +
+				"},\"t\":0}]},\"p\":{},\"m\":{\"g\":1,\"a\":" + fixed(vec2(0, 0)) + "},\"a\":[]},\"ip\":0,\"op\":" + num(frames) +
+				",\"st\":0,\"bm\":0");
+	}
+	std::string json() const {
+		std::string r = "{\"v\":\"5.12.2\",\"fr\":60,\"ip\":0,\"op\":" + num(frames) + ",\"w\":" + num(width) + ",\"h\":" +
+				num(height) + ",\"nm\":\"vsrel railroad\",\"ddd\":0,\"assets\":[],\"fonts\":{\"list\":[{\"fName\":\"mono\"," +
+				"\"fFamily\":\"monospace\",\"fStyle\":\"Regular\",\"ascent\":75}]},\"layers\":[";
+		for (size_t i = 0; i < layers.size(); ++i) {
+			size_t from_top = layers.size() - 1 - i;
+			r += (i ? "," : "") + layers[from_top] + ",\"ind\":" + std::to_string(i + 1) + "}";
+		}
+		return r + "]}";
+	}
+};
 } // namespace lt
 
+// One box per node in compiler order on a vertical backbone; each out-flow is an elbow arc to its target box,
+// fanned right one lane per socket, labelled with the socket name. The first socket of a node is the primary
+// continuation (dark); the others are its side arms (blue).
 static void render_graph(const JsonNode &g) {
 	const JsonNode *nodes = g.find("nodes");
 	const JsonNode *decls = g.find("declarations");
 	const JsonNode *events = g.find("events");
 	if (!nodes || nodes->kind != JsonNode::N_ARRAY) {
+		lt::out.clear();
 		return;
 	}
 	const int N = (int)nodes->vals.size();
-	const int W = 540;
-	const int ROW = 52;
-	const int RAILX = 260;
-	const int BOXW = 220;
-	const int BOXH = 30;
-	const int SIDE = RAILX + BOXW / 2 + 50;
-	const int H = 70 + N * ROW;
-	const int DUR = 180;
-	const int STAG = N > 0 ? (DUR - 30) / N : 0;
-
-	lt::out = "{}";
-	lt::obj_begin();
-	lt::k("version");
-	lt::num(5.12);
-	lt::sep();
-	lt::k("w");
-	lt::num((double)W);
-	lt::sep();
-	lt::k("h");
-	lt::num((double)H);
-	lt::sep();
-	lt::k("fps");
-	lt::num(60.0);
-	lt::sep();
-	lt::k("mixInMode");
-	lt::s("additive");
-	lt::sep();
-	lt::k("layers");
-	lt::arr_begin();
-
-	// ---- background layer ----
-	lt::obj_begin();
-	lt::k("name");
-	lt::s("bg");
-	lt::sep();
-	lt::k("p");
-	lt::arr_begin();
-	lt::arr_begin();
-	lt::num((double)W / 2);
-	lt::sep();
-	lt::num((double)H / 2);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_begin();
-	lt::num((double)W / 2);
-	lt::sep();
-	lt::num((double)H / 2);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("tf");
-	lt::num(100.0);
-	lt::sep();
-	lt::k("st");
-	lt::num(0.0);
-	lt::sep();
-	lt::k("op");
-	lt::arr_begin();
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(1.0);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(1.0);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("s");
-	lt::arr_begin();
-	lt::obj_begin();
-	lt::k("r");
-	lt::num(8.0);
-	lt::sep();
-	lt::k("s");
-	lt::arr_begin();
-	lt::num((double)-W / 2);
-	lt::sep();
-	lt::num((double)-H / 2);
-	lt::sep();
-	lt::num((double)W);
-	lt::sep();
-	lt::num((double)H);
-	lt::arr_end();
-	lt::sep();
-	lt::k("t");
-	lt::arr_begin();
-	lt::obj_begin();
-	lt::k("c");
-	lt::s("fafafa");
-	lt::sep();
-	lt::k("f");
-	lt::b(true);
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("p");
-	lt::arr_begin();
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(0.0);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("r");
-	lt::num(8.0);
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::obj_end();
-	lt::sep();
-
-	// ---- rail layer ----
-	lt::obj_begin();
-	lt::k("name");
-	lt::s("rail");
-	lt::sep();
-	lt::k("p");
-	lt::arr_begin();
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(0.0);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(0.0);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("tf");
-	lt::num(100.0);
-	lt::sep();
-	lt::k("st");
-	lt::num(0.0);
-	lt::sep();
-	lt::k("op");
-	lt::arr_begin();
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(1.0);
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("s");
-	lt::arr_begin();
-	lt::obj_begin();
-	lt::k("p");
-	lt::arr_begin();
-	// vertical backbone
-	lt::arr_begin();
-	lt::num((double)RAILX);
-	lt::sep();
-	lt::num((double)(H - 30));
-	lt::arr_end();
-	lt::sep();
-	lt::arr_begin();
-	lt::num((double)RAILX);
-	lt::sep();
-	lt::num((double)(H - 30));
-	lt::arr_end();
-	lt::sep();
-	lt::arr_end();
-	lt::sep();
-	lt::k("c");
-	lt::s("546070");
-	lt::sep();
-	lt::k("t");
-	lt::num(2.0);
-	lt::sep();
-	lt::k("s");
-	lt::arr_begin();
-	lt::num(0.0);
-	lt::sep();
-	lt::num(0.0);
-	lt::sep();
-	lt::num((double)W);
-	lt::arr_end();
-	lt::sep();
-	lt::obj_end();
-	// side arcs
+	const double ROW = 52, TOP = 60, RAILX = 170, BOXW = 260, BOXH = 30, LANE = 22;
+	const double RIGHT = RAILX + BOXW / 2;
+	int lanes = 0;
 	for (int i = 0; i < N; ++i) {
 		const JsonNode *flows = nodes->vals[i].find("flows");
-		if (flows && flows->kind == JsonNode::N_OBJECT && !flows->vals.empty()) {
-			int side = 0;
-			for (size_t k = 0; k < flows->vals.size(); ++k) {
-				const JsonNode *nv = flows->vals[k].find("node");
-				int tn = nv ? (int)nv->num : -1;
-				std::string sock = flows->keys[k];
-				if (tn >= 0 && tn < N && tn != i) {
-					double yi = (double)60 + i * ROW;
-					double yj = (double)60 + tn * ROW;
-					double xE = (double)SIDE + (int)side * 20;
-					lt::sep();
-					lt::obj_begin();
-					lt::k("p");
-					lt::arr_begin();
-					lt::arr_begin();
-					lt::num((double)RAILX + BOXW / 2);
-					lt::sep();
-					lt::num(yi);
-					lt::arr_end();
-					lt::sep();
-					lt::arr_begin();
-					lt::num((double)xE);
-					lt::sep();
-					lt::num(yi);
-					lt::arr_end();
-					lt::sep();
-					lt::arr_begin();
-					lt::num((double)xE);
-					lt::sep();
-					lt::num(yj);
-					lt::arr_end();
-					lt::sep();
-					lt::arr_begin();
-					lt::num((double)RAILX + BOXW / 2 + 10);
-					lt::sep();
-					lt::num(yj);
-					lt::arr_end();
-					lt::sep();
-					lt::arr_end();
-					lt::sep();
-					lt::k("c");
-					lt::s("546070");
-					lt::sep();
-					lt::k("t");
-					lt::num(1.5);
-					lt::sep();
-					lt::k("s");
-					lt::arr_begin();
-					lt::num(0.0);
-					lt::sep();
-					lt::num(0.0);
-					lt::sep();
-					lt::num((double)W);
-					lt::arr_end();
-					lt::sep();
-					lt::obj_end();
-				}
-				++side;
-			}
+		if (flows && flows->kind == JsonNode::N_OBJECT) {
+			lanes = std::max(lanes, (int)flows->vals.size());
 		}
 	}
-	lt::arr_end();
-	lt::sep();
-	lt::obj_end();
-	lt::sep();
-
-	// ---- per-node boxes ----
+	lt::Composition c;
+	c.width = std::max(540.0, RIGHT + 40 + lanes * LANE + 120);
+	c.height = TOP + N * ROW + 20;
+	const double STAG = N > 0 ? 150.0 / N : 0;
+	c.frames = 180;
+	c.shapes("background", 0, lt::group(lt::rect(c.width / 2, c.height / 2, c.width, c.height, 0) + "," + lt::fill(0xfafafa)));
+	if (N > 0) {
+		c.shapes("backbone", 0,
+				lt::group(lt::polyline({ { RAILX, TOP - 20 }, { RAILX, TOP + (N - 1) * ROW + 20 } }) + "," + lt::stroke(0x546070, 2)));
+	}
+	for (int i = 0; i < N; ++i) {
+		const JsonNode *flows = nodes->vals[i].find("flows");
+		if (!flows || flows->kind != JsonNode::N_OBJECT) {
+			continue;
+		}
+		for (size_t k = 0; k < flows->vals.size(); ++k) {
+			const JsonNode *nv = flows->vals[k].find("node");
+			int to = nv ? (int)nv->num : -1;
+			if (to < 0 || to >= N || to == i) {
+				continue;
+			}
+			double yi = TOP + i * ROW, yj = TOP + to * ROW, x = RIGHT + 40 + k * LANE;
+			unsigned color = k == 0 ? 0x546070 : 0x1a73e8;
+			c.shapes("flow " + std::to_string(i) + "." + flows->keys[k] + " -> " + std::to_string(to), i * STAG,
+					lt::group(lt::polyline({ { RIGHT, yi }, { x, yi }, { x, yj }, { RIGHT + 6, yj } }) + "," + lt::stroke(color, 1.5)));
+			c.text("socket " + flows->keys[k], x + 4, (yi + yj) / 2 + 4, i * STAG, flows->keys[k], 10, color, 0);
+		}
+	}
 	for (int i = 0; i < N; ++i) {
 		const JsonNode &n = nodes->vals[i];
-		std::string label = label_node(n,
-				decls ? decls->vals : std::vector<JsonNode>(),
+		std::string label = label_node(n, decls ? decls->vals : std::vector<JsonNode>(),
 				events ? events->vals : std::vector<JsonNode>());
-		double y = (double)60 + i * ROW;
-		double delay = (double)i * STAG;
-
-		// box shape
-		lt::obj_begin();
-		lt::k("name");
-		lt::s("box");
-		lt::sep();
-		lt::k("p");
-		lt::arr_begin();
-		lt::arr_begin();
-		lt::num((double)RAILX);
-		lt::sep();
-		lt::num(y);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_begin();
-		lt::num((double)RAILX);
-		lt::sep();
-		lt::num(y);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("tf");
-		lt::num(100.0);
-		lt::sep();
-		lt::k("st");
-		lt::num(delay);
-		lt::sep();
-		lt::k("op");
-		lt::arr_begin();
-		lt::arr_begin();
-		lt::num(delay);
-		lt::sep();
-		lt::num(delay + 10);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_begin();
-		lt::num(delay + 10);
-		lt::sep();
-		lt::num(delay + 10);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("s");
-		lt::arr_begin();
-		lt::obj_begin();
-		lt::k("r");
-		lt::num(6.0);
-		lt::sep();
-		lt::k("s");
-		lt::arr_begin();
-		lt::num((double)RAILX - BOXW / 2);
-		lt::sep();
-		lt::num(y - BOXH / 2);
-		lt::sep();
-		lt::num((double)BOXW);
-		lt::sep();
-		lt::num((double)BOXH);
-		lt::arr_end();
-		lt::sep();
-		lt::k("t");
-		lt::arr_begin();
-		lt::obj_begin();
-		lt::k("c");
-		lt::s("ffffff");
-		lt::sep();
-		lt::k("f");
-		lt::b(true);
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("s");
-		lt::arr_begin();
-		lt::arr_begin();
-		lt::num((double)RAILX - BOXW / 2);
-		lt::sep();
-		lt::num(y - BOXH / 2);
-		lt::sep();
-		lt::num((double)BOXW);
-		lt::sep();
-		lt::num((double)BOXH);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("p");
-		lt::arr_begin();
-		lt::arr_begin();
-		lt::num(0.0);
-		lt::sep();
-		lt::num(0.0);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("r");
-		lt::num(6.0);
-		lt::sep();
-		lt::obj_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::obj_end();
-		lt::sep();
-
-		// label
-		lt::obj_begin();
-		lt::k("name");
-		lt::s("label");
-		lt::sep();
-		lt::k("p");
-		lt::arr_begin();
-		lt::arr_begin();
-		lt::num((double)RAILX);
-		lt::sep();
-		lt::num(y);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_begin();
-		lt::num((double)RAILX);
-		lt::sep();
-		lt::num(y);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("tf");
-		lt::num(100.0);
-		lt::sep();
-		lt::k("st");
-		lt::num(delay);
-		lt::sep();
-		lt::k("op");
-		lt::arr_begin();
-		lt::arr_begin();
-		lt::num(delay);
-		lt::sep();
-		lt::num(delay + 10);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_begin();
-		lt::num(delay + 10);
-		lt::sep();
-		lt::num(delay + 10);
-		lt::arr_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("t");
-		lt::obj_begin();
-		lt::k("s");
-		lt::obj_begin();
-		lt::k("p");
-		lt::s("center");
-		lt::sep();
-		lt::k("t");
-		lt::s(label);
-		lt::sep();
-		lt::k("c");
-		lt::s("202124");
-		lt::sep();
-		lt::k("s");
-		lt::arr_begin();
-		lt::obj_begin();
-		lt::k("s");
-		lt::num(12.0);
-		lt::sep();
-		lt::k("f");
-		lt::s("ui-monospace,SFMono-Mono,Menlo,monospace");
-		lt::sep();
-		lt::obj_end();
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("p");
-		lt::arr_begin();
-		lt::num(26.0);
-		lt::sep();
-		lt::num(0.0);
-		lt::sep();
-		lt::arr_end();
-		lt::sep();
-		lt::k("r");
-		lt::num((double)(RAILX + BOXW / 2));
-		lt::sep();
-		lt::obj_end();
-		lt::sep();
-		lt::obj_end();
-		lt::sep();
-		lt::obj_end();
-		lt::sep();
+		double y = TOP + i * ROW;
+		c.shapes("box " + std::to_string(i), i * STAG,
+				lt::group(lt::rect(RAILX, y, BOXW, BOXH, 6) + "," + lt::stroke(0x546070, 1.5) + "," + lt::fill(0xffffff)));
+		c.text("label " + std::to_string(i), RAILX, y + 4, i * STAG, std::to_string(i) + "  " + label, 12, 0x202124, 2);
 	}
-	lt::arr_end();
-	lt::sep();
-	lt::obj_end();
-	lt::obj_end();
+	lt::out = c.json();
 }
 
-static void render_file(const std::string &in, const std::string &out) {
+// The graph to draw: the relational program, which the root extension's `graph` names when the program uses
+// VSEKAI_interactivity_relations; otherwise KHR_interactivity's own default graph.
+static const JsonNode *program_graph(const JsonNode &p_root) {
+	const JsonNode *ext = p_root.find("extensions");
+	const JsonNode *khri = ext ? ext->find("KHR_interactivity") : nullptr;
+	const JsonNode *graphs = khri ? khri->find("graphs") : nullptr;
+	if (!graphs || graphs->kind != JsonNode::N_ARRAY || graphs->vals.empty()) {
+		return nullptr;
+	}
+	const JsonNode *ours = ext->find("VSEKAI_interactivity_relations");
+	const JsonNode *index = ours ? ours->find("graph") : nullptr;
+	if (!index) {
+		index = khri->find("graph");
+	}
+	size_t i = index && index->kind == JsonNode::N_NUM ? (size_t)index->num : 0;
+	return i < graphs->vals.size() ? &graphs->vals[i] : nullptr;
+}
+
+static bool render_file(const std::string &in, const std::string &out) {
 	FILE *f = std::fopen(in.c_str(), "rb");
 	if (!f) {
 		std::fprintf(stderr, "cannot open %s\n", in.c_str());
-		return;
+		return false;
 	}
 	std::vector<char> buf(4096);
 	std::string src;
@@ -864,57 +518,53 @@ static void render_file(const std::string &in, const std::string &out) {
 		src.append(buf.data(), n);
 	}
 	std::fclose(f);
-	std::string json;
 	String srcc(src.c_str());
 	String outc;
 	VkrErrorText e;
 	if (!vsrel_to_json(srcc, outc, e)) {
-		return;
+		std::fprintf(stderr, "%s: %s\n", in.c_str(), e.text);
+		return false;
 	}
-	json = std::string(outc.get_data());
-	JsonNode root = json_parse(json);
-	const JsonNode *ext = root.find("extensions");
-	if (!ext) {
-		std::fprintf(stderr, "no extensions\n");
-		return;
+	JsonNode root = json_parse(std::string(outc.get_data()));
+	const JsonNode *graph = program_graph(root);
+	if (!graph) {
+		std::fprintf(stderr, "%s: no KHR_interactivity graph\n", in.c_str());
+		return false;
 	}
-	const JsonNode *khri = ext->find("KHR_interactivity");
-	if (!khri) {
-		std::fprintf(stderr, "no KHR_interactivity\n");
-		return;
-	}
-	const JsonNode *graphs = khri->find("graphs");
-	if (graphs && graphs->kind == JsonNode::N_ARRAY && !graphs->vals.empty()) {
-		const JsonNode &gg = graphs->vals.back();
-		render_graph(gg);
+	render_graph(*graph);
+	if (lt::out.empty()) {
+		std::fprintf(stderr, "%s: the graph has no nodes array\n", in.c_str());
+		return false;
 	}
 	FILE *o = std::fopen(out.c_str(), "wb");
-	if (o) {
-		std::fwrite(lt::out.data(), 1, lt::out.size(), o);
-		std::fclose(o);
-		std::fprintf(stderr, "wrote %s (%zu bytes)\n", out.c_str(), lt::out.size());
+	if (!o) {
+		std::fprintf(stderr, "cannot write %s\n", out.c_str());
+		return false;
 	}
+	std::fwrite(lt::out.data(), 1, lt::out.size(), o);
+	std::fclose(o);
+	std::fprintf(stderr, "wrote %s (%zu bytes)\n", out.c_str(), lt::out.size());
+	return true;
 }
 
 int main(int argc, char **argv) {
 	if (argc < 2) {
-		std::fprintf(stderr, "usage: vsrel_diagrams <in.vsrel> [out.lottie]\n");
+		std::fprintf(stderr, "usage: vsrel_diagrams <in.vsrel> [out.lot] | vsrel_diagrams --all\n");
 		return 2;
 	}
 	if (std::string_view(argv[1]) == "--all") {
 		std::string dir = "diagrams/";
 		std::filesystem::create_directories(dir);
+		bool ok = true;
 		for (const auto &entry : std::filesystem::directory_iterator("examples")) {
 			std::string nm = entry.path().filename().string();
-			if (nm.size() > 7 && nm.substr(nm.size() - 7) == ".vsrel") {
-				std::string fo = dir + nm.substr(0, nm.size() - 7) + ".lottie";
-				render_file(entry.path().string(), fo);
+			if (nm.size() > 6 && nm.substr(nm.size() - 6) == ".vsrel") {
+				ok &= render_file(entry.path().string(), dir + nm.substr(0, nm.size() - 6) + ".lot");
 			}
 		}
-		std::fprintf(stderr, "wrote %s/*.lottie\n", dir.c_str());
-		return 0;
+		return ok ? 0 : 1;
 	}
-	std::string out = (argc >= 3) ? argv[2] : std::string(argv[1]).substr(0, std::strlen(argv[1]) - 7) + ".lottie";
-	render_file(argv[1], out);
-	return 0;
+	std::string in = argv[1];
+	std::string out = argc >= 3 ? argv[2] : in.substr(0, in.size() - (in.size() > 6 && in.substr(in.size() - 6) == ".vsrel" ? 6 : 0)) + ".lot";
+	return render_file(in, out) ? 0 : 1;
 }
