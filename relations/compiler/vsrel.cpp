@@ -359,9 +359,9 @@ struct GraphB {
 		const bool term = body.find("\"type\":3") != -1 || body.find("VSEKAI_interactivity_relations") != -1;
 		String types = "{\"signature\":\"int\"},{\"signature\":\"float\"},{\"signature\":\"bool\"}" +
 				String(term ? ",{\"signature\":\"custom\",\"extensions\":{\"VSEKAI_interactivity_relations\":{}}}" : "");
-		// float2 and float3 follow, each only when used: their indices are placeholders until now.
+		// float2, float3 and ref follow, each only when used: their indices are placeholders until now.
 		int next = term ? 4 : 3;
-		for (const char *vec : { "float2", "float3" }) {
+		for (const char *vec : { "float2", "float3", "ref" }) {
 			const String mark = String("%") + vec + "%";
 			if (body.find(mark) != -1) {
 				const String index = itos(next++);
@@ -425,41 +425,51 @@ struct Translator {
 	bool has_tick = false;
 	int tick_event = -1; // custom event index of the onTick entry, or -1
 	RBMap<String, int> custom_events; // `on name:` handlers: name -> custom event index
+	// `on name(param type, ...):` handlers: name -> the event's values, in order, each "name" and its type index.
+	RBMap<String, LocalVector<Pair<String, String>>> event_params;
 	bool selects = false; // an `on select` handler uses KHR_node_selectability
-	// A value type by name: a placeholder for float2 and float3 (GraphB::json numbers them).
+	// A value type by name: a placeholder for float2, float3 and ref (GraphB::json numbers them).
 	String type_index(const P &p_name) {
 		const String &t = p_name->t;
 		if (t == "int" || t == "float" || t == "bool") {
 			return itos(t == "int" ? INT : t == "float" ? FLOAT
 														: BOOL);
 		}
-		if (t == "float2" || t == "float3") {
+		if (t == "float2" || t == "float3" || t == "ref") {
 			return "%" + t + "%";
 		}
-		fail(p_name->line, p_name->col, "a type is int, float, bool, float2 or float3");
+		fail(p_name->line, p_name->col, "a type is int, float, bool, float2, float3 or ref");
 	}
 	// A pointer template's {name} parameters as value sockets, each a name in scope.
+	// A pointer template's parameters as value sockets, each a name in scope: [name] an int, {name} a ref
+	// (KHR_interactivity's JSON Pointer Templates). A doubled bracket is a literal bracket.
 	String template_values(const P &p_at, const String &p_template) {
 		String vals;
 		RBMap<String, bool> seen;
 		for (int k = 0; k < p_template.length(); k++) {
-			if (p_template[k] != '{') {
+			const char open = p_template[k];
+			if (open != '[' && open != '{') {
 				continue;
 			}
-			int c = p_template.find_char('}', k);
+			if (k + 1 < p_template.length() && p_template[k + 1] == open) {
+				k++;
+				continue;
+			}
+			int c = p_template.find_char(open == '[' ? ']' : '}', k);
 			if (c == -1) {
-				fail(p_at->line, p_at->col, "a pointer template's { has no }");
+				fail(p_at->line, p_at->col, String("a pointer template's ") + open + " is not closed");
 			}
 			String name = p_template.substr(k + 1, c - k - 1);
-			if (!seen[name]) {
-				seen[name] = true;
-				auto id = memnew(Node);
-				id->k = Node::ID;
-				id->t = name;
-				id->line = p_at->line;
-				id->col = p_at->col;
-				vals += String(vals.is_empty() ? "" : ",") + q(name) + ":" + lookup(id);
+			if (seen.has(name)) {
+				fail(p_at->line, p_at->col, "pointer template parameter " + name + " appears twice");
 			}
+			seen[name] = true;
+			auto id = memnew(Node);
+			id->k = Node::ID;
+			id->t = name;
+			id->line = p_at->line;
+			id->col = p_at->col;
+			vals += String(vals.is_empty() ? "" : ",") + q(name) + ":" + lookup(id);
 			k = c;
 		}
 		return vals;
@@ -562,12 +572,16 @@ struct Translator {
 							"]}}" + (vals.is_empty() ? "" : ",\"values\":{" + vals + "}"));
 			return node_src(n);
 		}
+		if (p_e - p_b == 2 && x->k == Node::ID && x->t == "ref" && p_it[p_b + 1]->k == Node::STR) {
+			// ref "/nodes/5": a reference, a JSON Pointer to a glTF object
+			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":%ref%}";
+		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t != "pair") {
 			// name(a, ...): a KHR math operation on its arguments (sockets a, b, c; select's are condition, a, b)
 			static const char *const calls[][3] = { { "floor", "math/floor", "1" }, { "abs", "math/abs", "1" },
 				{ "pow", "math/pow", "2" }, { "min", "math/min", "2" }, { "max", "math/max", "2" }, { "and", "math/and", "2" },
 				{ "or", "math/or", "2" }, { "not", "math/not", "1" }, { "select", "math/select", "3" },
-				{ "float2", "math/combine2", "2" }, { "float3", "math/combine3", "3" } };
+				{ "float2", "math/combine2", "2" }, { "float3", "math/combine3", "3" }, { "same", "ref/eq", "2" } };
 			for (const auto &c : calls) {
 				if (x->t != c[0]) {
 					continue;
@@ -583,7 +597,7 @@ struct Translator {
 				}
 				return node_src(graph_builder->node(graph_builder->decl(c[1]), ",\"values\":{" + vals + "}"));
 			}
-			fail(x->line, x->col, "'" + x->t + "' is not a relation or a function: floor, abs, pow, min, max, and, or, not, select, float2, float3");
+			fail(x->line, x->col, "'" + x->t + "' is not a relation or a function: floor, abs, pow, min, max, and, or, not, select, float2, float3, same");
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
@@ -804,13 +818,22 @@ struct Translator {
 			}
 			return { sw, ex };
 		}
-		if (it.size() == 2 && is(0, Node::ID, "send") && is(1, Node::ID)) {
-			// send name: the custom event of the `on name:` handler (event/send)
+		if ((it.size() == 2 || (it.size() == 3 && is(2, Node::PARENS))) && is(0, Node::ID, "send") && is(1, Node::ID)) {
+			// send name or send name(a, ...): the custom event of the `on name:` handler, with its values (event/send)
 			const int *e = custom_events.getptr(it[1]->t);
 			if (!e) {
 				fail(it[1]->line, it[1]->col, "'" + it[1]->t + "' has no on " + it[1]->t + ": handler");
 			}
-			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}");
+			const LocalVector<Pair<String, String>> &params = event_params[it[1]->t];
+			const size_t given = it.size() == 3 ? it[2]->kids.size() : 0;
+			if (given != params.size()) {
+				fail(x->line, x->col, it[1]->t + " takes " + itos(params.size()) + " values");
+			}
+			String vals;
+			for (size_t k = 0; k < given; k++) {
+				vals += (k ? "," : "") + q(params[k].first) + ":" + group_expr(it[2]->kids[k]);
+			}
+			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}" + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}"));
 			return { n, { { n, "out" } } };
 		}
 		if (it.size() == 2 && is(0, Node::ID, "wait") && is(1, Node::NUM)) {
@@ -975,12 +998,26 @@ struct Translator {
 				}
 				continue;
 			}
-			if (it.size() != 3 || it[2]->k != Node::BLOCK) {
-				fail(g->line, g->col, "on name: goals");
+			if (!(it.size() == 3 || (it.size() == 4 && it[2]->k == Node::PARENS)) || it.back()->k != Node::BLOCK) {
+				fail(g->line, g->col, "on name: goals, or on name(param type, ...): goals");
 			}
 			if (custom_events.has(it[1]->t) || rels.has(it[1]->t)) {
 				fail(g->line, g->col, "on " + it[1]->t + " is defined twice or names a relation");
 			}
+			LocalVector<Pair<String, String>> params;
+			for (size_t k = 0; it.size() == 4 && k < it[2]->kids.size(); k++) {
+				const auto &p = it[2]->kids[k]->kids;
+				if (p.size() != 2 || p[0]->k != Node::ID || p[1]->k != Node::ID) {
+					fail(it[2]->kids[k]->line, it[2]->kids[k]->col, "a value is a name and a type: digit float");
+				}
+				for (auto &seen : params) {
+					if (seen.first == p[0]->t) {
+						fail(p[0]->line, p[0]->col, "value " + p[0]->t + " is named twice");
+					}
+				}
+				params.push_back({ p[0]->t, type_index(p[1]) });
+			}
+			event_params[it[1]->t] = params;
 			custom_events[it[1]->t] = next_event + (has_tick ? 1 : 0) + (int)custom_events.size();
 		}
 		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
@@ -1115,7 +1152,11 @@ struct Translator {
 		for (int e = 0; e < (int)custom_events.size(); e++) {
 			for (auto &kv : custom_events) {
 				if (kv.value == next_event + (has_tick ? 1 : 0) + e) {
-					all.events.push_back("{\"id\":" + q(kv.key) + "}");
+					String values;
+					for (auto &p : event_params[kv.key]) {
+						values += (values.is_empty() ? "" : ",") + q(p.first) + ":{\"type\":" + p.second + "}";
+					}
+					all.events.push_back("{\"id\":" + q(kv.key) + (values.is_empty() ? String() : ",\"values\":{" + values + "}") + "}");
 				}
 			}
 		}
@@ -1127,11 +1168,18 @@ struct Translator {
 			if (it[1]->t == "select") {
 				selects = true;
 				entry = gb.node(gb.decl("event/onSelect",
-										",\"extension\":\"KHR_node_selectability\",\"outputValueSockets\":{\"selectedNodeIndex\":{\"type\":0},"
-										"\"controllerIndex\":{\"type\":0},\"selectionPoint\":{\"type\":%float3%},\"selectionRayOrigin\":{\"type\":%float3%}}"),
+										",\"extension\":\"KHR_node_selectability\",\"outputValueSockets\":{\"selectedNode\":{\"type\":%ref%},"
+										"\"controllerIndex\":{\"type\":0},\"selectionPoint\":{\"type\":%float3%},\"selectionRayOrigin\":{\"type\":%float3%},"
+										"\"event\":{\"type\":%ref%}}"),
 						",\"configuration\":{\"nodeIndex\":{\"value\":[" + it[2]->t + "]}}");
+				// The node selected, which may be any node in this one's subtree: a ref.
+				scopes.back()["selectedNode"] = "{\"node\":" + itos(entry) + ",\"socket\":\"selectedNode\"}";
 			} else {
 				entry = gb.node(gb.decl("event/receive"), ",\"configuration\":{\"event\":{\"value\":[" + itos(custom_events[it[1]->t]) + "]}}");
+				// The event's values are in scope by name: the receiver's outputs.
+				for (auto &p : event_params[it[1]->t]) {
+					scopes.back()[p.first] = "{\"node\":" + itos(entry) + ",\"socket\":" + q(p.first) + "}";
+				}
 			}
 			auto [h, ex] = goals(it.back());
 			gb.flows[entry]["out"] = h;
