@@ -15,6 +15,8 @@ B=$1
 "$(dirname "$0")/build.sh" "$B" "${FLOWRV_INCLUDE:?set FLOWRV_INCLUDE to hidama-flowrv/include}" "${RVGCC:?set RVGCC to a riscv64 gcc}" "${SLANG_INCLUDE:?set SLANG_INCLUDE to the Slang include directory}" || { echo "relations: the build failed"; exit 1; }
 here=$(cd "$(dirname "$0")/.." && pwd); w=$(mktemp -d); fails=0
 check() { if [ "$1" = ok ]; then echo "  ok: $2"; else echo "  FAIL: $2"; fails=$((fails + 1)); fi; }
+# rejects <message> <command...>: the command fails and says <message>, so a source fails for the reason its check names.
+rejects() { local message=$1 output; shift; output=$("$@" 2>&1) && return 1; grep -qF -- "$message" <<< "$output"; }
 for y in "$here"/examples/*.vsrel; do
 	e=$(basename "$y" .vsrel)
 	"$B/vsrel_to_json" "$y" "$w/$e.json" || { check bad "$e: the shrubbery source reads"; continue; }
@@ -60,38 +62,38 @@ if [ -x "$here/witness/.lake/build/bin/relations_witness" ]; then
 fi
 	# The language restriction: a switch must cover the no-matching case with | else.
 	src="$w/switch.vsrel"
-	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(one)"; echo "  | else: log(other)"; } > "$src"
-	check "$([ "$B/vsrel_to_json" "$src" "$w/switch.json" >/dev/null 2>&1 ] && echo ok)" "switch with | else compiles"
-	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(one)"; } > "$w/switch.noelse.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/switch.noelse.vsrel" "$w/noelse.json" >/dev/null 2>&1 ] || echo ok)" "switch without | else fails"
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; 	echo "  | 1: log(\"one\")"; echo "  | else: log(\"other\")"; } > "$src"
+		check "$("$B/vsrel_to_json" "$src" "$w/switch.json" >/dev/null 2>&1 && echo ok)" "switch with | else compiles"
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; 	echo "  | 1: log(\"one\")"; } > "$w/switch.noelse.vsrel"
+		check "$(rejects "a switch must have | else" "$B/vsrel_to_json" "$w/switch.noelse.vsrel" "$w/noelse.json" && echo ok)" "switch without | else fails"
 # --- distinct names (gate: each must be unique in its scope)
 	# a relation's parameter names must be distinct
-	{ echo "relation f(a, a):"; echo "  conde"; echo "  | a == 1"; echo ""; echo "run (q):"; echo "  f(q)"; } > "$w/dupparam.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/dupparam.vsrel" "$w/dupparam.json" >/dev/null 2>&1 ] || echo ok)" "relation duplicate parameter fails"
+	{ echo "relation f(a, a):"; echo "  conde"; echo "  | a == 1"; echo ""; 	echo "run (q):"; echo "  f(q, q)"; } > "$w/dupparam.vsrel"
+		check "$(rejects "parameter names in a relation must be distinct" "$B/vsrel_to_json" "$w/dupparam.vsrel" "$w/dupparam.json" && echo ok)" "relation duplicate parameter fails"
 	# run's query variable names must be distinct
 	{ echo "relation g(q):"; echo "  q == 1"; echo ""; echo "run (x, x):"; echo "  g(x)"; } > "$w/dupquery.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/dupquery.vsrel" "$w/dupquery.json" >/dev/null 2>&1 ] || echo ok)" "run duplicate query variable fails"
+	check "$(rejects "query variable names in run must be distinct" "$B/vsrel_to_json" "$w/dupquery.vsrel" "$w/dupquery.json" && echo ok)" "run duplicate query variable fails"
 	# a KHR var must be declared once
-	{ echo "on start:"; echo "  var i = 1"; echo "  var i = 2"; echo "  log(i)"; } > "$w/dupvar.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/dupvar.vsrel" "$w/dupvar.json" >/dev/null 2>&1 ] || echo ok)" "var declared twice fails"
+	{ echo "on start:"; echo "  var i = 1"; 	echo "  var i = 2"; echo "  log(\"i = {i}\")"; } > "$w/dupvar.vsrel"
+		check "$(rejects "var i is declared twice" "$B/vsrel_to_json" "$w/dupvar.vsrel" "$w/dupvar.json" && echo ok)" "var declared twice fails"
 	# a fresh name must not shadow a parameter or a KHR var
 	{ echo "relation g(p):"; echo "  conde"; echo "  | fresh (p):"; echo "      g2(p)"; echo ""; echo "relation g2(p):"; echo "  conde"; echo "  | p == 1"; echo ""; echo "run (q):"; echo "  g(q)"; } > "$w/shadowp.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/shadowp.vsrel" "$w/shadowp.json" >/dev/null 2>&1 ] || echo ok)" "fresh shadowing a parameter fails"
-	{ echo "on start:"; echo "  var i = 1"; echo "  conde"; echo "  | fresh (i):"; echo "      log(i)"; } > "$w/shadowv.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/shadowv.vsrel" "$w/shadowv.json" >/dev/null 2>&1 ] || echo ok)" "fresh shadowing a KHR var fails"
+	check "$(rejects "fresh variable p shadows a parameter or KHR variable" "$B/vsrel_to_json" "$w/shadowp.vsrel" "$w/shadowp.json" && echo ok)" "fresh shadowing a parameter fails"
+	{ echo "on start:"; echo "  var i = 1"; echo "  conde"; 	echo "  | fresh (i):"; echo "      log(\"i = {i}\")"; } > "$w/shadowv.vsrel"
+		check "$(rejects "fresh variable i shadows a parameter or KHR variable" "$B/vsrel_to_json" "$w/shadowv.vsrel" "$w/shadowv.json" && echo ok)" "fresh shadowing a KHR var fails"
 	# a switch case label must be distinct
-	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(a)"; echo "  | 1: log(b)"; echo "  | else: log(c)"; } > "$w/dupcase.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/dupcase.vsrel" "$w/dupcase.json" >/dev/null 2>&1 ] || echo ok)" "switch duplicate case label fails"
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; 	echo "  | 1: log(\"a\")"; echo "  | 1: log(\"b\")"; echo "  | else: log(\"c\")"; } > "$w/dupcase.vsrel"
+		check "$(rejects "case 1 is defined twice" "$B/vsrel_to_json" "$w/dupcase.vsrel" "$w/dupcase.json" && echo ok)" "switch duplicate case label fails"
 	# a switch may have at most one else
-	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; echo "  | 1: log(a)"; echo "  | else: log(b)"; echo "  | else: log(c)"; } > "$w/dupelse.vsrel"
-	check "$([ "$B/vsrel_to_json" "$w/dupelse.vsrel" "$w/dupelse.json" >/dev/null 2>&1 ] || echo ok)" "switch two | else fails"
+	{ echo "on start:"; echo "  var i = 1"; echo "  switch i"; 	echo "  | 1: log(\"a\")"; echo "  | else: log(\"b\")"; echo "  | else: log(\"c\")"; } > "$w/dupelse.vsrel"
+		check "$(rejects "a switch has at most one else" "$B/vsrel_to_json" "$w/dupelse.vsrel" "$w/dupelse.json" && echo ok)" "switch two | else fails"
 	# Purity: a relation must be pure (no side effects), since every relation is tabled.
 	{ echo "relation g(a):"; echo "  conde"; echo "  | log(\"x\")"; echo ""; echo "run (q):"; echo "  g(q)"; } > "$w/impure.vsrel"
 	"$B/vsrel_to_json" "$w/impure.vsrel" "$w/impure.json" >/dev/null 2>&1
-	check "$([ "$B/vkrc" "$w/impure.json" "$w/impure.vkr" >/dev/null 2>&1 ] || echo ok)" "a relation reaching log() is rejected (purity)"
+	check "$(rejects "a relation must be pure" "$B/vkrc" "$w/impure.json" "$w/impure.vkr" && echo ok)" "a relation reaching log() is rejected (purity)"
 	# And a pure relation must pass.
 	{ echo "relation g(a):"; echo "  conde"; echo "  | a == 1"; echo ""; echo "run (q):"; echo "  g(q)"; } > "$w/pure.vsrel"
 	"$B/vsrel_to_json" "$w/pure.vsrel" "$w/pure.json" >/dev/null 2>&1
-	check "$([ "$B/vkrc" "$w/pure.json" "$w/pure.vkr" >/dev/null 2>&1 ] && echo ok)" "a pure relation compiles"
+	check "$("$B/vkrc" "$w/pure.json" "$w/pure.vkr" >/dev/null 2>&1 && echo ok)" "a pure relation compiles"
 rm -rf "$w"
 [ $fails = 0 ] && echo "relations: all checks passed" || { echo "relations: $fails failed"; exit 1; }
