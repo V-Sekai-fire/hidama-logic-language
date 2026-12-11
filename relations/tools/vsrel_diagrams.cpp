@@ -315,11 +315,15 @@ static std::string transform(double p_x, double p_y, const std::string &p_opacit
 struct Composition {
 	double width = 0, height = 0, frames = 0;
 	std::vector<std::string> layers; // bottom first
+	// While set, layers are the run's (class "run"): what changes as the graph runs, apart from the graph drawn
+	// once, so a viewer can draw the graph once and only these per frame.
+	bool run = false;
+	std::string cls() const { return run ? ",\"cl\":\"run\"" : ""; }
 	// p_fade_from < 0: always shown.
 	void shapes(const std::string &p_name, double p_fade_from, double p_fade_to, const std::string &p_shapes) {
 		std::string opacity = p_fade_from < 0 ? fixed("100") : ramp(p_fade_from, p_fade_to);
 		layers.push_back("{\"ddd\":0,\"ty\":4,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(0, 0, opacity) +
-				",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
+				cls() + ",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
 	}
 	// p_justify: 0 left, 1 right, 2 center. The position is the first baseline's anchor.
 	void text(const std::string &p_name, double p_x, double p_y, double p_fade_from, const std::string &p_text, double p_size,
@@ -339,19 +343,19 @@ struct Composition {
 					"]},\"t\":" + num(v.first) + "}";
 		}
 		layers.push_back("{\"ddd\":0,\"ty\":5,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" +
-				transform(p_x, p_y, ramp(p_fade_from, p_fade_from + 14)) + ",\"ao\":0,\"t\":{\"d\":{\"k\":[" + keys +
+				transform(p_x, p_y, ramp(p_fade_from, p_fade_from + 14)) + cls() + ",\"ao\":0,\"t\":{\"d\":{\"k\":[" + keys +
 				"]},\"p\":{},\"m\":{\"g\":1,\"a\":" + fixed(vec2(0, 0)) + "},\"a\":[]},\"ip\":0,\"op\":" + num(frames) +
 				",\"st\":0,\"bm\":0");
 	}
 	void shapes_with(const std::string &p_name, const std::string &p_opacity, const std::string &p_shapes) {
 		layers.push_back("{\"ddd\":0,\"ty\":4,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(0, 0, p_opacity) +
-				",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
+				cls() + ",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
 	}
 	// p_font: 0 Sans, 1 SansBold, 2 Mono.
 	void text_with(const std::string &p_name, double p_x, double p_y, const std::string &p_opacity, const std::string &p_text,
 			double p_size, unsigned p_rgb, int p_justify, int p_font = 0) {
 		layers.push_back("{\"ddd\":0,\"ty\":5,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(p_x, p_y, p_opacity) +
-				",\"ao\":0,\"t\":{\"d\":{\"k\":[{\"s\":{\"s\":" + num(p_size) + ",\"f\":" +
+				cls() + ",\"ao\":0,\"t\":{\"d\":{\"k\":[{\"s\":{\"s\":" + num(p_size) + ",\"f\":" +
 				std::string(p_font == 1 ? "\"SansBold\"" : p_font == 2 ? "\"Mono\""
 																	   : "\"Sans\"") +
 				",\"t\":" + quote(p_text) +
@@ -572,12 +576,21 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			const JsonNode *value = cfg->vals[k].find("value");
 			std::string text = value ? value_text(*value) : std::string();
 			const std::string &key = cfg->keys[k];
-			if ((key == "variable" || key == "variables") && value && value->kind == JsonNode::N_ARRAY && variables) {
+			// Variables and custom events are indices into the graph's arrays: show the name each one stands for (its
+			// name, else its id), then the index and a variable's type.
+			const JsonNode *table = key == "variable" || key == "variables" ? variables : key == "event" ? g.find("events")
+																										 : nullptr;
+			if (table && value && value->kind == JsonNode::N_ARRAY) {
 				text.clear();
 				for (const JsonNode &x : value->vals) {
-					size_t vi = x.kind == JsonNode::N_NUM ? (size_t)x.num : variables->vals.size();
-					std::string type = vi < variables->vals.size() ? signature(variables->vals[vi].find("type")) : std::string();
-					text += (text.empty() ? "" : ", ") + std::to_string(vi) + (type.empty() ? "" : " (" + type + ")");
+					size_t vi = x.kind == JsonNode::N_NUM ? (size_t)x.num : table->vals.size();
+					const JsonNode *entry = vi < table->vals.size() ? &table->vals[vi] : nullptr;
+					const JsonNode *name = entry ? entry->find("name") : nullptr;
+					name = name && name->kind == JsonNode::N_STR ? name : entry ? entry->find("id")
+																				: nullptr;
+					std::string type = table == variables && entry ? signature(entry->find("type")) : std::string();
+					text += (text.empty() ? "" : ", ") + (name && name->kind == JsonNode::N_STR ? name->text + " " : std::string()) + "(#" +
+							std::to_string(vi) + (type.empty() ? "" : ", " + type) + ")";
 				}
 			}
 			b[i].config.push_back(key + ": " + text);
@@ -1391,6 +1404,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	}
 	// The run: each step outlines its node in green, and each flow taken draws itself along its wire.
+	c.run = true;
 	for (size_t k = 0; k < hops.size(); ++k) {
 		const kd::Wire &w = wires[hops[k].wire];
 		const kd::Pin &from = b[w.from].out[w.from_pin], &to = b[w.to].in[w.to_pin];
@@ -1403,6 +1417,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		c.shapes_with("running " + std::to_string(k), blink(steps[k].t, steps[k].t + STEP),
 				group(rect(n.x + n.w / 2, n.y + n.h / 2, n.w + 6, n.h + 6, 8) + "," + stroke(ACTIVE, 3, 2)));
 	}
+	c.run = false;
 	// Debugging panels above the graph, which stays stateless: Variables (each variable's value, changing as the run
 	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right.
 	double panel_top = PANELS_TOP;
@@ -1421,7 +1436,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		for (size_t k = 0; k < watch.size(); ++k) {
 			double y = panel_top + 46 + k * LOGROW;
 			c.text("variable " + std::to_string(k), 44, y, 2, variable_name(k), 14, LOG_DIM, 0, 2);
+			c.run = true;
 			c.text_keys("value " + std::to_string(k), 44 + kd::text_width(variable_name(k), 14) * 1.1 + 16, y, 2, watch[k], 14, LOG_TEXT, 0, 2);
+			c.run = false;
 		}
 	}
 	if (!said.empty()) {
@@ -1430,7 +1447,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		c.text("log title", log_x + 14, panel_top + 24, 2, "Log", 14, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < said.size(); ++k) {
 			double t = said[k].t;
+			c.run = true;
 			c.text_with("log " + std::to_string(k), log_x + 14, panel_top + 46 + k * LOGROW, ramp(t, t + 6), said[k].text, 14, LOG_TEXT, 0, 2);
+			c.run = false;
 		}
 	}
 	c.text("title", 30, 44, 0, p_title, 22, INK, 0, 1);
