@@ -79,6 +79,14 @@ jobs:
             -I"$RUNNER_TEMP/slang/include" -DVKR_NATIVE relations/runtime/vkr_runtime.cpp -o vkr_native
           relations/tests/fzn_tests.sh "$PWD"
 
+      - name: Check that the shrubbery lexer written in vsrel gives the C++ lexer's tokens
+        run: |
+          for f in relations/examples/*.vsrel relations/models/*/*.vsrel relations/std/*.vsrel; do
+            ./vsrel_to_json --tokens "$f" want.sexp
+            python3 relations/tests/shrubbery_lex.py ./vsrel_to_json ./vkrc ./vkr_native relations/std/shrubbery.vsrel "$f" > got.sexp
+            cmp want.sexp got.sexp
+          done
+
       - name: clang-format 19 changes no C or C++ file
         run: |
           sudo apt-get install -y clang-format-19
