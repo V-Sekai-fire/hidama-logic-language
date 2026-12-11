@@ -40,14 +40,15 @@ static unsigned char *vkr_program;
 static usize vkr_program_bytes; /* the native build reads a program of any size */
 #define VKR_PROGRAM_BYTES vkr_program_bytes
 /* The native build plays the host: it prints each tick's text and feeds the next tick's times. */
+#define TICKS_PER_SECOND 64u /* the 64 Hz tick rate; one model second = 64 ticks */
 static long native_ticks, native_tick;
 static long tick_call(const char *p_out, usize p_outlen, unsigned char *p_in, usize p_incap) {
 	fwrite(p_out, 1, p_outlen, stdout);
 	if (native_tick >= native_ticks || p_incap < 16) {
 		return -1;
 	}
-	double t = native_tick / 64.0;
-	double dt = native_tick == 0 ? __builtin_nan("") : 1.0 / 64.0;
+	double t = native_tick / (double)TICKS_PER_SECOND;
+	double dt = native_tick == 0 ? __builtin_nan("") : 1.0 / TICKS_PER_SECOND;
 	__builtin_memcpy(p_in, &t, 8);
 	__builtin_memcpy(p_in + 8, &dt, 8);
 	native_tick++;
