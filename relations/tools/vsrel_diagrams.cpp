@@ -860,16 +860,26 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 		return literal(v->find("value"), kind_of(signature(v->find("type"))));
 	};
-	// A pointer template with its {parameters} filled from the node's inputs: an int as itself, a ref by its last
-	// segment (/materials/4 fills {materialRef} with 4).
+	// A pointer template with its parameters filled from the node's inputs: [name] an int as itself, {name} a ref by its
+	// last segment (/materials/4 fills {materialRef} with 4).
 	auto pointer_path = [&](int p_node) {
 		const JsonNode *templ = config_values(p_node, "pointer");
 		std::string text = templ && !templ->vals.empty() ? templ->vals[0].text : std::string(), path;
 		for (size_t k = 0; k < text.size(); ++k) {
-			size_t close = text[k] == '{' ? text.find('}', k) : std::string::npos;
-			if (close == std::string::npos) {
-				path += text[k];
+			const char open = text[k];
+			if (open != '[' && open != '{') {
+				path += open;
 				continue;
+			}
+			if (k + 1 < text.size() && text[k + 1] == open) { // a doubled bracket is a literal one
+				path += open;
+				++k;
+				continue;
+			}
+			size_t close = text.find(open == '[' ? ']' : '}', k);
+			if (close == std::string::npos) {
+				path += text.substr(k);
+				break;
 			}
 			Value p = input(p_node, text.substr(k + 1, close - k - 1));
 			path += p.kind == 6 ? p.ref.substr(p.ref.rfind('/') + 1) : std::to_string((long long)p.v);
@@ -1219,14 +1229,31 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	}
 	drain();
+	// A selection reaches the selected node first, then each of its ancestors (KHR_node_selectability's propagation);
+	// at each, its event/onSelect nodes run in the order of the graph, with the selected node as selectedNode.
+	std::vector<int> parent;
+	const JsonNode *gltf_nodes = document ? document->find("nodes") : nullptr;
+	for (size_t i = 0; gltf_nodes && i < gltf_nodes->vals.size(); ++i) {
+		parent.resize(std::max(parent.size(), i + 1), -1);
+		const JsonNode *children = gltf_nodes->vals[i].find("children");
+		for (size_t k = 0; children && k < children->vals.size(); ++k) {
+			size_t child = (size_t)children->vals[k].num;
+			parent.resize(std::max(parent.size(), child + 1), -1);
+			parent[child] = (int)i;
+		}
+	}
 	for (int selected : selections) {
-		for (int n = 0; n < N; ++n) {
-			if (b[n].op == "event/onSelect" && (int)config_number(n, "nodeIndex", -1) == selected) {
-				Value index;
-				index.v = selected;
-				fired[n] = { { "selectedNodeIndex", index } };
-				run(n);
-				drain();
+		Value selected_node;
+		selected_node.kind = 6;
+		selected_node.ref = "/nodes/" + std::to_string(selected);
+		Value controller;
+		for (int at = selected, hops = 0; at >= 0 && hops < 1000; at = at < (int)parent.size() ? parent[at] : -1, ++hops) {
+			for (int n = 0; n < N; ++n) {
+				if (b[n].op == "event/onSelect" && (int)config_number(n, "nodeIndex", -1) == at) {
+					fired[n] = { { "selectedNode", selected_node }, { "controllerIndex", controller } };
+					run(n);
+					drain();
+				}
 			}
 		}
 	}
