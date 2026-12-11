@@ -567,6 +567,9 @@ struct Translator {
 					",\"configuration\":{\"variable\":{\"value\":[" + itos(*v) + "]}}");
 			return "{\"node\":" + itos(n) + "}";
 		}
+		if (rels.has(p_id->t) || custom_events.has(p_id->t)) {
+			fail(p_id->line, p_id->col, "'" + p_id->t + "' is a " + (rels.has(p_id->t) ? "relation" : "custom event") + ", called as a goal, not a value");
+		}
 		fail(p_id->line, p_id->col, "'" + p_id->t + "' is not a parameter, fresh variable or variable in scope");
 	}
 	static String lit(Ty p_t, const String &p_v) {
@@ -628,6 +631,9 @@ struct Translator {
 				fail(p_at->line, p_at->col, p_name + " holds " + itos(std_literals[p_name]) + " numbers");
 			}
 			return "{\"value\":[" + items + "],\"type\":%" + p_name + "%}";
+		}
+		if (rels.has(p_name) || custom_events.has(p_name)) {
+			fail(p_at->line, p_at->col, "'" + p_name + "' is a " + (rels.has(p_name) ? "relation" : "custom event") + ": call it as a goal, not in a value");
 		}
 		String op;
 		LocalVector<String> names;
@@ -789,6 +795,21 @@ struct Translator {
 		}
 		return { head, ex };
 	}
+	// name(a, ...) as a goal, when name is a custom event (an `on name:` handler): event/send with its values.
+	Pair<int, Exits> send_event(const P &p_name, const P &p_args) {
+		const int e = custom_events[p_name->t];
+		const LocalVector<Pair<String, String>> &params = event_params[p_name->t];
+		if (p_args->kids.size() != params.size()) {
+			fail(p_name->line, p_name->col, p_name->t + " takes " + itos(params.size()) + " values");
+		}
+		String vals;
+		for (size_t k = 0; k < params.size(); k++) {
+			vals += (k ? "," : "") + q(params[k].first) + ":" + group_expr(p_args->kids[k]);
+		}
+		int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(e) + "]}}" + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}"));
+		return { n, { { n, "out" } } };
+	}
+
 	Pair<int, Exits> goal(const P &p_g) {
 		auto &it = p_g->kids;
 		const P &x = it[0];
@@ -964,24 +985,6 @@ struct Translator {
 			}
 			return { sw, ex };
 		}
-		if ((it.size() == 2 || (it.size() == 3 && is(2, Node::PARENS))) && word(it, 0, "event/send") && is(1, Node::ID)) {
-			// send name or send name(a, ...): the custom event of the `on name:` handler, with its values (event/send)
-			const int *e = custom_events.getptr(it[1]->t);
-			if (!e) {
-				fail(it[1]->line, it[1]->col, "'" + it[1]->t + "' has no on " + it[1]->t + ": handler");
-			}
-			const LocalVector<Pair<String, String>> &params = event_params[it[1]->t];
-			const size_t given = it.size() == 3 ? it[2]->kids.size() : 0;
-			if (given != params.size()) {
-				fail(x->line, x->col, it[1]->t + " takes " + itos(params.size()) + " values");
-			}
-			String vals;
-			for (size_t k = 0; k < given; k++) {
-				vals += (k ? "," : "") + q(params[k].first) + ":" + group_expr(it[2]->kids[k]);
-			}
-			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}" + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}"));
-			return { n, { { n, "out" } } };
-		}
 		if (it.size() == 2 && word(it, 0, "flow/setDelay") && is(1, Node::NUM)) {
 			// delay seconds: the goals after it run when the delay is done (flow/setDelay)
 			String seconds = it[1]->t.find_char('.') == -1 ? it[1]->t + ".0" : it[1]->t;
@@ -1030,9 +1033,18 @@ struct Translator {
 			return { n, { { n, "out" } } };
 		}
 		if (it.size() == 2 && is(0, Node::ID) && is(1, Node::PARENS)) {
+			// One namespace: name(a, ...) as a goal applies a relation or sends a custom event.
 			const RelInfo *r = rels.getptr(x->t);
+			if (!r && custom_events.has(x->t)) {
+				return send_event(x, it[1]);
+			}
 			if (!r) {
-				fail(x->line, x->col, "'" + x->t + "' is not a relation");
+				for (const auto &entry : std_ops) {
+					if (entry.first == x->t || entry.first.substr(entry.first.find_char('/') + 1) == x->t) {
+						fail(x->line, x->col, "'" + x->t + "' is an operation, which gives a value: write it where a value goes");
+					}
+				}
+				fail(x->line, x->col, "'" + x->t + "' is not a relation or an event (on " + x->t + ":); a goal calls one of those");
 			}
 			if (it[1]->kids.size() != r->params.size()) {
 				fail(x->line, x->col, x->t + " takes " + itos(r->params.size()) + " arguments");
@@ -1046,7 +1058,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, let, sequence, branch, log(...), name(...), v := e, send name(...), delay seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, let, sequence, branch, log(...), name(...), v := e, delay seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
@@ -1123,6 +1135,9 @@ struct Translator {
 				if (rels.has(it[k + 1]->t)) {
 					fail(g->line, g->col, "relation " + it[k + 1]->t + " is defined twice");
 				}
+				if (top_lets.has(it[k + 1]->t)) {
+					fail(g->line, g->col, "relation " + it[k + 1]->t + " has the name of a let: one name, one meaning");
+				}
 				rels[it[k + 1]->t] = ri;
 			}
 			if (it[k]->k == Node::ID && it[k]->t == "on" && it.size() > k + 1 &&
@@ -1170,6 +1185,9 @@ struct Translator {
 				params.push_back({ p[0]->t, type_index(p[1]) });
 			}
 			event_params[it[1]->t] = params;
+			if (top_lets.has(it[1]->t)) {
+				fail(g->line, g->col, "on " + it[1]->t + " has the name of a let: one name, one meaning");
+			}
 			custom_events[it[1]->t] = next_event + (int)custom_events.size();
 		}
 		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
@@ -1258,6 +1276,9 @@ struct Translator {
 						}
 						if (khr_vars.has(v[1]->t)) {
 							fail(gg->line, gg->col, "var " + v[1]->t + " is declared twice");
+						}
+						if (rels.has(v[1]->t) || custom_events.has(v[1]->t) || top_lets.has(v[1]->t)) {
+							fail(gg->line, gg->col, "var " + v[1]->t + " has the name of a relation, an event or a let: one name, one meaning");
 						}
 						khr_vars[v[1]->t] = (int)gb.variables.size();
 						gb.variables.push_back("{\"name\":" + q(v[1]->t) + ",\"type\":" + itos(t) + ",\"value\":[" + val->t + "]}");
