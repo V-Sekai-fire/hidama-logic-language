@@ -576,11 +576,12 @@ struct Translator {
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":%ref%}";
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t != "pair") {
-			// name(a, ...): a KHR math operation on its arguments (sockets a, b, c; select's are condition, a, b)
+			// name(a, ...): the KHR_interactivity operation of that name on its arguments (math/name, and ref/eq as ref_eq;
+			// sockets a, b, c; select's are condition, a, b)
 			static const char *const calls[][3] = { { "floor", "math/floor", "1" }, { "abs", "math/abs", "1" },
 				{ "pow", "math/pow", "2" }, { "min", "math/min", "2" }, { "max", "math/max", "2" }, { "and", "math/and", "2" },
 				{ "or", "math/or", "2" }, { "not", "math/not", "1" }, { "select", "math/select", "3" },
-				{ "float2", "math/combine2", "2" }, { "float3", "math/combine3", "3" }, { "same", "ref/eq", "2" } };
+				{ "combine2", "math/combine2", "2" }, { "combine3", "math/combine3", "3" }, { "ref_eq", "ref/eq", "2" } };
 			for (const auto &c : calls) {
 				if (x->t != c[0]) {
 					continue;
@@ -596,7 +597,7 @@ struct Translator {
 				}
 				return node_src(graph_builder->node(graph_builder->decl(c[1]), ",\"values\":{" + vals + "}"));
 			}
-			fail(x->line, x->col, "'" + x->t + "' is not a relation or a function: floor, abs, pow, min, max, and, or, not, select, float2, float3, same");
+			fail(x->line, x->col, "'" + x->t + "' is not a relation or a function: floor, abs, pow, min, max, and, or, not, select, combine2, combine3, ref_eq");
 		}
 		if (p_e - p_b == 2 && x->k == Node::ID && p_it[p_b + 1]->k == Node::PARENS && x->t == "pair") {
 			if (p_it[p_b + 1]->kids.size() != 2) {
