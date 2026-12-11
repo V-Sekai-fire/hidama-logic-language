@@ -488,16 +488,43 @@ struct Translator {
 	// with the shrubbery reader from its `operation category/name(socket, ...)` groups.
 	LocalVector<Pair<String, LocalVector<String>>> std_ops;
 	RBMap<String, int> std_literals; // `literal type(n, ...)`: a type written as its numbers, and how many
+	// `statement word category/name` and `prefix word category/name` (or `prefix word type`): word -> what it writes.
+	RBMap<String, String> std_statements, std_prefixes, std_handlers; // and `handler word event/op` (on word:)
+	// Whether item p_k of p_items is the word the standard library gives the operation p_op, as a statement or a prefix.
+	bool word_in(const RBMap<String, String> &p_words, const LocalVector<P> &p_items, size_t p_k, const char *p_op) {
+		if (p_k >= p_items.size() || p_items[p_k]->k != Node::ID) {
+			return false;
+		}
+		const String *op = p_words.getptr(p_items[p_k]->t);
+		return op && *op == p_op;
+	}
+	bool word(const LocalVector<P> &p_items, size_t p_k, const char *p_op) { return word_in(std_statements, p_items, p_k, p_op); }
+	bool prefix(const LocalVector<P> &p_items, size_t p_k, const char *p_op) { return word_in(std_prefixes, p_items, p_k, p_op); }
+	// Whether a node is the word the standard library gives the event p_op after `on` (on start:, on tick:, on select n:).
+	bool handler(const P &p_word, const char *p_op) {
+		const String *op = p_word->k == Node::ID ? std_handlers.getptr(p_word->t) : nullptr;
+		return op && *op == p_op;
+	}
 	void read_std() {
 		Reader reader(String((const char *)interactivity_vsrel, (int)interactivity_vsrel_len));
 		for (auto &g : reader.document()) {
 			auto &k = g->kids;
+			if ((k[0]->t == "statement" || k[0]->t == "prefix" || k[0]->t == "handler") && k.size() >= 3 && k[1]->k == Node::ID) {
+				// statement word category/name, prefix word category/name or prefix word type
+				String op = k[2]->t;
+				for (size_t j = 3; j + 1 < k.size() && k[j]->t == "/"; j += 2) {
+					op += "/" + k[j + 1]->t;
+				}
+				(k[0]->t == "statement" ? std_statements : k[0]->t == "prefix" ? std_prefixes
+																			   : std_handlers)[k[1]->t] = op;
+				continue;
+			}
 			if (k.size() == 3 && k[0]->t == "literal" && k[2]->k == Node::PARENS) {
 				std_literals[k[1]->t] = (int)k[2]->kids.size();
 				continue;
 			}
 			if (k.size() != 5 || k[0]->t != "operation" || k[2]->t != "/" || k[4]->k != Node::PARENS) {
-				fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...) or literal type(n, ...)");
+				fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...), literal type(n, ...), statement word op or prefix word op");
 			}
 			LocalVector<String> sockets;
 			for (auto &socket : k[4]->kids) {
@@ -676,7 +703,7 @@ struct Translator {
 			// a symbol is an inline value of the term type: its name, a JSON string
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":" + itos(TERM) + "}";
 		}
-		if (p_e - p_b == 3 && x->k == Node::ID && x->t == "pointer" && p_it[p_b + 1]->k == Node::ID && p_it[p_b + 2]->k == Node::STR) {
+		if (p_e - p_b == 3 && prefix(p_it, p_b, "pointer/get") && p_it[p_b + 1]->k == Node::ID && p_it[p_b + 2]->k == Node::STR) {
 			// pointer type "/nodes/{n}/translation": a glTF property's value (pointer/get)
 			const String &templ = p_it[p_b + 2]->t;
 			String vals = template_values(x, templ);
@@ -685,7 +712,7 @@ struct Translator {
 							"]}}" + (vals.is_empty() ? "" : ",\"values\":{" + vals + "}"));
 			return node_src(n);
 		}
-		if (p_e - p_b == 2 && x->k == Node::ID && x->t == "ref" && p_it[p_b + 1]->k == Node::STR) {
+		if (p_e - p_b == 2 && prefix(p_it, p_b, "ref") && p_it[p_b + 1]->k == Node::STR) {
 			// ref "/nodes/5": a reference, a JSON Pointer to a glTF object
 			return "{\"value\":[" + q(p_it[p_b + 1]->t) + "],\"type\":%ref%}";
 		}
@@ -769,7 +796,7 @@ struct Translator {
 			return p_k < it.size() && it[p_k]->k == p_kind && (!p_t || it[p_k]->t == p_t);
 		};
 		// a == b (keywords first: `branch a == b`, `while a == b` and `switch` are not guards)
-		const bool keyword = x->k == Node::ID && (x->t == "branch" || x->t == "while" || x->t == "switch");
+		const bool keyword = word(it, 0, "flow/branch") || word(it, 0, "flow/while") || word(it, 0, "flow/switch");
 		if (!keyword) {
 			for (size_t k = 1; k + 1 < it.size(); k++) {
 				if (it[k]->k == Node::OP && it[k]->t == "==") {
@@ -844,7 +871,7 @@ struct Translator {
 			scopes.back()[it[1]->t] = expr(it, 3, it.size());
 			return { -1, {} };
 		}
-		if (it.size() == 2 && is(0, Node::ID, "sequence") && is(1, Node::ALTS)) {
+		if (it.size() == 2 && word(it, 0, "flow/sequence") && is(1, Node::ALTS)) {
 			// sequence | goals | goals ...: flow/sequence runs each arm in turn; the goals after it follow the last arm
 			int sq = graph_builder->node(graph_builder->decl("flow/sequence"));
 			Exits ex;
@@ -860,7 +887,7 @@ struct Translator {
 			}
 			return { sq, ex };
 		}
-		if (is(0, Node::ID, "branch")) {
+		if (word(it, 0, "flow/branch")) {
 			if (it.back()->k != Node::ALTS || it.back()->kids.is_empty() || it.back()->kids.size() > 2) {
 				fail(x->line, x->col, "branch condition | true | false");
 			}
@@ -878,7 +905,7 @@ struct Translator {
 			}
 			return { br, ex };
 		}
-		if (is(0, Node::ID, "while")) {
+		if (word(it, 0, "flow/while")) {
 			if (it.size() < 3 || it.back()->k != Node::BLOCK) {
 				fail(x->line, x->col, "while condition: goals");
 			}
@@ -889,7 +916,7 @@ struct Translator {
 			graph_builder->flows[w]["loopBody"] = h;
 			return { w, { { w, "completed" } } };
 		}
-		if (is(0, Node::ID, "switch")) {
+		if (word(it, 0, "flow/switch")) {
 			if (it.size() < 3 || it.back()->k != Node::ALTS) {
 				fail(x->line, x->col, "switch value | case: goals | else: goals");
 			}
@@ -937,7 +964,7 @@ struct Translator {
 			}
 			return { sw, ex };
 		}
-		if ((it.size() == 2 || (it.size() == 3 && is(2, Node::PARENS))) && is(0, Node::ID, "send") && is(1, Node::ID)) {
+		if ((it.size() == 2 || (it.size() == 3 && is(2, Node::PARENS))) && word(it, 0, "event/send") && is(1, Node::ID)) {
 			// send name or send name(a, ...): the custom event of the `on name:` handler, with its values (event/send)
 			const int *e = custom_events.getptr(it[1]->t);
 			if (!e) {
@@ -955,13 +982,13 @@ struct Translator {
 			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}" + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}"));
 			return { n, { { n, "out" } } };
 		}
-		if (it.size() == 2 && is(0, Node::ID, "delay") && is(1, Node::NUM)) {
+		if (it.size() == 2 && word(it, 0, "flow/setDelay") && is(1, Node::NUM)) {
 			// delay seconds: the goals after it run when the delay is done (flow/setDelay)
 			String seconds = it[1]->t.find_char('.') == -1 ? it[1]->t + ".0" : it[1]->t;
 			int n = graph_builder->node(graph_builder->decl("flow/setDelay"), ",\"values\":{\"duration\":" + lit(FLOAT, seconds) + "}");
 			return { n, { { n, "done" } } };
 		}
-		if (it.size() >= 5 && is(0, Node::ID, "pointer") && is(1, Node::ID) && is(2, Node::STR) && is(3, Node::OP, ":=")) {
+		if (it.size() >= 5 && word(it, 0, "pointer/set") && is(1, Node::ID) && is(2, Node::STR) && is(3, Node::OP, ":=")) {
 			// pointer type "/materials/{m}/...": write a glTF property (pointer/set)
 			const String &templ = it[2]->t;
 			String vals = template_values(x, templ);
@@ -971,7 +998,7 @@ struct Translator {
 							"]}},\"values\":{" + vals + (vals.is_empty() ? "" : ",") + "\"value\":" + e + "}");
 			return { n, { { n, "out" } } };
 		}
-		if (it.size() == 2 && is(0, Node::ID, "log") && is(1, Node::PARENS)) {
+		if (it.size() == 2 && word(it, 0, "debug/log") && is(1, Node::PARENS)) {
 			if (it[1]->kids.size() != 1 || it[1]->kids[0]->kids.size() != 1 || it[1]->kids[0]->kids[0]->k != Node::STR) {
 				fail(x->line, x->col, "log(\"text {name}\")");
 			}
@@ -1099,7 +1126,7 @@ struct Translator {
 				rels[it[k + 1]->t] = ri;
 			}
 			if (it[k]->k == Node::ID && it[k]->t == "on" && it.size() > k + 1 &&
-					it[k + 1]->k == Node::ID && it[k + 1]->t == "tick") {
+					handler(it[k + 1], "event/onTick")) {
 				if (has_tick) {
 					fail(g->line, g->col, "a file has at most one on tick");
 				}
@@ -1113,11 +1140,11 @@ struct Translator {
 		for (auto &g : p_doc) {
 			auto &it = g->kids;
 			if (it.size() < 3 || it[0]->k != Node::ID || it[0]->t != "on" || it[1]->k != Node::ID ||
-					it[1]->t == "start" || it[1]->t == "tick") {
+					handler(it[1], "event/onStart") || handler(it[1], "event/onTick")) {
 				continue;
 			}
 			handlers.push_back(g);
-			if (it[1]->t == "select") {
+			if (handler(it[1], "event/onSelect")) {
 				if (it.size() != 4 || it[2]->k != Node::NUM || it[3]->k != Node::BLOCK) {
 					fail(g->line, g->col, "on select node: goals");
 				}
@@ -1173,12 +1200,11 @@ struct Translator {
 				(void)ex;
 				continue;
 			}
-			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && it[1]->k == Node::ID && it[1]->t != "start" &&
-					it[1]->t != "tick") {
+			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && !handler(it[1], "event/onStart") &&
+					!handler(it[1], "event/onTick")) {
 				continue; // a handler: compiled after on start, which declares the variables
 			}
-			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && it[1]->k == Node::ID &&
-					it[1]->t == "tick") {
+			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && handler(it[1], "event/onTick")) {
 				if (it.size() != 3 || it[2]->k != Node::BLOCK) {
 					fail(head->line, head->col, "on tick: goals");
 				}
@@ -1212,7 +1238,7 @@ struct Translator {
 					}
 					body = it[a + 1];
 				} else {
-					if (it.size() != 3 || it[1]->k != Node::ID || it[1]->t != "start" || it[2]->k != Node::BLOCK) {
+					if (it.size() != 3 || !handler(it[1], "event/onStart") || it[2]->k != Node::BLOCK) {
 						fail(head->line, head->col, "on start: goals");
 					}
 					answers = 1;
@@ -1292,7 +1318,7 @@ struct Translator {
 			GraphB &gb = all;
 			begin_scope();
 			int entry;
-			if (it[1]->t == "select") {
+			if (handler(it[1], "event/onSelect")) {
 				selects = true;
 				entry = gb.node(gb.decl("event/onSelect",
 										",\"extension\":\"KHR_node_selectability\",\"outputValueSockets\":{\"selectedNode\":{\"type\":%ref%},"

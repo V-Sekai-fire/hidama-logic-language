@@ -5,7 +5,8 @@ A visual logic language: KHR_interactivity behavior graphs whose operations are 
 
 The language is those six primitives with tabling, and its search is KanrenSlang (slang/). Everything else a
 program does, it does with KHR_interactivity's operations, which vsrel's standard library provides:
-std/interactivity.vsrel declares each pure operation, called by its name, and notes/khr-coverage.md lists every
+std/interactivity.vsrel declares each pure operation, called by its name, and the word a program writes for each
+statement, handler and prefixed value, and notes/khr-coverage.md lists every
 operation of the specification with how vsrel writes it.
 
     compiler/   vsrel.cpp: the canonical shrubbery text (*.vsrel) to graph JSON;
