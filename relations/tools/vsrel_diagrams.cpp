@@ -473,8 +473,8 @@ static std::string value_text(const JsonNode &p_value) {
 	return text;
 }
 
-// The glTF nodes the run selects after start (--select), in order.
-static std::vector<int> selections;
+// The glTF nodes the run selects after start (--select), in order, each at its time in seconds after start.
+static std::vector<std::pair<int, double>> selections;
 // The glTF document the run's pointer/get reads (--model); without one, the program's own.
 static JsonNode model_document;
 static bool has_model = false;
@@ -1080,7 +1080,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			}
 		}
 	};
-	std::vector<int> delays; // flow/setDelay nodes whose done is still to come, in order
+	// The run's clock in seconds, and the flow/setDelay nodes whose done is still to come, each with when it is due.
+	double clock = 0;
+	std::vector<std::pair<double, int>> delays;
 	// Custom events sent and not yet received, by event index with their values.
 	std::vector<std::pair<size_t, std::vector<std::pair<std::string, Value>>>> sent;
 	const JsonNode *events = g.find("events");
@@ -1171,7 +1173,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 				}
 				watch[vars.size() + row].push_back({ now(), show(value) });
 			} else if (op == "flow/setDelay") {
-				delays.push_back(p_node);
+				delays.push_back({ clock + std::max(0.0, input(p_node, "duration").v), p_node });
 			} else if (op == "event/send") {
 				size_t e = (size_t)config_number(p_node, "event", -1);
 				const JsonNode *declared = events && e < events->vals.size() ? events->vals[e].find("values") : nullptr;
@@ -1203,26 +1205,42 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	// After a flow ends, each custom event it sent reaches every event/receive for it, in the order sent; then each
 	// delay is done, in the order set; until nothing is left.
 	size_t delivered = 0;
+	// After a flow ends, each custom event it sent reaches every event/receive for it, in the order sent, until none
+	// is left.
 	auto drain = [&]() {
-		while (steps.size() < LIMIT) {
-			if (delivered < sent.size()) {
-				auto event = sent[delivered++];
-				for (int n = 0; n < N; ++n) {
-					if (b[n].op == "event/receive" && (size_t)config_number(n, "event", -1) == event.first) {
-						fired[n] = event.second;
-						run(n);
-					}
+		while (steps.size() < LIMIT && delivered < sent.size()) {
+			auto event = sent[delivered++];
+			for (int n = 0; n < N; ++n) {
+				if (b[n].op == "event/receive" && (size_t)config_number(n, "event", -1) == event.first) {
+					fired[n] = event.second;
+					run(n);
 				}
-			} else if (!delays.empty()) {
-				int d = delays.front();
-				delays.erase(delays.begin());
-				follow(d, "done");
-			} else {
-				break;
 			}
 		}
 	};
-	// Each event/onStart runs; then the selections (--select) in order, each running the event/onSelect for its node.
+	// The clock moves to p_to: each delay due by then is done at its time, the earliest first (in the order set when
+	// two are due together), and what it sends is delivered.
+	auto advance = [&](double p_to) {
+		while (steps.size() < LIMIT && !delays.empty()) {
+			size_t next = 0;
+			for (size_t k = 1; k < delays.size(); ++k) {
+				if (delays[k].first < delays[next].first) {
+					next = k;
+				}
+			}
+			if (delays[next].first > p_to) {
+				break;
+			}
+			clock = delays[next].first;
+			int d = delays[next].second;
+			delays.erase(delays.begin() + next);
+			follow(d, "done");
+			drain();
+		}
+		clock = std::max(clock, p_to);
+	};
+	// Each event/onStart runs; then the selections (--select), each at its time, running the event/onSelect for its node;
+	// then every delay still to come.
 	for (int n = 0; n < N; ++n) {
 		if (b[n].op == "event/onStart") {
 			run(n);
@@ -1242,7 +1260,8 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			parent[child] = (int)i;
 		}
 	}
-	for (int selected : selections) {
+	for (const auto &[selected, at_time] : selections) {
+		advance(at_time);
 		Value selected_node;
 		selected_node.kind = 6;
 		selected_node.ref = "/nodes/" + std::to_string(selected);
@@ -1257,6 +1276,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			}
 		}
 	}
+	advance(1e300);
 	if (!unsupported.empty()) {
 		std::fprintf(stderr, "%s: the run does not model %s, so its log may be incomplete\n", p_title.c_str(), unsupported.c_str());
 	}
@@ -1630,7 +1650,7 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 }
 
 int main(int argc, char **argv) {
-	const char *usage = "usage: vsrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n,n,...] [--bake <answers.txt>] <in.vsrel|in.gltf> [out.lot] | vsrel_diagrams --all\n";
+	const char *usage = "usage: vsrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n[@seconds],...] [--bake <answers.txt>] <in.vsrel|in.gltf> [out.lot] | vsrel_diagrams --all\n";
 	std::string font_dir = "tools/fonts";
 	if (argc >= 3 && std::string_view(argv[1]) == "--fonts") {
 		font_dir = argv[2];
@@ -1687,14 +1707,24 @@ int main(int argc, char **argv) {
 		argc -= 2;
 	}
 	if (argc >= 3 && std::string_view(argv[1]) == "--select") {
+		// n or n@seconds: a node index, and when it is selected (by default one second after the one before).
+		double previous = 0;
 		for (const char *at = argv[2]; *at;) {
 			char *end;
-			selections.push_back((int)std::strtol(at, &end, 10));
-			at = *end == ',' ? end + 1 : end;
-			if (end == at && *at) {
-				std::fprintf(stderr, "vsrel_diagrams: --select takes node indices such as 5,6,19\n");
+			int node = (int)std::strtol(at, &end, 10);
+			double when = previous + 1;
+			if (end != at && *end == '@') {
+				char *time_end;
+				when = std::strtod(end + 1, &time_end);
+				end = time_end;
+			}
+			if (end == at || (*end && *end != ',')) {
+				std::fprintf(stderr, "vsrel_diagrams: --select takes node indices, each with an optional @seconds: 5,6@1.05,19\n");
 				return 2;
 			}
+			selections.push_back({ node, when });
+			previous = when;
+			at = *end == ',' ? end + 1 : end;
 		}
 		argv += 2;
 		argc -= 2;

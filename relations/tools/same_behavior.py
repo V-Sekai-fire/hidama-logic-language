@@ -2,7 +2,7 @@
 """same_behavior.py <vsrel_diagrams> <model.gltf> <program.vsrel> [count]: check that a vsrel program behaves as the
 KHR_interactivity graph a glTF model carries. Both runs start, then select the same random sequence of the model's
 selectable nodes (KHR_node_selectability), count sequences of 1 to 14 selections (default 100, seeded, so every run
-checks the same ones). Each run ends with the glTF properties it wrote, which vsrel_diagrams lists in the drawing's
+checks the same ones), each 0.02 to 1 s after the one before, so some come while an earlier selection's delays run. Each run ends with the glTF properties it wrote, which vsrel_diagrams lists in the drawing's
 text alternative; the program reads the model's own properties (--model). The runs must end with the same values
 for every property either one wrote. Exits 1 on the first sequence where they differ.
 """
@@ -35,7 +35,13 @@ def main():
         sys.exit(f"same_behavior.py: {model} has no selectable nodes")
     rng = random.Random(7)
     for k in range(count):
-        picks = ",".join(str(rng.choice(selectable)) for _ in range(rng.randint(1, 14)))
+        # Each selection comes 0.02 to 1 s after the one before, so some come while an earlier one's delays run.
+        at = 0.0
+        times = []
+        for _ in range(rng.randint(1, 14)):
+            at += rng.choice((0.02, 0.05, 0.08, 0.3, 1.0))
+            times.append(f"{rng.choice(selectable)}@{at:.2f}")
+        picks = ",".join(times)
         theirs = written(tool, ["--select", picks, model])
         ours = written(tool, ["--model", model, "--select", picks, program])
         if theirs != ours:
