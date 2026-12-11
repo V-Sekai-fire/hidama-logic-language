@@ -9,6 +9,9 @@ diagram. A diagram plays its run once where the viewer sees it (WCAG 2.2.2): it 
 frame when at least half of it is on screen, pauses when it leaves the screen and goes on when it comes back, and
 stops on its last frame. A pause from its button holds until its button plays it. With reduced motion set, a diagram
 shows its last frame until its button replays it. The page loads lottie-web from cdnjs.
+
+When <dir>/calculator holds Needle's Calculator sample (relations/models/calculator), the page ends with it: the
+KHR_interactivity authoring tool's player runs it from the site in a frame.
 """
 import html
 import json
@@ -39,6 +42,32 @@ def figure(index, path, sources):
 </figure>"""
 
 
+AUTHORING_TOOL = "https://github.khronos.org/glTF-InteractivityGraph-AuthoringTool/"
+
+
+def calculator(folder):
+    """The Calculator sample, when the site carries it: one entry per player that runs it."""
+    if not (folder / "calculator" / "Calculator.gltf").exists():
+        return ""
+    return f"""<figure aria-labelledby="calc">
+<figcaption><h2 id="calc">Calculator</h2> <a href="calculator/Calculator.gltf" download>Download Calculator.gltf</a>
+ <a href="calculator/Calculator.bin" download>Download Calculator.bin</a></figcaption>
+<p>Needle's Calculator glTF sample (<a href="https://github.com/needle-tools/glTF-Test-Assets-Interactivity/tree/main/Models/Calculator">needle-tools/glTF-Test-Assets-Interactivity</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Its KHR_interactivity graph has 639 nodes. Selecting a key runs the graph, which presses the key and writes the display.</p>
+<section aria-labelledby="calc-khr"><h3 id="calc-khr">KHR_interactivity authoring tool</h3>
+<p>The Khronos authoring tool's own player, with its Babylon engine, runs the model from this site. <a id="calc-khr-open" href="{AUTHORING_TOOL}">Open the Calculator in the authoring tool</a>.</p>
+<iframe id="calc-khr-frame" title="Calculator in the KHR_interactivity authoring tool" loading="lazy" allow="fullscreen; xr-spatial-tracking"></iframe>
+</section>
+</figure>
+<script>
+(() => {{
+  const model = new URL('calculator/Calculator.gltf', location.href).href;
+  const tool = '{AUTHORING_TOOL}?engine=babylon&model=' + encodeURIComponent(model);
+  document.getElementById('calc-khr-open').href = tool;
+  document.getElementById('calc-khr-frame').src = tool;
+}})();
+</script>"""
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit("usage: diagrams_page.py <dir> <sources>")
@@ -49,6 +78,7 @@ def main():
     title = "vsrel_diagrams: the portable KHR_interactivity graphs of relations/examples"
     names = ",".join(json.dumps(f.name) for f in files)
     figures = "\n".join(figure(i, f, sources) for i, f in enumerate(files))
+    players = calculator(folder)
     page = f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
@@ -60,6 +90,7 @@ h2{{font-size:1.1rem;margin:0;display:inline}} h3{{font-size:1rem}}
 pre{{margin:0;padding:12px;background:#12161d;color:#e6e9ef;border-radius:6px;overflow:auto;max-height:40rem;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}}
 pre:focus-visible{{outline:3px solid #2c882c;outline-offset:2px}}
 .anim{{width:100%}}
+iframe{{width:100%;height:48rem;border:1px solid #c7ceda}}
 button{{font:inherit;padding:6px 14px;border:2px solid #1c2430;border-radius:6px;background:#fff;color:#1c2430;cursor:pointer}}
 button:focus-visible,a:focus-visible{{outline:3px solid #2c882c;outline-offset:2px}}
 a{{color:#256f25}}
@@ -68,6 +99,7 @@ a{{color:#256f25}}
 <h1>{title}</h1>
 <p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, which runs from <code>event/onStart</code>. A diagram plays its run once when it comes into view and stops on its last frame. Its button pauses, plays or replays it. With reduced motion set, a diagram shows its last frame until you replay it.</p>
 {figures}
+{players}
 </main>
 <script src="{LOTTIE_WEB}"></script>
 <script>

@@ -37,6 +37,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Irelations/compiler relations/tools/vsrel_diagrams.cpp -o vsrel_diagrams
           cd relations
           ../vsrel_diagrams --all
+          cp -r models/calculator diagrams/calculator
           python3 tools/diagrams_page.py diagrams examples
 
       - name: Upload the site
