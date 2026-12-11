@@ -251,6 +251,13 @@ struct Reader {
 			if (t.k == Tok::COLON) {
 				const Tok colon = t;
 				i++;
+				if (p_in_pair) {
+					// inside (), [] or {}, `name: e` is one group: its block ends at the next ',' or the close
+					P b = mk(Node::BLOCK, colon);
+					b->kids.push_back(group(cur().col, true));
+					g->kids.push_back(b);
+					continue;
+				}
 				g->kids.push_back(block_after(colon, p_gcol));
 				continue;
 			}
