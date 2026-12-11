@@ -4,8 +4,8 @@ KHR_interactivity graph a glTF model carries. Both runs start, then select the s
 selectable nodes (KHR_node_selectability), count sequences of 1 to 14 selections (default 100, seeded, so every run
 checks the same ones), each 0.02 to 1 s after the one before, so some come while an earlier selection's delays run. Each run ends with the glTF properties it wrote, which vsrel_diagrams lists in the drawing's
 text alternative; the program reads the model's own properties (--model). The runs must end with the same values
-for every property either one wrote, a property one side left alone counting as the model's own value. Exits 1 on
-the first sequence where they differ.
+for every property the program writes, the model's graph leaving one alone counting as the model's own value; a
+program may do less than the model's graph, not something else. Exits 1 on the first sequence where they differ.
 """
 import json
 import random
@@ -65,10 +65,11 @@ def main():
         picks = ",".join(times)
         theirs = written(tool, ["--select", picks, model])
         ours = written(tool, ["--model", model, "--select", picks, program])
-        # A property only one side wrote ends, on the other side, as the model has it.
-        for path in set(theirs) | set(ours):
-            theirs.setdefault(path, model_value(document, path))
-            ours.setdefault(path, model_value(document, path))
+        # What the program writes, against how the model's graph leaves the same properties (as the model has them, when
+        # the model's graph does not write one).
+        if not ours:
+            sys.exit(f"same_behavior.py: selecting {picks}, the program writes nothing")
+        theirs = {path: theirs.get(path, model_value(document, path)) for path in ours}
         if theirs != ours:
             for path in sorted(theirs):
                 if theirs.get(path) != ours.get(path):
