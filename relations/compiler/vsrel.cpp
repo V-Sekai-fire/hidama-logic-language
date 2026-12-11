@@ -835,8 +835,8 @@ struct Translator {
 			int n = graph_builder->node(graph_builder->decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(*e) + "]}}" + (vals.is_empty() ? String() : ",\"values\":{" + vals + "}"));
 			return { n, { { n, "out" } } };
 		}
-		if (it.size() == 2 && is(0, Node::ID, "wait") && is(1, Node::NUM)) {
-			// wait seconds: the goals after it run when the delay is done (flow/setDelay)
+		if (it.size() == 2 && is(0, Node::ID, "delay") && is(1, Node::NUM)) {
+			// delay seconds: the goals after it run when the delay is done (flow/setDelay)
 			String seconds = it[1]->t.find_char('.') == -1 ? it[1]->t + ".0" : it[1]->t;
 			int n = graph_builder->node(graph_builder->decl("flow/setDelay"), ",\"values\":{\"duration\":" + lit(FLOAT, seconds) + "}");
 			return { n, { { n, "done" } } };
@@ -899,7 +899,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...), v := e, send name(...), wait seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...), v := e, send name(...), delay seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
