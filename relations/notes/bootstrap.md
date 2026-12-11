@@ -46,9 +46,10 @@ Slang has no recursion and no heap, so each is written over buffers with explici
   every other buffer). A full buffer stops the run with "memory".
 - The runtime tables every call, copying its terms: a relation that recurs down a list gives every call the rest of
   the list and every answer the rest of its result, which grows as the square of the list. Programs keep each call's
-  terms small (tests/shrubbery_group.py feeds the tokens as a balanced tree, and grouping carries only a stack of
-  open nodes), and drivers split long input into pieces (tests/shrubbery_lex.py lexes a line in pieces of about 80
-  characters cut at spaces outside strings and comments; grouping takes 128 tokens a run, about 5M words of heap).
+  terms small: the lexer and the grouping read one item at a time with a few numbers or a stack of open nodes as
+  state, fed as a balanced tree, and the drivers (relations/feed, in Lean) carry the state across pieces (256
+  characters, 128 tokens a run). notes/complexity.md lists every order of growth and its replacement; the largest,
+  the runtime's linear table lookup, makes a run's time grow as the square of its calls.
 - A choice costs about 25 steps and 170 heap words a branch, so a ten-way `conde` costs about 250 steps: decide a
   case once and pass it on (grouping finds a token's role once, not in every frame it passes through).
 - The runtime's value operations are `add`, `sub`, `mul`, `div`, `rem`, `eq`, `lt` and `le`; there is no `and`, `or`

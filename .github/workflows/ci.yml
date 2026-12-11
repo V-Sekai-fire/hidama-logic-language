@@ -79,19 +79,20 @@ jobs:
             -I"$RUNNER_TEMP/slang/include" -DVKR_NATIVE relations/runtime/vkr_runtime.cpp -o vkr_native
           relations/tests/fzn_tests.sh "$PWD"
 
-      - name: Check that the shrubbery lexer written in vsrel gives the C++ lexer's tokens
+      - name: Build the Lean drivers of the vsrel feeds (relations/feed)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          (cd relations/feed && lake build)
+
+      - name: Check that the shrubbery lexer and grouping written in vsrel give the C++ reader's tokens and tree
         run: |
           for f in relations/examples/*.vsrel relations/models/*/*.vsrel relations/std/*.vsrel; do
             ./vsrel_to_json --tokens "$f" want.sexp
-            python3 relations/tests/shrubbery_lex.py ./vsrel_to_json ./vkrc ./vkr_native relations/std/shrubbery.vsrel "$f" > got.sexp
+            relations/feed/.lake/build/bin/vsrel_feed lex . relations/std/shrubbery.vsrel "$f" > got.sexp
             cmp want.sexp got.sexp
-          done
-
-      - name: Check that the shrubbery grouping written in vsrel gives the C++ reader's tree
-        run: |
-          for f in relations/examples/*.vsrel relations/models/*/*.vsrel relations/std/*.vsrel; do
             ./vsrel_to_json --shrubbery "$f" want.sexp
-            python3 relations/tests/shrubbery_group.py ./vsrel_to_json ./vkrc ./vkr_native relations/std/shrubbery.vsrel "$f" > got.sexp
+            relations/feed/.lake/build/bin/vsrel_feed group . relations/std/shrubbery.vsrel "$f" > got.sexp
             cmp want.sexp got.sexp
           done
 
