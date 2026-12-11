@@ -12,6 +12,8 @@ namespace Feed
 structure Tools where
   build : String
   lib : String
+  /-- The runtime to run, when not the build's `vkr_native` (a planted build). -/
+  native : String := ""
 
 /-- The items `ls[lo:hi]` as a feed's tree. -/
 partial def balanced (ls : Array String) (lo hi : Nat) : String :=
@@ -43,8 +45,9 @@ def statField (err field : String) : Nat :=
 def run (cmd : String) (args : Array String) : IO IO.Process.Output :=
   IO.Process.output { cmd, args }
 
-/-- One run of `goal` (a vsrel goal binding `q`) after the library: its first answer line, steps and heap. -/
-def runGoal (t : Tools) (extra goal : String) : IO (String × Nat × Nat) := do
+/-- One run of `goal` (a vsrel goal binding `q`) after the library: its first answer line, steps, heap and the
+    runtime's wall time in microseconds. -/
+def runGoal (t : Tools) (extra goal : String) : IO (String × Nat × Nat × Nat) := do
   let dir := t.build ++ "/feed"
   IO.FS.createDirAll dir
   let base := dir ++ "/p"
@@ -53,8 +56,11 @@ def runGoal (t : Tools) (extra goal : String) : IO (String × Nat × Nat) := do
   if c1.exitCode != 0 then throw <| IO.userError s!"vsrel_to_json: {c1.stderr}"
   let c2 ← run (t.build ++ "/vkrc") #[base ++ ".json", base ++ ".vkr"]
   if c2.exitCode != 0 then throw <| IO.userError s!"vkrc: {c2.stderr}"
-  let k ← run (t.build ++ "/vkr_native") #[base ++ ".vkr", "--stats"]
-  return ((k.stdout.splitOn "\n").headD "" |>.trimAscii |>.toString, statField k.stderr "steps", statField k.stderr "heap_words")
+  let t0 ← IO.monoNanosNow
+  let k ← run (if t.native.isEmpty then t.build ++ "/vkr_native" else t.native) #[base ++ ".vkr", "--stats"]
+  let t1 ← IO.monoNanosNow
+  return ((k.stdout.splitOn "\n").headD "" |>.trimAscii |>.toString, statField k.stderr "steps",
+    statField k.stderr "heap_words", (t1 - t0) / 1000)
 
 /-- The events of `rel` over `items` from `state`, `piece` items a run; the final state. -/
 def feed (t : Tools) (rel : String) (items : Array String) (state : String) (piece : Nat) :
@@ -65,7 +71,7 @@ def feed (t : Tools) (rel : String) (items : Array String) (state : String) (pie
   while lo < items.size do
     let hi := min items.size (lo + piece)
     let goal := s!"  fresh (st, evs):\n    {rel}({balanced items lo hi}, {state}, st, evs)\n    q == [st, evs]\n"
-    let (line, _, _) ← runGoal t "" goal
+    let (line, _, _, _) ← runGoal t "" goal
     match readSx line with
     | .list #[st, evs] =>
       state := st.vsrel

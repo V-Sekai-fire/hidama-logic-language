@@ -4,10 +4,12 @@ import Feed.Shrub
 # The growth frontier of the feeds
 
 Frontier learning on the order of growth. A level is an input family of the lexer or the grouping; a problem is one
-generated source per size in `sizes`, each run in one piece. Its steps and heap words are fitted as `c * n^e` over the
-sizes. Success, fixed before the run: every size gives the C++ reader's answer, and both exponents are at most
-`limit`. Each level also runs the planted defect: the same step relation fed as a list (a call given the rest of the
-input), which must fail.
+generated source per size in `sizes`, each run in one piece. Its steps, heap words and the runtime's wall time are
+fitted as `c * n^e` over the sizes. Success, fixed before the run: every size gives the C++ reader's answer, and all
+three exponents are at most `limit` (wall time joined steps and heap after the runtime's linear table lookup made
+time grow as the square of the input while steps and heap stayed linear). Each level also runs the planted lanes,
+which must fail: the same step relation fed as a list (a call given the rest of the input), and, when given, a
+planted runtime (the build from before the call trie).
 -/
 namespace Feed
 
@@ -112,12 +114,13 @@ def slope (ns ys : List Float) : Float :=
   num / den
 
 /-- One problem: (success, step exponent, heap exponent); a wrong or missing answer at any size fails it. -/
-def problem (t : Tools) (stage level : String) (list : Bool) (seed : Nat) : IO (Bool × Float × Float) := do
+def problem (t : Tools) (stage level : String) (list : Bool) (seed : Nat) : IO (Bool × Float × Float × Float) := do
   IO.FS.createDirAll (t.build ++ "/feed")
   let src := t.build ++ "/feed/src.vsrel"
   let mut ns := #[]
   let mut steps := #[]
   let mut heaps := #[]
+  let mut times := #[]
   for n in sizes do
     IO.FS.writeFile src (gen level seed n)
     let (items, start, rel, lrel) ←
@@ -125,7 +128,7 @@ def problem (t : Tools) (stage level : String) (list : Bool) (seed : Nat) : IO (
       else pure (tokenItems (← cppText t "--tokens" src), groupStart, "group_feed", "group_list")
     let arg := if list then "[" ++ ", ".intercalate items.toList ++ "]" else balanced items 0 items.size
     let goal := s!"  fresh (st, evs):\n    {if list then lrel else rel}({arg}, {start}, st, evs)\n    q == [st, evs]\n"
-    let (line, st, hp) ← runGoal t planted goal
+    let (line, st, hp, us) ← runGoal t planted goal
     let evs ← match readSx line with
       | .list #[_, evs] =>
         pure (if list then (match evs with | .list xs => xs.foldl (fun a e => match e with | .list ys => a ++ ys | _ => a) #[] | _ => #[])
@@ -138,33 +141,46 @@ def problem (t : Tools) (stage level : String) (list : Bool) (seed : Nat) : IO (
       ok := treeText evs ++ "\n" == (← cppText t "--shrubbery" src)
     if !ok || st == 0 then
       IO.eprintln s!"{stage} {level} {if list then "list" else "tree"} seed {seed} n {n}: {if line.startsWith "(" then "a different answer" else if line.isEmpty then "no answer" else line}"
-      return (false, 0.0 / 0.0, 0.0 / 0.0)
+      return (false, 0.0 / 0.0, 0.0 / 0.0, 0.0 / 0.0)
     ns := ns.push items.size.toFloat
     steps := steps.push st.toFloat
     heaps := heaps.push hp.toFloat
+    times := times.push (max us 1).toFloat
   let es := slope ns.toList steps.toList
   let eh := slope ns.toList heaps.toList
-  return (es ≤ limit && eh ≤ limit, es, eh)
+  let et := slope ns.toList times.toList
+  return (es ≤ limit && eh ≤ limit && et ≤ limit, es, eh, et)
 
-def growth (t : Tools) (seeds : Nat) : IO UInt32 := do
-  IO.println "| stage | level | player | success | regret | step exponent | heap exponent |"
-  IO.println "|---|---|---|---|---|---|---|"
+def growth (t : Tools) (seeds : Nat) (plantedNative : String) : IO UInt32 := do
+  IO.println "| stage | level | player | success | regret | step exponent | heap exponent | time exponent |"
+  IO.println "|---|---|---|---|---|---|---|---|"
   let levels := [("lex", "words"), ("lex", "string"), ("lex", "operators"), ("lex", "code"),
     ("group", "flat"), ("group", "nested"), ("group", "blocks"), ("group", "alts")]
+  -- (name, tools, fed as a list, planted)
+  let players := [("tree", t, false, false), ("list (planted)", t, true, true)] ++
+    (if plantedNative.isEmpty then [] else [("tree on the planted runtime", { t with native := plantedNative }, false, true)])
   let mut fail := false
+  let mut frontier := 0
+  let mut total := 0
+  let mut cells := 0
   for (stage, level) in levels do
-    for list in [false, true] do
+    for (name, pt, list, isPlant) in players do
       let mut rs := #[]
       for seed in [0:seeds] do
-        rs := rs.push (← problem t stage level list seed)
+        rs := rs.push (← problem pt stage level list seed)
       let ok := (rs.filter (·.1)).size
       let regret := (if ok ≥ 1 then 1.0 else 0.0) - ok.toFloat / seeds.toFloat
       let fin := rs.filter fun r => !r.2.1.isNaN
-      let mean (f : Bool × Float × Float → Float) : Float :=
+      let mean (f : Bool × Float × Float × Float → Float) : Float :=
         if fin.isEmpty then 0.0 / 0.0 else (fin.map f).foldl (· + ·) 0 / fin.size.toFloat
-      IO.println s!"| {stage} | {level} | {if list then "list (planted)" else "tree"} | {ok}/{seeds} | {regret} | {mean (·.2.1)} | {mean (·.2.2)} |"
-      -- the tree player must succeed on every seed; the planted list player must fail on every seed
-      if (!list && ok != seeds) || (list && ok != 0) then fail := true
+      IO.println s!"| {stage} | {level} | {name} | {ok}/{seeds} | {regret} | {mean (·.2.1)} | {mean (·.2.2.1)} | {mean (·.2.2.2)} |"
+      if !isPlant then
+        total := total + ok
+        cells := cells + 1
+        if regret > 0.0 then frontier := frontier + 1
+      -- a player must succeed on every seed; a planted lane must fail on every seed
+      if (!isPlant && ok != seeds) || (isPlant && ok != 0) then fail := true
+  IO.println s!"\nfrontier success: {total}/{cells * seeds}; frontier cells (regret > 0): {frontier}"
   return if fail then 1 else 0
 
 end Feed
@@ -181,8 +197,8 @@ def cost (t : Tools) (stage level : String) (seed : Nat) : IO Unit := do
       if stage == "lex" then pure (charItems (← IO.FS.readBinFile src), lexStart, "lex_feed")
       else pure (tokenItems (← cppText t "--tokens" src), groupStart, "group_feed")
     let goal := s!"  fresh (st, evs):\n    {rel}({balanced items 0 items.size}, {start}, st, evs)\n    q == [st, evs]\n"
-    let (line, st, hp) ← runGoal t "" goal
+    let (line, st, hp, us) ← runGoal t "" goal
     let ok := line.startsWith "("
-    IO.println s!"{stage} {level} n {items.size}: steps {st} ({st / items.size}/item) heap {hp} ({hp / items.size}/item){if ok then "" else " " ++ line}"
+    IO.println s!"{stage} {level} n {items.size}: steps {st} ({st / items.size}/item) heap {hp} ({hp / items.size}/item) time {us} us{if ok then "" else " " ++ line}"
 
 end Feed
