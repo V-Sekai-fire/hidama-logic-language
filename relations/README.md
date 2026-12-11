@@ -11,7 +11,7 @@ A visual logic language: KHR_interactivity behavior graphs whose operations are 
                 (runtime/kanren_search.cpp)
     runtime/    vkr_runtime.cpp: the host of that kernel (loading, printing, KHR's event loop); a RV64 guest for
                 FlowRV and godot-sandbox with no libc, or a native build
-    tools/      vkr_flowrv: run a guest on FlowRV (hidama-flowrv)
+    tools/      vkr_flowrv: run a guest on FlowRV (hidama-flowrv); --ticks N gives a resident guest its ticks
     tests/      run_tests.sh: native against FlowRV, the expected answers, planted defects; witness/ (Lean) the
                 plausible-witness-dag search
                 (FLOWRV_INCLUDE, RVGCC and SLANG_INCLUDE, the Slang include directory for its C++ prelude)

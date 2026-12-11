@@ -82,6 +82,8 @@ print("ok")
 ' "$w/tick.vkr" "$w/tick.json")" "float tick inputs and an untabled tick relation are encoded"
 check "$([ "$(grep -c 'tick' "$w/tick.out")" = 4 ] && grep -q 'tick 4' "$w/tick.out" && echo ok)" \
 	"on tick runs four times and retains state across ticks"
+"$B/vkrc" "$w/tick.json" "$B/vkr_guest.elf" "$w/tick.elf" && "$B/vkr_flowrv" "$w/tick.elf" --ticks 4 > "$w/tick.flowrv"
+check "$(cmp -s "$w/tick.flowrv" "$w/tick.out" && echo ok)" "on tick: FlowRV == native"
 # A relation declared after on tick still precedes it in the custom-event index.
 cat > "$w/tick.order.vsrel" <<'EOF'
 on start:
@@ -104,6 +106,8 @@ check "$(cmp -s "$w/noswap" "$w/interleave.native" || echo ok)" "planted: mplus 
 check "$(cmp -s "$w/noguard" "$w/appendo.native" || echo ok)" "planted: an empty flow/choose that succeeds changes appendo"
 "$B/vkrc_untabled" "$w/path_tabled.json" "$w/path_untabled.vkr" && "$B/vkr_native" "$w/path_untabled.vkr" > "$w/untabled" 2>&1
 check "$(cmp -s "$w/untabled" "$w/path_tabled.native" || echo ok)" "planted: without tabling, the left-recursive path does not reach its fixpoint"
+"$B/vkr_flowrv" "$w/tick.elf" > "$w/tick.noticks"
+check "$(cmp -s "$w/tick.noticks" "$w/tick.out" || echo ok)" "planted: a FlowRV host that gives no ticks changes the tick output"
 # The kernel's unify (Lean -> Slang -> C++) against microKanren's recursive unify, and its planted defect.
 g++ -std=c++17 -O2 -w -I"$SLANG_INCLUDE" "$here/tests/unify_differential.cpp" -o "$w/unify_diff"
 check "$("$w/unify_diff" > /dev/null && echo ok)" "the kernel's unify agrees with microKanren's unify"
