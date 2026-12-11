@@ -318,7 +318,13 @@ struct Composition {
 	// While set, layers are the run's (class "run"): what changes as the graph runs, apart from the graph drawn
 	// once, so a viewer can draw the graph once and only these per frame.
 	bool run = false;
-	std::string cls() const { return run ? ",\"cl\":\"run\"" : ""; }
+	// A drawing too large to read whole plays through a camera: a null layer (index 1) that every layer hangs from,
+	// except the ones drawn on the screen (hud), and whose keyframed anchor and scale frame what the run is doing. The
+	// composition is then view_width by view_height.
+	bool camera = false, hud = false;
+	double view_width = 1920, view_height = 1080;
+	std::string camera_transform;
+	std::string cls() const { return std::string(run ? ",\"cl\":\"run\"" : "") + (camera && !hud ? ",\"parent\":1" : ""); }
 	// p_fade_from < 0: always shown.
 	void shapes(const std::string &p_name, double p_fade_from, double p_fade_to, const std::string &p_shapes) {
 		std::string opacity = p_fade_from < 0 ? fixed("100") : ramp(p_fade_from, p_fade_to);
@@ -388,11 +394,17 @@ struct Composition {
 		return r;
 	}
 	std::string json(const std::string &p_name, const std::string &p_description) const {
-		std::string r = "{\"v\":\"5.7.0\",\"fr\":30,\"ip\":0,\"op\":" + num(frames) + ",\"w\":" + num(width) + ",\"h\":" +
-				num(height) + ",\"nm\":" + quote(p_name) + ",\"ddd\":0,\"assets\":[],\"fonts\":{\"list\":[" + font("Sans", "Inter", "Regular", 400, fonts[0]) + "," +
+		std::string r = "{\"v\":\"5.7.0\",\"fr\":30,\"ip\":0,\"op\":" + num(frames) + ",\"w\":" + num(camera ? view_width : width) + ",\"h\":" +
+				num(camera ? view_height : height) + ",\"nm\":" + quote(p_name) + ",\"ddd\":0,\"assets\":[],\"fonts\":{\"list\":[" + font("Sans", "Inter", "Regular", 400, fonts[0]) + "," +
 				font("SansBold", "Inter", "Bold", 700, fonts[1]) + "," + font("Mono", "Adwaita Mono", "Regular", 400, fonts[2]) + "]},\"layers\":[";
+		size_t first = 1;
+		if (camera) {
+			r += "{\"ddd\":0,\"ind\":1,\"ty\":3,\"nm\":\"camera\",\"sr\":1,\"ks\":" + camera_transform + ",\"ao\":0,\"ip\":0,\"op\":" +
+					num(frames) + ",\"st\":0,\"bm\":0}";
+			first = 2;
+		}
 		for (size_t i = 0; i < layers.size(); ++i) {
-			r += (i ? "," : "") + layers[layers.size() - 1 - i] + ",\"ind\":" + std::to_string(i + 1) + "}";
+			r += (i || camera ? "," : "") + layers[layers.size() - 1 - i] + ",\"ind\":" + std::to_string(i + first) + "}";
 		}
 		return r + "],\"markers\":[],\"meta\":{\"g\":\"vsrel_diagrams\",\"k\":\"KHR_interactivity\",\"d\":" + quote(p_description) + "}}";
 	}
@@ -1340,6 +1352,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	c.width = std::max(960.0, right + 10);
 	c.height = std::max(540.0, bottom + 30);
 	c.frames = START + std::max<size_t>(1, steps.size()) * STEP + 60;
+	c.camera = c.width > c.view_width || c.height > c.view_height;
+	// The screen: the composition itself, or the camera's view of it.
+	const double SCREEN_W = c.camera ? c.view_width : c.width, SCREEN_H = c.camera ? c.view_height : c.height;
 	// Wires, handles and badges are graphical objects: at least 3:1 against the canvas (WCAG 1.4.11).
 	auto type_color = [](const kd::Pin &p) { return at_least(p.flow ? FLOW : signature_color(p.type), CANVAS, 3.0); };
 	// The canvas: white with a dot every 20 px (dashed lines of round, zero-length dashes).
@@ -1354,7 +1369,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 					fixed("19.99") + "},{\"n\":\"o\",\"nm\":\"offset\",\"v\":" + fixed("0") + "}]}"));
 	// The graph's kind as a banner in the canvas's lower right, under everything else, as Unreal Engine's Blueprint
 	// editor marks its graphs.
-	c.text_with("banner", c.width - 28, c.height - 26, fixed("100"), "KHR_interactivity", 60, BANNER, 1, 1);
+	c.hud = true;
+	c.text_with("banner", SCREEN_W - 28, SCREEN_H - 26, fixed("100"), "KHR_interactivity", 60, BANNER, 1, 1);
+	c.hud = false;
 	for (const kd::Wire &w : wires) {
 		const kd::Pin &a = b[w.from].out[w.from_pin], &z = b[w.to].in[w.to_pin];
 		std::string name = std::to_string(w.from) + "." + a.name + " -> " + std::to_string(w.to) + "." + z.name;
@@ -1419,7 +1436,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	}
 	c.run = false;
 	// Debugging panels above the graph, which stays stateless: Variables (each variable's value, changing as the run
-	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right.
+	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right. Through
+	// a camera they stay on the screen.
+	c.hud = true;
 	double panel_top = PANELS_TOP;
 	double vars_w = 0;
 	for (size_t k = 0; k < watch.size(); ++k) {
@@ -1430,7 +1449,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	vars_w = watch.empty() ? 0 : std::max(260.0, vars_w);
 	double log_x = said.empty() ? 30 : (watch.empty() ? 30 : 30 + vars_w + 20);
 	if (!watch.empty()) {
-		double w = said.empty() ? c.width - 60 : vars_w;
+		double w = said.empty() ? SCREEN_W - 60 : vars_w;
 		c.shapes("variables", 2, 14, group(rect(30 + w / 2, panel_top + panels_h / 2, w, panels_h, 6) + "," + fill(LOG_PANEL)));
 		c.text("variables title", 44, panel_top + 24, 2, "Variables", 14, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < watch.size(); ++k) {
@@ -1442,7 +1461,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	}
 	if (!said.empty()) {
-		double w = c.width - 30 - log_x;
+		double w = SCREEN_W - 30 - log_x;
 		c.shapes("log", 2, 14, group(rect(log_x + w / 2, panel_top + panels_h / 2, w, panels_h, 6) + "," + fill(LOG_PANEL)));
 		c.text("log title", log_x + 14, panel_top + 24, 2, "Log", 14, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < said.size(); ++k) {
@@ -1453,6 +1472,56 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	}
 	c.text("title", 30, 44, 0, p_title, 22, INK, 0, 1);
+	c.hud = false;
+	if (c.camera) {
+		// The camera: the whole drawing first; then, from just before each step, the nodes of that step and the next
+		// three, framed in the screen below the panels at no more than full size, moving only when they leave the
+		// frame or need a quarter more or less zoom; the whole drawing again at the end.
+		const double top = panels_h > 0 ? PANELS_TOP + panels_h + 12 : 0, room_h = SCREEN_H - top;
+		struct Shot {
+			double t, x, y, z;
+		};
+		std::vector<Shot> shots;
+		const double whole = std::min(SCREEN_W / c.width, room_h / c.height);
+		auto shoot = [&](double p_t, double p_x0, double p_y0, double p_x1, double p_y1) {
+			double w = std::max(p_x1 - p_x0 + 160, SCREEN_W * 0.6), h = std::max(p_y1 - p_y0 + 160, room_h * 0.6);
+			double z = std::max(whole, std::min(1.0, std::min(SCREEN_W / w, room_h / h)));
+			Shot shot = { p_t, (p_x0 + p_x1) / 2, (p_y0 + p_y1) / 2, z };
+			if (!shots.empty()) {
+				const Shot &last = shots.back();
+				double half_w = SCREEN_W / 2 / last.z, half_h = room_h / 2 / last.z;
+				bool inside = p_x0 >= last.x - half_w && p_x1 <= last.x + half_w && p_y0 >= last.y - half_h && p_y1 <= last.y + half_h;
+				if (inside && z / last.z < 1.25 && last.z / z < 1.25) {
+					return;
+				}
+				shots.push_back({ std::max(last.t, p_t - 10), last.x, last.y, last.z }); // hold until the move
+			}
+			shots.push_back(shot);
+		};
+		shoot(0, 0, 0, c.width, c.height);
+		for (size_t k = 0; k < steps.size(); ++k) {
+			double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+			for (size_t j = k; j < std::min(steps.size(), k + 4); ++j) {
+				const kd::Node &n = b[steps[j].node];
+				x0 = std::min(x0, n.x), y0 = std::min(y0, n.y), x1 = std::max(x1, n.x + n.w), y1 = std::max(y1, n.y + n.h);
+			}
+			shoot(std::max(12.0, steps[k].t), x0, y0, x1, y1);
+		}
+		shots.push_back({ std::max(shots.back().t, c.frames - 50), shots.back().x, shots.back().y, shots.back().z });
+		shots.push_back({ c.frames - 10, c.width / 2, c.height / 2, whole });
+		auto track = [&](auto p_value) {
+			std::string keys;
+			for (size_t k = 0; k < shots.size(); ++k) {
+				keys += (k ? "," : "") + std::string("{\"t\":") + num(shots[k].t) + ",\"s\":" + p_value(shots[k]) +
+						(k + 1 < shots.size() ? ",\"i\":{\"x\":[0.4],\"y\":[1]},\"o\":{\"x\":[0.6],\"y\":[0]}" : "") + "}";
+			}
+			return "{\"a\":1,\"k\":[" + keys + "]}";
+		};
+		c.camera_transform = "{\"a\":" + track([](const Shot &p) { return "[" + num(p.x) + "," + num(p.y) + ",0]"; }) +
+				",\"p\":{\"a\":0,\"k\":[" + num(SCREEN_W / 2) + "," + num(top + room_h / 2) + ",0]},\"s\":" +
+				track([](const Shot &p) { return "[" + num(p.z * 100) + "," + num(p.z * 100) + ",100]"; }) +
+				",\"r\":{\"a\":0,\"k\":0},\"o\":{\"a\":0,\"k\":100}}";
+	}
 	// The text alternative: the counts, how many steps the run takes, and what the log says.
 	std::string description = p_title + ": a KHR_interactivity graph of " + std::to_string(N) + " nodes, " +
 			std::to_string(std::count_if(wires.begin(), wires.end(), [](const kd::Wire &w) { return w.flow; })) + " flows and " +
