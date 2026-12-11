@@ -3,12 +3,15 @@
 vsrel_diagrams --all drew, each below the .vsrel program it was drawn from (<sources>/<name>.vsrel, or
 <models>/*/<name>.vsrel; copied into <dir>).
 
-Each diagram is a figure: the program's source; the diagram as a Deep Zoom image of the .lot's last frame
-(<dir>/<name>.dzi, baked by lot_to_deepzoom.py) in OpenSeadragon, from jsDelivr, which loads a tile at a time and
-zooms and pans by mouse, touch and keyboard; then the same as text, for a reader who cannot see it: the run (the
-text alternative the .lot carries in meta.d: its final variables and glTF properties and its log) and the nodes
-(<dir>/<name>.nodes.json from vsrel_diagrams: each node's configuration, inputs and outputs, linked along the
-wires); and links to the .vsrel and the .lot (video/lottie+json), which holds the animated run.
+Each diagram is a figure: the program's source; the diagram, its .lot in lotzoom.js (copied into <dir>): Deep
+Zoom's controls from OpenSeadragon (mouse wheel, drag, pinch, keyboard, zoom buttons) and ThorVG's webcanvas
+(WebAssembly) drawing the .lot for the view on screen, both from jsDelivr; it plays once where the viewer sees it (WCAG
+2.2.2), with a button that pauses, plays or replays it, and its
+last frame under reduced motion; then the same as text, for a reader who cannot see it: the run (the text alternative
+the .lot carries in meta.d: its final variables and glTF properties and its log) and the nodes (<dir>/<name>.nodes.json
+from vsrel_diagrams: each node's configuration, inputs and outputs, linked along the wires); and links to the .vsrel
+and the .lot (video/lottie+json). A drawing too large to read whole plays through vsrel_diagrams' camera, which
+follows the run.
 """
 import html
 import json
@@ -19,6 +22,7 @@ from pathlib import Path
 
 OPENSEADRAGON = "https://cdn.jsdelivr.net/npm/openseadragon@6.1.1/build/openseadragon/openseadragon.min.js"
 OSD_IMAGES = "https://cdn.jsdelivr.net/npm/openseadragon@6.1.1/build/openseadragon/images/"
+THORVG_WEBCANVAS = "https://cdn.jsdelivr.net/npm/@thorvg/webcanvas@1.1.4/dist/"
 
 
 def node_list(index, listing):
@@ -58,15 +62,15 @@ def figure(index, path, sources):
     listing_path = path.with_suffix(".nodes.json")
     listing = json.loads(listing_path.read_text(encoding="utf-8")) if listing_path.is_file() else {"nodes": []}
     count = len(listing["nodes"])
-    size = re.search(r'Width="(\d+)" Height="(\d+)"', path.with_suffix(".dzi").read_text(encoding="utf-8"))
-    aspect = f"{size.group(1)} / {size.group(2)}" if size else "16 / 9"
+    aspect = f"{data['w']} / {data['h']}"
     return f"""<figure aria-labelledby="cap{index}">
 <figcaption id="cap{index}"><h2>{source_name}</h2> <a href="{source_name}" type="text/plain" download>Download {source_name}</a>
  <a href="{name}" type="video/lottie+json" download>Download {name} (video/lottie+json)</a></figcaption>
 <div class="pair">
 <section aria-labelledby="src{index}"><h3 id="src{index}">Source</h3><pre tabindex="0"><code>{source}</code></pre></section>
 <section aria-labelledby="dia{index}"><h3 id="dia{index}">Diagram</h3>
-<div class="viewer" id="v{index}" style="aspect-ratio:{aspect}" data-dzi="{html.escape(path.stem)}.dzi" role="img" aria-label="The diagram of {source_name}: the graph of {count} nodes and the end of its run. The run and the nodes follow as text."></div>
+<div class="anim" id="a{index}" style="aspect-ratio:{aspect}" data-lot="{name}" data-button="b{index}" data-status="m{index}" role="img" aria-label="The diagram of {source_name}: the graph of {count} nodes and its run. The run and the nodes follow as text."></div>
+<p><button type="button" id="b{index}" aria-controls="a{index}">Play</button> <span id="m{index}" aria-live="polite"></span></p>
 <details><summary>The run, as text</summary><p>{description}</p></details>
 <details><summary>The {count} nodes, as text</summary>{node_list(index, listing)}</details>
 </section>
@@ -85,8 +89,8 @@ def main():
     if not files:
         sys.exit(f"diagrams_page.py: no .lot files in {folder}")
     title = "vsrel_diagrams: the portable KHR_interactivity graphs of relations/examples"
-    names = ",".join(json.dumps(f.name) for f in files)
     figures = "\n".join(figure(i, f, sources) for i, f in enumerate(files))
+    shutil.copyfile(Path(__file__).with_name("lotzoom.js"), folder / "lotzoom.js")
     page = f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
@@ -97,7 +101,7 @@ h2{{font-size:1.1rem;margin:0;display:inline}} h3{{font-size:1rem}}
 .pair{{display:flex;flex-direction:column;gap:16px}}
 pre{{margin:0;padding:12px;background:#12161d;color:#e6e9ef;border-radius:6px;overflow:auto;max-height:40rem;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}}
 pre:focus-visible{{outline:3px solid #2c882c;outline-offset:2px}}
-.viewer{{width:100%;max-height:80vh;min-height:16rem;background:#fff;border:1px solid #c7ceda}}
+.anim{{width:100%;max-height:80vh;min-height:16rem;background:#fff;border:1px solid #c7ceda}}
 details{{margin:8px 0}} summary{{cursor:pointer}} summary:focus-visible{{outline:3px solid #2c882c;outline-offset:2px}}
 button{{font:inherit;padding:6px 14px;border:2px solid #1c2430;border-radius:6px;background:#fff;color:#1c2430;cursor:pointer}}
 button:focus-visible,a:focus-visible{{outline:3px solid #2c882c;outline-offset:2px}}
@@ -105,15 +109,44 @@ a{{color:#256f25}}
 </style>
 <main>
 <h1>{title}</h1>
-<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, at the end of its run from <code>event/onStart</code>. Zoom with the mouse wheel, the buttons, a double click, a pinch or the + and - keys, and drag or use the arrow keys to move. The run and the nodes follow each diagram as text. The .lot download holds the animated run.</p>
+<p>Each figure shows a vsrel program above the diagram of its portable KHR_interactivity graph, which runs from <code>event/onStart</code>. A diagram plays its run once when it comes into view and stops on its last frame; a large one follows the run with a camera. Its button pauses, plays or replays it. With reduced motion set, a diagram shows its last frame until you replay it. Zoom with the mouse wheel, the buttons, a double click, a pinch or the + and - keys, and drag or use the arrow keys to move. The run and the nodes follow each diagram as text.</p>
 {figures}
 </main>
 <script src="{OPENSEADRAGON}"></script>
+<script src="{THORVG_WEBCANVAS}webcanvas.js"></script>
+<script src="lotzoom.js"></script>
 <script>
-// Each diagram is a Deep Zoom image of its .lot's last frame, which OpenSeadragon loads a tile at a time.
-document.querySelectorAll('.viewer').forEach((element) => {{
-  OpenSeadragon({{element, tileSources: element.dataset.dzi, prefixUrl: '{OSD_IMAGES}', showNavigator: true,
-    navigatorPosition: 'TOP_RIGHT', visibilityRatio: 0.5, maxZoomPixelRatio: 2}});
+// Each diagram is its .lot in lotzoom.js: Deep Zoom's controls, ThorVG drawing. It starts when it first comes into
+// view, plays its run once where the viewer sees it (WCAG 2.2.2), pausing when it leaves the screen, and stops on its
+// last frame. A plain button whose label is its action (no aria-pressed): Pause while playing, Play when paused
+// partway, Replay when the run has ended. With reduced motion set, a diagram shows its last frame until replayed.
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+document.querySelectorAll('.anim').forEach((element) => {{
+  const btn = document.getElementById(element.dataset.button), m = document.getElementById(element.dataset.status);
+  let zoom = null, loading = null, held = reduce, started = false, visible = false;
+  const show = () => {{ btn.textContent = zoom && zoom.playing ? 'Pause' : zoom && zoom.ended ? 'Replay' : 'Play'; }};
+  const run = (fromStart) => {{ zoom.play(fromStart); started = true; show(); }};
+  const load = () => loading || (loading = LotZoom.create(element, {{lot: element.dataset.lot, prefixUrl: '{OSD_IMAGES}', wasm: '{THORVG_WEBCANVAS}'}})
+    .then((z) => {{
+      zoom = z;
+      if (reduce) zoom.end();
+      element.addEventListener('lotzoom-ended', show);
+      if (visible && !held) run(true);
+      show();
+    }}).catch((e) => {{ m.textContent = 'Could not load the diagram: ' + e.message; }}));
+  new IntersectionObserver((entries) => {{
+    visible = entries[0].isIntersecting;
+    if (visible) load();
+    if (!zoom) return;
+    if (visible && !held && !zoom.ended) run(!started);
+    else if (!visible && zoom.playing) {{ zoom.pause(); show(); }}
+  }}, {{threshold: 0.5}}).observe(element);
+  btn.addEventListener('click', () => {{
+    if (!zoom) return;
+    if (zoom.playing) {{ held = true; zoom.pause(); }}
+    else {{ held = false; run(zoom.ended || !started); }}
+    show();
+  }});
 }});
 </script>
 </html>
