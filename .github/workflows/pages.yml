@@ -37,7 +37,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Irelations/compiler relations/tools/vsrel_diagrams.cpp -o vsrel_diagrams
           cd relations
           ../vsrel_diagrams --all
-          python3 tools/diagrams_page.py diagrams
+          python3 tools/diagrams_page.py diagrams examples
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

@@ -280,6 +280,23 @@ struct Composition {
 			unsigned p_rgb, int p_justify, int p_font = 0) {
 		text_with(p_name, p_x, p_y, ramp(p_fade_from, p_fade_from + 14), p_text, p_size, p_rgb, p_justify, p_font);
 	}
+	// A text layer whose text is p_values[k].second from frame p_values[k].first on.
+	void text_keys(const std::string &p_name, double p_x, double p_y, double p_fade_from,
+			const std::vector<std::pair<double, std::string>> &p_values, double p_size, unsigned p_rgb, int p_justify, int p_font) {
+		std::string keys;
+		for (const auto &v : p_values) {
+			keys += (keys.empty() ? "" : ",") + std::string("{\"s\":{\"s\":") + num(p_size) + ",\"f\":" +
+					std::string(p_font == 1 ? "\"SansBold\"" : p_font == 2 ? "\"Mono\""
+																		   : "\"Sans\"") +
+					",\"t\":" + quote(v.second) +
+					",\"j\":" + std::to_string(p_justify) + ",\"tr\":0,\"lh\":" + num(p_size * 1.25) + ",\"ls\":0,\"fc\":[" + rgb(p_rgb) +
+					"]},\"t\":" + num(v.first) + "}";
+		}
+		layers.push_back("{\"ddd\":0,\"ty\":5,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" +
+				transform(p_x, p_y, ramp(p_fade_from, p_fade_from + 14)) + ",\"ao\":0,\"t\":{\"d\":{\"k\":[" + keys +
+				"]},\"p\":{},\"m\":{\"g\":1,\"a\":" + fixed(vec2(0, 0)) + "},\"a\":[]},\"ip\":0,\"op\":" + num(frames) +
+				",\"st\":0,\"bm\":0");
+	}
 	void shapes_with(const std::string &p_name, const std::string &p_opacity, const std::string &p_shapes) {
 		layers.push_back("{\"ddd\":0,\"ty\":4,\"nm\":" + quote(p_name) + ",\"sr\":1,\"ks\":" + transform(0, 0, p_opacity) +
 				",\"ao\":0,\"shapes\":[" + p_shapes + "],\"ip\":0,\"op\":" + num(frames) + ",\"st\":0,\"bm\":0");
@@ -741,6 +758,11 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 	std::vector<Step> steps;
 	std::vector<Hop> hops;
 	std::vector<Said> said;
+	// The variables, as a debugger's watch list: each one's value from the start, then each write and when.
+	std::vector<std::vector<std::pair<double, std::string>>> watch(vars.size());
+	for (size_t k = 0; k < vars.size(); ++k) {
+		watch[k].push_back({ 0, show(vars[k]) });
+	}
 	const size_t LIMIT = 2000;
 	auto now = [&]() { return START + (steps.empty() ? 0 : steps.size() - 1) * STEP; };
 	std::function<void(int)> run;
@@ -796,6 +818,7 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 						int kind = vars[i].kind;
 						vars[i] = input(p_node, std::to_string(i));
 						vars[i].kind = kind;
+						watch[i].push_back({ now(), show(vars[i]) });
 					}
 				}
 			} else if (op.rfind("debug/", 0) == 0) {
@@ -838,10 +861,16 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			}
 		}
 	}
+	auto variable_name = [&](size_t p_k) {
+		std::string type = signature(variables->vals[p_k].find("type"));
+		return "variable " + std::to_string(p_k) + (type.empty() ? "" : " (" + type + ")");
+	};
 	double log_h = said.empty() ? 0 : 40 + said.size() * LOGROW;
+	double vars_h = watch.empty() ? 0 : 40 + watch.size() * LOGROW;
+	double panels_h = std::max(log_h, vars_h);
 	lt::Composition c;
 	c.width = std::max(960.0, right + 10);
-	c.height = std::max(540.0, bottom + 30 + (said.empty() ? 0 : log_h + 20));
+	c.height = std::max(540.0, bottom + 30 + (panels_h > 0 ? panels_h + 20 : 0));
 	c.frames = START + std::max<size_t>(1, steps.size()) * STEP + 60;
 	// Wires, handles and badges are graphical objects: at least 3:1 against the canvas (WCAG 1.4.11).
 	auto type_color = [](const kd::Pin &p) { return at_least(p.flow ? FLOW : signature_color(p.type), CANVAS, 3.0); };
@@ -916,20 +945,40 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 		c.shapes_with("running " + std::to_string(k), blink(steps[k].t, steps[k].t + STEP),
 				group(rect(n.x + n.w / 2, n.y + n.h / 2, n.w + 6, n.h + 6, 8) + "," + stroke(ACTIVE, 3, 2)));
 	}
-	// Each debug node that runs adds its filled-in message to the log.
+	// Debugging panels below the graph, which stays stateless: Variables (each variable's value, changing as the run
+	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right.
+	double panel_top = c.height - panels_h - 20;
+	double vars_w = 0;
+	for (size_t k = 0; k < watch.size(); ++k) {
+		for (const auto &v : watch[k]) {
+			vars_w = std::max(vars_w, kd::text_width(variable_name(k) + "  " + v.second, 13) * 1.1 + 40);
+		}
+	}
+	vars_w = watch.empty() ? 0 : std::max(260.0, vars_w);
+	double log_x = said.empty() ? 30 : (watch.empty() ? 30 : 30 + vars_w + 20);
+	if (!watch.empty()) {
+		double w = said.empty() ? c.width - 60 : vars_w;
+		c.shapes("variables", 2, 14, group(rect(30 + w / 2, panel_top + panels_h / 2, w, panels_h, 6) + "," + fill(LOG_PANEL)));
+		c.text("variables title", 44, panel_top + 22, 2, "Variables", 12, LOG_DIM, 0, 1);
+		for (size_t k = 0; k < watch.size(); ++k) {
+			double y = panel_top + 40 + k * LOGROW;
+			c.text("variable " + std::to_string(k), 44, y, 2, variable_name(k), 13, LOG_DIM, 0, 2);
+			c.text_keys("value " + std::to_string(k), 44 + kd::text_width(variable_name(k), 13) * 1.1 + 16, y, 2, watch[k], 13, LOG_TEXT, 0, 2);
+		}
+	}
 	if (!said.empty()) {
-		double top = c.height - log_h - 20;
-		c.shapes("log", 2, 14, group(rect(c.width / 2, top + log_h / 2, c.width - 60, log_h, 6) + "," + fill(LOG_PANEL)));
-		c.text("log title", 44, top + 22, 2, "Log", 12, LOG_DIM, 0, 1);
+		double w = c.width - 30 - log_x;
+		c.shapes("log", 2, 14, group(rect(log_x + w / 2, panel_top + panels_h / 2, w, panels_h, 6) + "," + fill(LOG_PANEL)));
+		c.text("log title", log_x + 14, panel_top + 22, 2, "Log", 12, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < said.size(); ++k) {
 			double t = said[k].t;
-			c.text_with("log " + std::to_string(k), 44, top + 40 + k * LOGROW, ramp(t, t + 6), said[k].text, 13, LOG_TEXT, 0, 2);
+			c.text_with("log " + std::to_string(k), log_x + 14, panel_top + 40 + k * LOGROW, ramp(t, t + 6), said[k].text, 13, LOG_TEXT, 0, 2);
 		}
 	}
 	c.text("title", 30, 44, 0, p_title, 22, INK, 0, 1);
 	c.text("subtitle", 30, 70, 4,
 			std::to_string(N) + " nodes of the KHR_interactivity graph. Purple wires are flows; the others carry values in their "
-								"type's color. A node's outline turns green each time it runs; a debug node's message is added to the log.",
+								"type's color. A node's outline turns green each time it runs; the Variables and Log panels below show what the run does.",
 			14, MUTED, 0);
 	// The text alternative: the counts, how many steps the run takes, and what the log says.
 	std::string description = p_title + ": a KHR_interactivity graph of " + std::to_string(N) + " nodes, " +
@@ -937,6 +986,13 @@ static bool render_graph(const JsonNode &g, const std::string &p_title, const Lo
 			std::to_string(std::count_if(wires.begin(), wires.end(), [](const kd::Wire &w) { return !w.flow; })) + " value wires.";
 	if (!steps.empty()) {
 		description += " On start it runs " + std::to_string(steps.size()) + " steps.";
+	}
+	if (!watch.empty()) {
+		description += " Its variables end as";
+		for (size_t k = 0; k < watch.size(); ++k) {
+			description += (k ? ", " : " ") + variable_name(k) + " = " + watch[k].back().second;
+		}
+		description += ".";
 	}
 	if (!said.empty()) {
 		description += " The log says:";
