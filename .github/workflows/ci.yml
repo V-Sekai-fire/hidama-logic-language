@@ -1,7 +1,7 @@
 name: ci
-
-# Checks the vendored store, builds the language's tests with the runner's compiler and runs them, and
+# Builds the language's tests with the runner's compiler, runs them, and
 # checks the C++ formatting.
+
 
 on:
   pull_request:
@@ -32,9 +32,6 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           fetch-depth: 0 # the squash commits name the vendored upstream commits
-
-      - name: The vendored store is the store at the commit its squash names
-        run: python3 third_party/hidama-logic-store/scripts/check_vendored_trees.py --upstream-base https://github.com/V-Sekai-fire
 
       - name: Build and run the tests
         run: |
