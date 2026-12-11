@@ -18,8 +18,8 @@ Slang has no recursion and no heap, so each is written over buffers with explici
 ## In vsrel
 
 - Shrubbery's reader: source characters to the shrubbery tree, `(multi (group ...) ...)` as
-  `vsrel_to_json --shrubbery` prints it. The lexer is std/shrubbery.vsrel (`lex`); grouping into groups, blocks
-  and alternatives is next.
+  `vsrel_to_json --shrubbery` prints it. std/shrubbery.vsrel has the lexer (`lex`) and the grouping into groups,
+  blocks and alternatives (`group_feed`), each matched in CI against the C++ reader for every source.
 - The surface language: the shrubbery tree to the core's S-expressions (relation, run, conde, fresh, unification,
   lists and symbols, calls).
 - The standard library's forms: KHR_interactivity's operations, statements and handlers (std/interactivity.vsrel
@@ -27,7 +27,7 @@ Slang has no recursion and no heap, so each is written over buffers with explici
 
 ## Steps
 
-1. Grouping in vsrel: `read(tokens, tree)` matched against `vsrel_to_json --shrubbery` for every source, as the
+1. Grouping in vsrel (done): `group_feed` matched against `vsrel_to_json --shrubbery` for every source, as the
    lexer is matched against `--tokens` in CI.
 2. The core's S-expression form, and its reader and translator in Lean with LeanSlang, emitted to C++; every
    relational example compiles to the same graph through it as through today's compiler.
@@ -40,8 +40,16 @@ Slang has no recursion and no heap, so each is written over buffers with explici
 
 ## Limits to work within
 
-- The runtime tables every call and has a fixed heap (12M words): a run over a long list outgrows it, so drivers
-  split their input (tests/shrubbery_lex.py lexes a line in pieces of about 80 characters cut at spaces outside
-  strings and comments).
+- A guest fits in 128 MiB on FlowRV, as the OpenUSD guest (usd.elf) does: the runtime's buffers are 112 MiB at most
+  (runtime/vkr_runtime.cpp checks it), a 24M-word heap and the rest sized from what the tests use at most (CI's
+  problems, lexer and grouping runs and the examples: about 11k words of bindings, 6k of K, 1.2k of C, under 500 of
+  every other buffer). A full buffer stops the run with "memory".
+- The runtime tables every call, copying its terms: a relation that recurs down a list gives every call the rest of
+  the list and every answer the rest of its result, which grows as the square of the list. Programs keep each call's
+  terms small (tests/shrubbery_group.py feeds the tokens as a balanced tree, and grouping carries only a stack of
+  open nodes), and drivers split long input into pieces (tests/shrubbery_lex.py lexes a line in pieces of about 80
+  characters cut at spaces outside strings and comments; grouping takes 128 tokens a run, about 5M words of heap).
+- A choice costs about 25 steps and 170 heap words a branch, so a ten-way `conde` costs about 250 steps: decide a
+  case once and pass it on (grouping finds a token's role once, not in every frame it passes through).
 - The runtime's value operations are `add`, `sub`, `mul`, `div`, `rem`, `eq`, `lt` and `le`; there is no `and`, `or`
   or `select`, so choices compare and branch.
