@@ -670,8 +670,8 @@ struct Translator {
 		auto is = [&](size_t p_k, Node::K p_kind, const char *p_t = nullptr) {
 			return p_k < it.size() && it[p_k]->k == p_kind && (!p_t || it[p_k]->t == p_t);
 		};
-		// a == b (keywords first: `if a == b`, `while a == b` and `switch` are not guards)
-		const bool keyword = x->k == Node::ID && (x->t == "if" || x->t == "while" || x->t == "switch");
+		// a == b (keywords first: `branch a == b`, `while a == b` and `switch` are not guards)
+		const bool keyword = x->k == Node::ID && (x->t == "branch" || x->t == "while" || x->t == "switch");
 		if (!keyword) {
 			for (size_t k = 1; k + 1 < it.size(); k++) {
 				if (it[k]->k == Node::OP && it[k]->t == "==") {
@@ -741,9 +741,9 @@ struct Translator {
 			scopes.pop_back();
 			return r;
 		}
-		if (is(0, Node::ID, "if")) {
+		if (is(0, Node::ID, "branch")) {
 			if (it.back()->k != Node::ALTS || it.back()->kids.is_empty() || it.back()->kids.size() > 2) {
-				fail(x->line, x->col, "if condition | then | else");
+				fail(x->line, x->col, "branch condition | true | false");
 			}
 			String c = expr(it, 1, it.size() - 1);
 			int br = graph_builder->node(graph_builder->decl("flow/branch"), ",\"values\":{\"condition\":" + c + "}");
@@ -900,7 +900,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, if, log(...), name(...), v := e, send name(...), delay seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, branch, log(...), name(...), v := e, send name(...), delay seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {

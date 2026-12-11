@@ -8,7 +8,7 @@
 //       s == out                            | fresh (z):                    on start:
 //     | fresh (a, d, res):                      path(x, z)                    var v = 40
 //         [a, & d] == l                         edge(z, y)                    v := v + 2
-//         [a, & res] == out                                                 if v < 41
+//         [a, & res] == out                                                 branch v < 41
 //         appendo(d, s, res)                                                  | log("small {v}")
 //                                                                             | log("large {v}")
 #pragma once

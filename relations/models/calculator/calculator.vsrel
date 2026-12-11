@@ -89,8 +89,8 @@ on select 20:
 // A key moves 1.2 cm into the body for 0.1 s. Another key's press lets the held one up first; the same key's press
 // holds it for 0.1 s more.
 on press(key int):
-  if not(pressed == key)
-  | if not(pressed == 0)
+  branch not(pressed == key)
+  | branch not(pressed == 0)
     | pointer float3 "/nodes/[pressed]/translation" := pointer float3 "/nodes/[pressed]/translation" + combine3(0.0, 0.012, 0.0)
     pointer float3 "/nodes/[key]/translation" := pointer float3 "/nodes/[key]/translation" - combine3(0.0, 0.012, 0.0)
   pressed := key
@@ -99,15 +99,15 @@ on press(key int):
 // Each tick counts the held key's time down (the first tick has no time since the last) and lets it up when the time
 // is over.
 on tick:
-  if and(not(pressed == 0), 0.0 < timeSinceLastTick)
+  branch and(not(pressed == 0), 0.0 < timeSinceLastTick)
   | held := held - timeSinceLastTick
-    if held <= 0.0
+    branch held <= 0.0
     | pointer float3 "/nodes/[pressed]/translation" := pointer float3 "/nodes/[pressed]/translation" + combine3(0.0, 0.012, 0.0)
       pressed := 0
 
 on digit(d float):
-  if typing
-  | if entry < 100000.0
+  branch typing
+  | branch entry < 100000.0
     | entry := entry * 10.0 + d
   | entry := d
     typing := true
@@ -117,17 +117,17 @@ on digit(d float):
 // The pending operator (1 add, 2 subtract, 3 multiply, 4 divide, 0 none) takes the entry; next becomes pending.
 // Dividing by zero, or a result too long for the display, is an error until the clear key.
 on operate(next int):
-  if typing
+  branch typing
   | switch op
     | 1: acc := acc + entry
     | 2: acc := acc - entry
     | 3: acc := acc * entry
     | 4:
-        if entry == 0.0
+        branch entry == 0.0
         | error := true
         | acc := acc / entry
     | else: acc := entry
-  if 999999.5 <= abs(acc)
+  branch 999999.5 <= abs(acc)
   | error := true
   typing := false
   op := next
@@ -147,7 +147,7 @@ on clear:
 // does not fit, else as many decimals as fit, without trailing zeros.
 on refresh:
   neg := shown < 0.0
-  if or(error, 999999.5 <= abs(shown))
+  branch or(error, 999999.5 <= abs(shown))
   | p := 0
     while p < 7:
       m := p + 4
@@ -174,9 +174,9 @@ on refresh:
     n := 0.0
     while p < 7:
       m := p + 4
-      if or(n <= dec, 0.0 < s)
+      branch or(n <= dec, 0.0 < s)
       | g := s % 10.0 + select(and(n == dec, 0.0 < dec), 16.0, 0.0)
-      | if neg
+      | branch neg
         | g := 13.0
           neg := false
         | g := 14.0

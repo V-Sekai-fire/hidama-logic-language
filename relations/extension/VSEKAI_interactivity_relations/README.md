@@ -228,17 +228,23 @@ run (q):
 |---|---|
 | `relation name(p, ...):` | a custom event `name` with values `p, ...` (names distinct) and its `event/receive` |
 | `run (x, y):`, `run 4 (q):` | the default graph and `answers`; query variable names distinct |
-| `on start:`, `on tick:` | `event/onStart`, `event/onTick` |
+| `on start:`, `on tick:` | `event/onStart`, `event/onTick` (`timeSinceStart`, `timeSinceLastTick` in scope) |
+| `on select n:` | `event/onSelect` of KHR_node_selectability for node `n` and its subtree (`selectedNode` in scope) |
+| `on name(p type, ...):`, `send name(a, ...)` | a custom event `name` with typed values, its `event/receive` (`p` in scope), `event/send` |
 | `a == b` (a goal) | a unification guard: `type/match`, `flow/branch`, empty `flow/case` |
 | `a == b` (in an expression) | `math/eq` |
 | `conde` with `\| ...` | `flow/case` |
 | `fresh (a, d):` | `match/fresh`; names must be fresh (not shadow a parameter or KHR var) |
 | `name(args)` | `event/apply` of the event `name` |
 | `log("text {v}")` | `debug/log` |
-| `if c` with `\| then \| else` | `flow/branch` |
+| `branch c` with `\| true \| false` | `flow/branch` |
 | `while c:` | `flow/while` (body to `loopBody`, exit to `completed`) |
 | `switch c` | `flow/switch` (integer case labels; each label once; `else` required, exactly once, last) |
 | `var v = 40`, `v := e` | a custom variable, `variable/set`; each name is declared once |
+| `delay s` | `flow/setDelay`; the goals after it run on `done` |
+| `pointer type "/nodes/[n]/translation"`, and `:= e` after it | `pointer/get`, `pointer/set`; `[name]` is an int parameter, `{name}` a ref |
+| `ref "/nodes/5"` | a `ref` value |
+| `floor(a)`, `select(c, a, b)`, `combine2(a, b)`, `ref_eq(a, b)`, ... | `math/floor`, `math/select`, `math/combine2`, `ref/eq`: the operation of that name |
 | `[1, 2]`, `#'sym`, `[]` (constants) | an inline term value, `[[1, 2]]` and `["sym"]`; `[]` is the type-default |
 | `pair(a, d)`, `[a, & d]`, lists holding variables | `type/tuple` |
 
