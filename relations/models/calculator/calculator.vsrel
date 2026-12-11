@@ -4,81 +4,81 @@
 // is left out here. The arithmetic and the display are not converted.
 
 on select 5:
-  pointer float3 "/nodes/5/translation" := pointer float3 "/nodes/5/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/5/translation" := sub(pointer float3 "/nodes/5/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/5/translation" := pointer float3 "/nodes/5/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/5/translation" := add(pointer float3 "/nodes/5/translation", combine3(0.0, 0.012, 0.0))
 
 on select 6:
-  pointer float3 "/nodes/6/translation" := pointer float3 "/nodes/6/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/6/translation" := sub(pointer float3 "/nodes/6/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/6/translation" := pointer float3 "/nodes/6/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/6/translation" := add(pointer float3 "/nodes/6/translation", combine3(0.0, 0.012, 0.0))
 
 on select 7:
-  pointer float3 "/nodes/7/translation" := pointer float3 "/nodes/7/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/7/translation" := sub(pointer float3 "/nodes/7/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/7/translation" := pointer float3 "/nodes/7/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/7/translation" := add(pointer float3 "/nodes/7/translation", combine3(0.0, 0.012, 0.0))
 
 on select 8:
-  pointer float3 "/nodes/8/translation" := pointer float3 "/nodes/8/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/8/translation" := sub(pointer float3 "/nodes/8/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/8/translation" := pointer float3 "/nodes/8/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/8/translation" := add(pointer float3 "/nodes/8/translation", combine3(0.0, 0.012, 0.0))
 
 on select 9:
-  pointer float3 "/nodes/9/translation" := pointer float3 "/nodes/9/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/9/translation" := sub(pointer float3 "/nodes/9/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/9/translation" := pointer float3 "/nodes/9/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/9/translation" := add(pointer float3 "/nodes/9/translation", combine3(0.0, 0.012, 0.0))
 
 on select 10:
-  pointer float3 "/nodes/10/translation" := pointer float3 "/nodes/10/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/10/translation" := sub(pointer float3 "/nodes/10/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/10/translation" := pointer float3 "/nodes/10/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/10/translation" := add(pointer float3 "/nodes/10/translation", combine3(0.0, 0.012, 0.0))
 
 on select 11:
-  pointer float3 "/nodes/11/translation" := pointer float3 "/nodes/11/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/11/translation" := sub(pointer float3 "/nodes/11/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/11/translation" := pointer float3 "/nodes/11/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/11/translation" := add(pointer float3 "/nodes/11/translation", combine3(0.0, 0.012, 0.0))
 
 on select 12:
-  pointer float3 "/nodes/12/translation" := pointer float3 "/nodes/12/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/12/translation" := sub(pointer float3 "/nodes/12/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/12/translation" := pointer float3 "/nodes/12/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/12/translation" := add(pointer float3 "/nodes/12/translation", combine3(0.0, 0.012, 0.0))
 
 on select 13:
-  pointer float3 "/nodes/13/translation" := pointer float3 "/nodes/13/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/13/translation" := sub(pointer float3 "/nodes/13/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/13/translation" := pointer float3 "/nodes/13/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/13/translation" := add(pointer float3 "/nodes/13/translation", combine3(0.0, 0.012, 0.0))
 
 on select 14:
-  pointer float3 "/nodes/14/translation" := pointer float3 "/nodes/14/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/14/translation" := sub(pointer float3 "/nodes/14/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/14/translation" := pointer float3 "/nodes/14/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/14/translation" := add(pointer float3 "/nodes/14/translation", combine3(0.0, 0.012, 0.0))
 
 on select 15:
-  pointer float3 "/nodes/15/translation" := pointer float3 "/nodes/15/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/15/translation" := sub(pointer float3 "/nodes/15/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/15/translation" := pointer float3 "/nodes/15/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/15/translation" := add(pointer float3 "/nodes/15/translation", combine3(0.0, 0.012, 0.0))
 
 on select 16:
-  pointer float3 "/nodes/16/translation" := pointer float3 "/nodes/16/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/16/translation" := sub(pointer float3 "/nodes/16/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/16/translation" := pointer float3 "/nodes/16/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/16/translation" := add(pointer float3 "/nodes/16/translation", combine3(0.0, 0.012, 0.0))
 
 on select 17:
-  pointer float3 "/nodes/17/translation" := pointer float3 "/nodes/17/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/17/translation" := sub(pointer float3 "/nodes/17/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/17/translation" := pointer float3 "/nodes/17/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/17/translation" := add(pointer float3 "/nodes/17/translation", combine3(0.0, 0.012, 0.0))
 
 on select 18:
-  pointer float3 "/nodes/18/translation" := pointer float3 "/nodes/18/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/18/translation" := sub(pointer float3 "/nodes/18/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/18/translation" := pointer float3 "/nodes/18/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/18/translation" := add(pointer float3 "/nodes/18/translation", combine3(0.0, 0.012, 0.0))
 
 on select 19:
-  pointer float3 "/nodes/19/translation" := pointer float3 "/nodes/19/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/19/translation" := sub(pointer float3 "/nodes/19/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/19/translation" := pointer float3 "/nodes/19/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/19/translation" := add(pointer float3 "/nodes/19/translation", combine3(0.0, 0.012, 0.0))
 
 on select 20:
-  pointer float3 "/nodes/20/translation" := pointer float3 "/nodes/20/translation" - combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/20/translation" := sub(pointer float3 "/nodes/20/translation", combine3(0.0, 0.012, 0.0))
   delay 0.1
-  pointer float3 "/nodes/20/translation" := pointer float3 "/nodes/20/translation" + combine3(0.0, 0.012, 0.0)
+  pointer float3 "/nodes/20/translation" := add(pointer float3 "/nodes/20/translation", combine3(0.0, 0.012, 0.0))
