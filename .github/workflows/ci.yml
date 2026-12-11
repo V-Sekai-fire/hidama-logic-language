@@ -87,6 +87,14 @@ jobs:
             cmp want.sexp got.sexp
           done
 
+      - name: Check that the shrubbery grouping written in vsrel gives the C++ reader's tree
+        run: |
+          for f in relations/examples/*.vsrel relations/models/*/*.vsrel relations/std/*.vsrel; do
+            ./vsrel_to_json --shrubbery "$f" want.sexp
+            python3 relations/tests/shrubbery_group.py ./vsrel_to_json ./vkrc ./vkr_native relations/std/shrubbery.vsrel "$f" > got.sexp
+            cmp want.sexp got.sexp
+          done
+
       - name: clang-format 19 changes no C or C++ file
         run: |
           sudo apt-get install -y clang-format-19
