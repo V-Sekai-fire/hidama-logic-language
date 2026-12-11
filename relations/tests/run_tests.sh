@@ -45,6 +45,58 @@ for y in "$here"/examples/*.vsrel; do
 	fi
 	if [ -f "$here/examples/$e.expected" ]; then check "$(cmp -s "$w/$e.flowrv" "$here/examples/$e.expected" && echo ok)" "$e: the answers microKanren gives"; fi
 done
+# A tick entry is an untabled resident relation with dt/t in sorted parameter order and persistent vars.
+cat > "$w/tick.vsrel" <<'EOF'
+on start:
+  var count = 0
+
+on tick:
+  count := count + 1
+  log("tick {count} {dt} {t}")
+EOF
+"$B/vsrel_to_json" "$w/tick.vsrel" "$w/tick.json" &&
+	"$B/vkrc" "$w/tick.json" "$w/tick.vkr" &&
+	"$B/vkr_native" "$w/tick.vkr" --ticks 4 > "$w/tick.out"
+check "$([ $? = 0 ] && echo ok)" "on tick compiles and runs as a resident guest"
+check "$(python3 -c '
+import json
+import struct
+import sys
+
+program = open(sys.argv[1], "rb").read()
+words = struct.unpack_from("<5I", program)
+rel_count, tick_rel = words[1], words[4]
+if tick_rel == 0xffffffff or tick_rel == 0 or tick_rel >= rel_count:
+    sys.exit(1)
+if struct.unpack_from("<I", program, 20 + 12 * tick_rel)[0] & 0x80000000:
+    sys.exit(1)
+graph = json.load(open(sys.argv[2]))["extensions"]["KHR_interactivity"]["graphs"][0]
+tick_event = next((event for event in graph["events"] if event["id"] == "tick"), None)
+if tick_event is None or tick_event["values"] != {"dt": {"type": 1}, "t": {"type": 1}}:
+    sys.exit(1)
+if words[4] != 1 or words[4] != graph["events"].index(tick_event) + 1:
+    sys.exit(1)
+if "VSEKAI_interactivity_relations" not in json.load(open(sys.argv[2]))["extensionsUsed"]:
+    sys.exit(1)
+print("ok")
+' "$w/tick.vkr" "$w/tick.json")" "float tick inputs and an untabled tick relation are encoded"
+check "$([ "$(grep -c 'tick' "$w/tick.out")" = 4 ] && grep -q 'tick 4' "$w/tick.out" && echo ok)" \
+	"on tick runs four times and retains state across ticks"
+# A relation declared after on tick still precedes it in the custom-event index.
+cat > "$w/tick.order.vsrel" <<'EOF'
+on start:
+  log("start")
+
+on tick:
+  log("tick")
+
+relation sample(x):
+  x == 1
+EOF
+"$B/vsrel_to_json" "$w/tick.order.vsrel" "$w/tick.order.json" &&
+	"$B/vkrc" "$w/tick.order.json" "$w/tick.order.vkr"
+check "$([ $? = 0 ] && python3 -c 'import json,struct,sys; p=open(sys.argv[1],"rb").read(); w=struct.unpack_from("<5I",p); e=json.load(open(sys.argv[2]))["extensions"]["KHR_interactivity"]["graphs"][0]["events"]; print("ok" if w[4] == e.index(next(x for x in e if x["id"] == "tick")) + 1 and w[4] == 2 else "")' "$w/tick.order.vkr" "$w/tick.order.json")" \
+	"tick event index follows relations declared later"
 # Planted: each must change an output, or the gate above could not have caught it.
 "$B/vkr_native_noswap" "$w/interleave.vkr" > "$w/noswap" 2>&1
 check "$(cmp -s "$w/noswap" "$w/interleave.native" || echo ok)" "planted: mplus without its swap changes interleave"

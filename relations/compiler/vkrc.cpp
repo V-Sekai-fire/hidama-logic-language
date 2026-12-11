@@ -1003,6 +1003,7 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 	}
 	// Relations: each custom event of the relational graph, called by event/apply configured with it.
 	p.rels.resize(1);
+	uint32_t tick_rel = VKR_NONE;
 	if (rel && !khr_only) {
 		const J &g = khr.at("graphs").a.at(main_graph);
 		if (const J *evs = g.get("events")) {
@@ -1012,6 +1013,13 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 				c.rel_event[p.rels.size()] = e;
 				c.rel_tabled.resize(p.rels.size() + 1);
 				c.rel_tabled[p.rels.size()] = !plant_untabled; // every relation is tabled
+				if (evs->a[e].at("id").s == "tick") {
+					if (tick_rel != VKR_NONE) {
+						fail("the relational graph has more than one tick event");
+					}
+					tick_rel = c.rel_index[e];
+					c.rel_tabled[tick_rel] = false;
+				}
 				p.rels.emplace_back();
 			}
 		}
@@ -1116,7 +1124,7 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 		}
 	}
 	// layout: header, relation table, constants, symbols, then the goals
-	std::vector<uint32_t> out{ VKR_MAGIC, (uint32_t)p.rels.size(), p.answers, (uint32_t)p.consts.size(), VKR_NONE };
+	std::vector<uint32_t> out{ VKR_MAGIC, (uint32_t)p.rels.size(), p.answers, (uint32_t)p.consts.size(), tick_rel };
 	const size_t rel_at = out.size();
 	out.resize(out.size() + 3 * p.rels.size());
 	for (auto &c : p.consts) {

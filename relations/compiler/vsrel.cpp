@@ -803,6 +803,7 @@ struct Translator {
 	String translate(const LocalVector<P> &p_doc) {
 		// relations first, so any entry can call any relation
 		int next_event = 0;
+		P tick_group = nullptr;
 		for (auto &g : p_doc) {
 			auto &it = g->kids;
 			size_t k = 0;
@@ -832,6 +833,20 @@ struct Translator {
 				}
 				rels[it[k + 1]->t] = ri;
 			}
+			if (it[k]->k == Node::ID && it[k]->t == "on" && it.size() > k + 1 &&
+					it[k + 1]->k == Node::ID && it[k + 1]->t == "tick") {
+				if (has_tick) {
+					fail(g->line, g->col, "a file has at most one on tick");
+				}
+				has_tick = true;
+				tick_group = g;
+			}
+		}
+		if (has_tick) {
+			tick_event = next_event;
+			if (rels.has("tick")) {
+				fail(tick_group->line, tick_group->col, "tick is reserved for the on tick entry");
+			}
 		}
 		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
 		String main_graph;
@@ -859,6 +874,13 @@ struct Translator {
 				auto [h, ex] = goals(it[k + 3]);
 				gb.flows[recv]["out"] = h;
 				(void)ex;
+				continue;
+			}
+			if (head->k == Node::ID && head->t == "on" && it.size() > 1 && it[1]->k == Node::ID &&
+					it[1]->t == "tick") {
+				if (it.size() != 3 || it[2]->k != Node::BLOCK) {
+					fail(head->line, head->col, "on tick: goals");
+				}
 				continue;
 			}
 			if (head->k == Node::ID && (head->t == "run" || head->t == "on")) {
@@ -936,6 +958,20 @@ struct Translator {
 			}
 			fail(g->line, g->col, "a top-level group is relation, tabled relation, run or on start");
 		}
+		if (has_tick) {
+			auto &it = tick_group->kids;
+			GraphB &gb = all;
+			begin_scope();
+			// Relation events were emitted above in pre-scanned order; append the tick at its assigned index.
+			gb.events.push_back("{\"id\":\"tick\",\"values\":{\"dt\":{\"type\":1},\"t\":{\"type\":1}}}");
+			int recv = gb.node(gb.decl("event/receive"),
+					",\"configuration\":{\"event\":{\"value\":[" + itos(tick_event) + "]}}");
+			scopes.back()["dt"] = "{\"node\":" + itos(recv) + ",\"socket\":\"dt\"}";
+			scopes.back()["t"] = "{\"node\":" + itos(recv) + ",\"socket\":\"t\"}";
+			auto [h, ex] = goals(it[2]);
+			gb.flows[recv]["out"] = h;
+			(void)ex;
+		}
 		if (mains != 1) {
 			fail(1, 1, "a file holds exactly one run or on start");
 		}
@@ -944,7 +980,7 @@ struct Translator {
 		graphs[0] = main_graph;
 		// The extension appears only when one of its operations is used, and never in extensionsRequired:
 		// a viewer with KHR_interactivity alone must lower or bake its operations.
-		bool ours = !rels.is_empty();
+		bool ours = !rels.is_empty() || has_tick;
 		for (auto &gj : graphs) {
 			ours |= gj.find("VSEKAI_interactivity_relations") != -1;
 		}
