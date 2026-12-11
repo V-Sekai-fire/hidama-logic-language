@@ -422,8 +422,7 @@ struct Translator {
 	GraphB *graph_builder = nullptr;
 	LocalVector<RBMap<String, String>> scopes;
 	RBMap<String, int> khr_vars;
-	bool has_tick = false;
-	int tick_event = -1; // custom event index of the onTick entry, or -1
+	bool has_tick = false; // an `on tick` handler: KHR_interactivity's event/onTick
 	RBMap<String, int> custom_events; // `on name:` handlers: name -> custom event index
 	// `on name(param type, ...):` handlers: name -> the event's values, in order, each "name" and its type index.
 	RBMap<String, LocalVector<Pair<String, String>>> event_params;
@@ -970,13 +969,7 @@ struct Translator {
 				tick_group = g;
 			}
 		}
-		if (has_tick) {
-			tick_event = next_event;
-			if (rels.has("tick")) {
-				fail(tick_group->line, tick_group->col, "tick is reserved for the on tick entry");
-			}
-		}
-		// `on name:` handlers are custom events after the relations and the tick; `on select n:` handlers are
+		// `on name:` handlers are custom events after the relations; `on select n:` handlers are
 		// KHR_node_selectability's event/onSelect.
 		LocalVector<P> handlers;
 		for (auto &g : p_doc) {
@@ -1012,7 +1005,7 @@ struct Translator {
 				params.push_back({ p[0]->t, type_index(p[1]) });
 			}
 			event_params[it[1]->t] = params;
-			custom_events[it[1]->t] = next_event + (has_tick ? 1 : 0) + (int)custom_events.size();
+			custom_events[it[1]->t] = next_event + (int)custom_events.size();
 		}
 		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
 		String main_graph;
@@ -1129,23 +1122,22 @@ struct Translator {
 			fail(g->line, g->col, "a top-level group is relation, tabled relation, run or on start");
 		}
 		if (has_tick) {
+			// KHR_interactivity's own tick: the goals run on each tick, with the seconds since the start and since the
+			// last tick (NaN on the first) in scope by their names.
 			auto &it = tick_group->kids;
 			GraphB &gb = all;
 			begin_scope();
-			// Relation events were emitted above in pre-scanned order; append the tick at its assigned index.
-			gb.events.push_back("{\"id\":\"tick\",\"values\":{\"dt\":{\"type\":1},\"t\":{\"type\":1}}}");
-			int recv = gb.node(gb.decl("event/receive"),
-					",\"configuration\":{\"event\":{\"value\":[" + itos(tick_event) + "]}}");
-			scopes.back()["dt"] = "{\"node\":" + itos(recv) + ",\"socket\":\"dt\"}";
-			scopes.back()["t"] = "{\"node\":" + itos(recv) + ",\"socket\":\"t\"}";
+			int on_tick = gb.node(gb.decl("event/onTick"));
+			scopes.back()["timeSinceStart"] = "{\"node\":" + itos(on_tick) + ",\"socket\":\"timeSinceStart\"}";
+			scopes.back()["timeSinceLastTick"] = "{\"node\":" + itos(on_tick) + ",\"socket\":\"timeSinceLastTick\"}";
 			auto [h, ex] = goals(it[2]);
-			gb.flows[recv]["out"] = h;
+			gb.flows[on_tick]["out"] = h;
 			(void)ex;
 		}
-		// Custom events after the tick, in their pre-scanned order; then each handler's body.
+		// Custom events in their pre-scanned order; then each handler's body.
 		for (int e = 0; e < (int)custom_events.size(); e++) {
 			for (auto &kv : custom_events) {
-				if (kv.value == next_event + (has_tick ? 1 : 0) + e) {
+				if (kv.value == next_event + e) {
 					String values;
 					for (auto &p : event_params[kv.key]) {
 						values += (values.is_empty() ? "" : ",") + q(p.first) + ":{\"type\":" + p.second + "}";
@@ -1187,7 +1179,7 @@ struct Translator {
 		graphs[0] = main_graph;
 		// The extension appears only when one of its operations is used, and never in extensionsRequired:
 		// a viewer with KHR_interactivity alone must lower or bake its operations.
-		bool ours = !rels.is_empty() || has_tick;
+		bool ours = !rels.is_empty();
 		for (auto &gj : graphs) {
 			ours |= gj.find("VSEKAI_interactivity_relations") != -1;
 		}
