@@ -1,7 +1,7 @@
 // The Calculator model's behavior (models/calculator). Each key is a glTF node that KHR_node_selectability makes
 // selectable; node 14 types 0 and node 18 clears, whatever their names say. Selecting a key sends digit(d),
 // operate(next) or clear, whose handlers hold the logic once, and press(key), which holds the key down for 0.1 s,
-// counted on the ticks: the program needs the tick runtime, which sends the tick event 64 times a second. The display is seven digit materials, right to left 4 to
+// counted in on tick (KHR_interactivity's event/onTick). The display is seven digit materials, right to left 4 to
 // 10: each one's KHR_texture_transform offset picks a cell of a 32-cell glyph atlas (0-9, then E, r, o, -, a blank
 // at 14, and 0. to 9. at 16 to 25).
 on start:
@@ -96,10 +96,11 @@ on press(key int):
   pressed := key
   held := 0.1
 
-// Each tick counts the held key's time down (the first tick has no dt) and lets it up when the time is over.
+// Each tick counts the held key's time down (the first tick has no time since the last) and lets it up when the time
+// is over.
 on tick:
-  if and(not(pressed == 0), 0.0 < dt)
-  | held := held - dt
+  if and(not(pressed == 0), 0.0 < timeSinceLastTick)
+  | held := held - timeSinceLastTick
     if held <= 0.0
     | pointer float3 "/nodes/[pressed]/translation" := pointer float3 "/nodes/[pressed]/translation" + float3(0.0, 0.012, 0.0)
       pressed := 0
