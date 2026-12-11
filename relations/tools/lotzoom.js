@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// lotzoom.js: a .lot with Deep Zoom's controls. OpenSeadragon gives the pan and zoom (mouse wheel, drag, pinch,
-// double click, keyboard, zoom buttons) over blank tiles the size of the .lot; ThorVG (@thorvg/webcanvas, WebAssembly)
+// lotzoom.js: a .lot with Deep Zoom's controls. OpenSeadragon gives the pan and zoom (drag, pinch, double click,
+// keyboard, zoom buttons; the mouse wheel scrolls the page) over blank tiles the size of the .lot; ThorVG (@thorvg/webcanvas, WebAssembly)
 // draws the .lot itself over them at the screen's resolution, for the view on screen, so it stays vector at any zoom
 // and keeps playing. Needs OpenSeadragon and ThorVG's webcanvas loaded first.
 //
@@ -16,7 +16,9 @@
     const [TVG, text] = await Promise.all([engine(options.wasm), fetch(options.lot).then((r) => r.text())]);
     const lot = JSON.parse(text);
     const last = lot.op - lot.ip - 1;
+    // The mouse wheel scrolls the page, as anywhere else on it; it does not zoom.
     const viewer = OpenSeadragon({element, prefixUrl: options.prefixUrl, visibilityRatio: 0.5, maxZoomPixelRatio: 8,
+      gestureSettingsMouse: {scrollToZoom: false},
       tileSources: {width: lot.w, height: lot.h, tileSize: 1024, minLevel: 0, getTileUrl: () => BLANK}});
     const overlay = document.createElement('canvas');
     overlay.setAttribute('aria-hidden', 'true');
