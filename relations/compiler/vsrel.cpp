@@ -1036,10 +1036,27 @@ bool vsrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error
 }
 
 #ifdef VSREL_MAIN
-// A source's shrubbery tree as an S-expression, or an S-expression read and written again.
-static bool sexp_text(bool p_shrubbery, const String &p_source, String &r_text, VkrErrorText &r_error) {
+// A source's tokens as std/shrubbery.vsrel's lex gives them: ((kind (code ...) line column first-on-line) ...).
+static String tokens_text(const LocalVector<Tok> &p_tokens) {
+	static const char *const kinds[] = { "id", "num", "str", "op", "open", "close", "comma", "colon", "bar", "end" };
+	String r = "(";
+	for (size_t k = 0; k < p_tokens.size(); k++) {
+		const Tok &t = p_tokens[k];
+		String codes;
+		for (int j = 0; j < t.t.length(); j++) {
+			codes += (j ? " " : "") + itos((unsigned char)t.t[j]);
+		}
+		r += String(k ? " " : "") + "(" + kinds[t.k] + " (" + codes + ") " + itos(t.line) + " " + itos(t.col) + " " + (t.bol ? "true" : "false") + ")";
+	}
+	return r + ")";
+}
+
+// A source's shrubbery tree as an S-expression, its tokens, or an S-expression read and written again.
+static bool sexp_text(bool p_shrubbery, const String &p_source, String &r_text, VkrErrorText &r_error, bool p_tokens = false) {
 	VKR_TRY(r_error);
-	if (p_shrubbery) {
+	if (p_tokens) {
+		r_text = tokens_text(lex(p_source)) + "\n";
+	} else if (p_shrubbery) {
 		Reader reader(p_source);
 		r_text = shrubbery_sexp(reader.document()) + "\n";
 	} else {
@@ -1076,7 +1093,7 @@ int main(int p_argc, char **p_argv) {
 		p_argc -= 2;
 	}
 	// --shrubbery: the source's shrubbery tree as an S-expression; --sexp: an S-expression read and written again.
-	if (p_argc == 4 && (String(p_argv[1]) == "--shrubbery" || String(p_argv[1]) == "--sexp")) {
+	if (p_argc == 4 && (String(p_argv[1]) == "--shrubbery" || String(p_argv[1]) == "--sexp" || String(p_argv[1]) == "--tokens")) {
 		LocalVector<char> bytes;
 		if (!read_file(p_argv[2], bytes)) {
 			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
@@ -1084,14 +1101,14 @@ int main(int p_argc, char **p_argv) {
 		}
 		String text;
 		VkrErrorText error;
-		if (!sexp_text(String(p_argv[1]) == "--shrubbery", String(bytes.ptr(), (int)bytes.size()), text, error)) {
+		if (!sexp_text(String(p_argv[1]) == "--shrubbery", String(bytes.ptr(), (int)bytes.size()), text, error, String(p_argv[1]) == "--tokens")) {
 			fprintf(stderr, "%s:%s\n", p_argv[2], error.text);
 			return 1;
 		}
 		return write_file(p_argv[3], text.get_data(), text.length()) ? 0 : 2;
 	}
 	if (p_argc != 3) {
-		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json> | --shrubbery <in.vsrel> <out.sexp> | --sexp <in.sexp> <out.sexp>\n");
+		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json> | --shrubbery|--tokens <in.vsrel> <out.sexp> | --sexp <in.sexp> <out.sexp>\n");
 		return 2;
 	}
 	LocalVector<char> bytes;
