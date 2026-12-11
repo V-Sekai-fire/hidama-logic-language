@@ -1068,7 +1068,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		watch[k].push_back({ 0, show(vars[k]) });
 	}
 	std::vector<std::string> watched_pointers;
+	// Each activation from outside (the start, a selection, a tick, a delay done) runs at most LIMIT steps.
 	const size_t LIMIT = 2000;
+	size_t limit_at = LIMIT;
 	auto now = [&]() { return START + (steps.empty() ? 0 : steps.size() - 1) * STEP; };
 	std::function<void(int)> run;
 	auto follow = [&](int p_node, const std::string &p_socket) {
@@ -1087,7 +1089,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	std::vector<std::pair<size_t, std::vector<std::pair<std::string, Value>>>> sent;
 	const JsonNode *events = g.find("events");
 	run = [&](int p_node) {
-		if (steps.size() >= LIMIT) {
+		if (steps.size() >= limit_at) {
 			return;
 		}
 		steps.push_back({ p_node, START + steps.size() * STEP });
@@ -1095,7 +1097,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		if (op == "flow/branch") {
 			follow(p_node, input(p_node, "condition").v != 0 ? "true" : "false");
 		} else if (op == "flow/while") {
-			while (steps.size() < LIMIT && input(p_node, "condition").v != 0) {
+			while (steps.size() < limit_at && input(p_node, "condition").v != 0) {
 				follow(p_node, "loopBody");
 				steps.push_back({ p_node, START + steps.size() * STEP });
 			}
@@ -1208,7 +1210,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 	// After a flow ends, each custom event it sent reaches every event/receive for it, in the order sent, until none
 	// is left.
 	auto drain = [&]() {
-		while (steps.size() < LIMIT && delivered < sent.size()) {
+		while (steps.size() < limit_at && delivered < sent.size()) {
 			auto event = sent[delivered++];
 			for (int n = 0; n < N; ++n) {
 				if (b[n].op == "event/receive" && (size_t)config_number(n, "event", -1) == event.first) {
@@ -1218,29 +1220,54 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			}
 		}
 	};
-	// The clock moves to p_to: each delay due by then is done at its time, the earliest first (in the order set when
-	// two are due together), and what it sends is delivered.
-	auto advance = [&](double p_to) {
-		while (steps.size() < LIMIT && !delays.empty()) {
-			size_t next = 0;
-			for (size_t k = 1; k < delays.size(); ++k) {
-				if (delays[k].first < delays[next].first) {
+	// The clock moves to p_to. On the way, each delay due is done at its time, the earliest first (in the order set when
+	// two are due together), and, when the graph has event/onTick, each 64 Hz tick runs it, as the resident runtime
+	// ticks (vkr_native --ticks): tick k at k/64 s, timeSinceLastTick NaN on the first and 1/64 after. What each sends is
+	// delivered before the next.
+	bool ticking = false;
+	for (int n = 0; n < N; ++n) {
+		ticking = ticking || b[n].op == "event/onTick";
+	}
+	long tick = 0;
+	auto advance = [&](double p_to, bool p_ticks) {
+		for (;;) {
+			limit_at = steps.size() + LIMIT;
+			size_t next = delays.size();
+			for (size_t k = 0; k < delays.size(); ++k) {
+				if (next == delays.size() || delays[k].first < delays[next].first) {
 					next = k;
 				}
 			}
-			if (delays[next].first > p_to) {
+			const bool delay = next < delays.size(), ticks = ticking && p_ticks;
+			const double due = delay ? delays[next].first : 0, tick_at = tick / 64.0;
+			if ((!delay || due > p_to) && (!ticks || tick_at > p_to)) {
 				break;
 			}
-			clock = delays[next].first;
-			int d = delays[next].second;
-			delays.erase(delays.begin() + next);
-			follow(d, "done");
+			if (delay && due <= p_to && (!ticks || due <= tick_at)) {
+				clock = due;
+				int d = delays[next].second;
+				delays.erase(delays.begin() + next);
+				follow(d, "done");
+			} else {
+				clock = tick_at;
+				Value since_start, since_last;
+				since_start.kind = since_last.kind = 1;
+				since_start.v = tick_at;
+				since_last.v = tick ? 1.0 / 64.0 : std::nan("");
+				++tick;
+				for (int n = 0; n < N; ++n) {
+					if (b[n].op == "event/onTick") {
+						fired[n] = { { "timeSinceStart", since_start }, { "timeSinceLastTick", since_last } };
+						run(n);
+					}
+				}
+			}
 			drain();
 		}
 		clock = std::max(clock, p_to);
 	};
 	// Each event/onStart runs; then the selections (--select), each at its time, running the event/onSelect for its node;
-	// then every delay still to come.
+	// then a second of ticks, and every delay still to come.
 	for (int n = 0; n < N; ++n) {
 		if (b[n].op == "event/onStart") {
 			run(n);
@@ -1261,7 +1288,8 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	}
 	for (const auto &[selected, at_time] : selections) {
-		advance(at_time);
+		advance(at_time, true);
+		limit_at = steps.size() + LIMIT;
 		Value selected_node;
 		selected_node.kind = 6;
 		selected_node.ref = "/nodes/" + std::to_string(selected);
@@ -1276,7 +1304,9 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 			}
 		}
 	}
-	advance(1e300);
+	// One more second of ticks after the last selection, then whatever delays are left.
+	advance((selections.empty() ? 0 : selections.back().second) + 1, true);
+	advance(1e300, false);
 	if (!unsupported.empty()) {
 		std::fprintf(stderr, "%s: the run does not model %s, so its log may be incomplete\n", p_title.c_str(), unsupported.c_str());
 	}
