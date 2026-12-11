@@ -1141,11 +1141,6 @@ struct Translator {
 			auto [h, ex] = goals(it[2]);
 			gb.flows[recv]["out"] = h;
 			(void)ex;
-			// A KHR_interactivity engine ticks with event/onTick: each of its ticks sends the tick event, dt its
-			// timeSinceLastTick and t its timeSinceStart. The resident runtime sends the tick event itself.
-			int on_tick = gb.node(gb.decl("event/onTick"));
-			int send = gb.node(gb.decl("event/send"), ",\"configuration\":{\"event\":{\"value\":[" + itos(tick_event) + "]}},\"values\":{\"dt\":{\"node\":" + itos(on_tick) + ",\"socket\":\"timeSinceLastTick\"},\"t\":{\"node\":" + itos(on_tick) + ",\"socket\":\"timeSinceStart\"}}");
-			gb.flows[on_tick]["out"] = send;
 		}
 		// Custom events after the tick, in their pre-scanned order; then each handler's body.
 		for (int e = 0; e < (int)custom_events.size(); e++) {
