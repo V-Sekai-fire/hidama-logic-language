@@ -10,8 +10,8 @@ Zoom's controls from OpenSeadragon (mouse wheel, drag, pinch, keyboard, zoom but
 last frame under reduced motion; then the same as text, for a reader who cannot see it: the run (the text alternative
 the .lot carries in meta.d: its final variables and glTF properties and its log) and the nodes (<dir>/<name>.nodes.json
 from vsrel_diagrams: each node's configuration, inputs and outputs, linked along the wires); and links to the .vsrel
-and the .lot (video/lottie+json). A drawing too large to read whole plays through vsrel_diagrams' camera, which
-follows the run.
+and the .lot (video/lottie+json). A program of a glTF model (<models>/<name>/) has no diagram: only its source, its run
+and its nodes.
 """
 import html
 import json
@@ -63,15 +63,20 @@ def figure(index, path, sources):
     listing = json.loads(listing_path.read_text(encoding="utf-8")) if listing_path.is_file() else {"nodes": []}
     count = len(listing["nodes"])
     aspect = f"{data['w']} / {data['h']}"
-    return f"""<figure aria-labelledby="cap{index}">
-<figcaption id="cap{index}"><h2>{source_name}</h2> <a href="{source_name}" type="text/plain" download>Download {source_name}</a>
- <a href="{name}" type="video/lottie+json" download>Download {name} (video/lottie+json)</a></figcaption>
-<div class="pair">
-<section aria-labelledby="src{index}"><h3 id="src{index}">Source</h3><pre tabindex="0"><code>{source}</code></pre></section>
-<section aria-labelledby="dia{index}"><h3 id="dia{index}">Diagram</h3>
+    # A program of a glTF model (<models>/<name>/) has no diagram on the page: its run and its nodes, as text.
+    drawn = program.parent.parent.name != "models"
+    diagram = (f"""<section aria-labelledby="dia{index}"><h3 id="dia{index}">Diagram</h3>
 <div class="anim" id="a{index}" style="aspect-ratio:{aspect}" data-lot="{name}" data-button="b{index}" data-status="m{index}" role="img" aria-label="The diagram of {source_name}: the graph of {count} nodes and its run. The run and the nodes follow as text."></div>
 <p><button type="button" id="b{index}" aria-controls="a{index}">Play</button> <span id="m{index}" aria-live="polite"></span></p>
-<details><summary>The run, as text</summary><p>{description}</p></details>
+""" if drawn else f"""<section aria-labelledby="dia{index}"><h3 id="dia{index}">Run and nodes</h3>
+""")
+    lot_link = f"""
+ <a href="{name}" type="video/lottie+json" download>Download {name} (video/lottie+json)</a>""" if drawn else ""
+    return f"""<figure aria-labelledby="cap{index}">
+<figcaption id="cap{index}"><h2>{source_name}</h2> <a href="{source_name}" type="text/plain" download>Download {source_name}</a>{lot_link}</figcaption>
+<div class="pair">
+<section aria-labelledby="src{index}"><h3 id="src{index}">Source</h3><pre tabindex="0"><code>{source}</code></pre></section>
+{diagram}<details><summary>The run, as text</summary><p>{description}</p></details>
 <details><summary>The {count} nodes, as text</summary>{node_list(index, listing)}</details>
 </section>
 </div>

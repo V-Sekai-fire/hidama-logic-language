@@ -39,6 +39,10 @@ jobs:
           cd relations
           ../vsrel_diagrams --all
           python3 tools/diagrams_page.py diagrams examples models
+          # A model's program is shown as text only: its drawing is not published.
+          for program in models/*/*.vsrel; do
+            rm -f "diagrams/$(basename "$program" .vsrel).lot"
+          done
 
       - name: Check that each model's program behaves as the model's own graph
         run: |
