@@ -1,7 +1,27 @@
 // vsrel's standard library: the operations of KHR_interactivity (Specification.adoc), each pure one with its input
-// value sockets in the specification's order. vsrel itself is six primitives with tabling; a program calls one of
-// these by its name, name(...), or category/name(...) when two categories share the name. compiler/vsrel.cpp reads
+// value sockets in the specification's order, and the words a program writes for the rest. vsrel itself is six
+// primitives with tabling; a program calls an operation by its name, name(...), or category/name(...) when two
+// categories share the name. compiler/vsrel.cpp reads
 // this file, embedded with xxd as compiler/std_interactivity.inc.
+
+// Statements: the word a program writes for each flow operation.
+statement branch flow/branch
+statement while flow/while
+statement switch flow/switch
+statement sequence flow/sequence
+statement delay flow/setDelay
+statement send event/send
+statement log debug/log
+statement pointer pointer/set
+
+// Handlers: the word after `on` for each event (on start:, on tick:, on select 5:).
+handler start event/onStart
+handler tick event/onTick
+handler select event/onSelect
+
+// Values a word comes before: pointer type "/path" reads a glTF property; ref "/nodes/5" is a ref.
+prefix pointer pointer/get
+prefix ref ref
 
 // Types a program writes as their numbers: float3(0.0, 1.0, 0.0) is one inline value.
 literal float2(x, y)
