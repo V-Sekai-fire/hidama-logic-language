@@ -1,0 +1,204 @@
+// The Calculator model's behavior (models/calculator). Each key is a glTF node that KHR_node_selectability makes
+// selectable; node 14 types 0 and node 18 clears, whatever their names say. Selecting a key presses it down for
+// 0.1 s and types a digit, applies an operator, or clears. The display is seven digit materials, right to left 4 to
+// 10: each one's KHR_texture_transform offset picks a cell of a 32-cell glyph atlas (0-9, then E, r, o, -, a blank
+// at 14, and 0. to 9. at 16 to 25).
+on start:
+  var acc = 0.0
+  var entry = 0.0
+  var op = 0
+  var next = 0
+  var typing = false
+  var error = false
+  var d = 0.0
+  var key = 0
+  var shown = 0.0
+  var neg = false
+  var dec = 0.0
+  var s = 0.0
+  var n = 0.0
+  var p = 0
+  var m = 0
+  var g = 0.0
+  send refresh
+
+on select 5:
+  key := 5
+  send press
+  d := 1.0
+  send digit
+
+on select 6:
+  key := 6
+  send press
+  d := 2.0
+  send digit
+
+on select 7:
+  key := 7
+  send press
+  d := 3.0
+  send digit
+
+on select 8:
+  key := 8
+  send press
+  d := 4.0
+  send digit
+
+on select 9:
+  key := 9
+  send press
+  d := 5.0
+  send digit
+
+on select 10:
+  key := 10
+  send press
+  d := 6.0
+  send digit
+
+on select 11:
+  key := 11
+  send press
+  d := 7.0
+  send digit
+
+on select 12:
+  key := 12
+  send press
+  d := 8.0
+  send digit
+
+on select 13:
+  key := 13
+  send press
+  d := 9.0
+  send digit
+
+on select 14:
+  key := 14
+  send press
+  d := 0.0
+  send digit
+
+on select 18:
+  key := 18
+  send press
+  send clear
+
+on select 15:
+  key := 15
+  send press
+  next := 4
+  send operate
+
+on select 16:
+  key := 16
+  send press
+  next := 3
+  send operate
+
+on select 17:
+  key := 17
+  send press
+  next := 2
+  send operate
+
+on select 19:
+  key := 19
+  send press
+  next := 1
+  send operate
+
+on select 20:
+  key := 20
+  send press
+  next := 0
+  send operate
+
+// A key moves 1.2 cm into the body and back after 0.1 s.
+on press:
+  pointer float3 "/nodes/{key}/translation" := pointer float3 "/nodes/{key}/translation" - float3(0.0, 0.012, 0.0)
+  wait 0.1
+  pointer float3 "/nodes/{key}/translation" := pointer float3 "/nodes/{key}/translation" + float3(0.0, 0.012, 0.0)
+
+on digit:
+  if typing
+  | if entry < 100000.0
+    | entry := entry * 10.0 + d
+  | entry := d
+    typing := true
+  shown := entry
+  send refresh
+
+// The pending operator (1 add, 2 subtract, 3 multiply, 4 divide, 0 none) takes the entry; next becomes pending.
+// Dividing by zero, or a result too long for the display, is an error until the clear key.
+on operate:
+  if typing
+  | switch op
+    | 1: acc := acc + entry
+    | 2: acc := acc - entry
+    | 3: acc := acc * entry
+    | 4:
+        if entry == 0.0
+        | error := true
+        | acc := acc / entry
+    | else: acc := entry
+  if 999999.5 <= abs(acc)
+  | error := true
+  typing := false
+  op := next
+  shown := acc
+  send refresh
+
+on clear:
+  acc := 0.0
+  entry := 0.0
+  op := 0
+  typing := false
+  error := false
+  shown := 0.0
+  send refresh
+
+// shown on the display, right-aligned in six digits with the leftmost cell kept for a minus sign: Error when it
+// does not fit, else as many decimals as fit, without trailing zeros.
+on refresh:
+  neg := shown < 0.0
+  if or(error, 999999.5 <= abs(shown))
+  | p := 0
+    while p < 7:
+      m := p + 4
+      switch p
+      | 0: g := 11.0
+      | 1: g := 12.0
+      | 2: g := 11.0
+      | 3: g := 11.0
+      | 4: g := 10.0
+      | else: g := 14.0
+      pointer float2 "/materials/{m}/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset" := float2(g / 32.0, 0.0)
+      p := p + 1
+  | n := 1.0
+    s := floor(abs(shown))
+    while 10.0 <= s:
+      s := floor(s / 10.0)
+      n := n + 1.0
+    dec := 6.0 - n
+    s := floor(abs(shown) * pow(10.0, dec) + 0.5)
+    while and(0.0 < dec, s % 10.0 == 0.0):
+      s := s / 10.0
+      dec := dec - 1.0
+    p := 0
+    n := 0.0
+    while p < 7:
+      m := p + 4
+      if or(n <= dec, 0.0 < s)
+      | g := s % 10.0 + select(and(n == dec, 0.0 < dec), 16.0, 0.0)
+      | if neg
+        | g := 13.0
+          neg := false
+        | g := 14.0
+      pointer float2 "/materials/{m}/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset" := float2(g / 32.0, 0.0)
+      s := floor(s / 10.0)
+      p := p + 1
+      n := n + 1.0
