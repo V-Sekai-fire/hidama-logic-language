@@ -1,8 +1,12 @@
-// Shrubbery notation in vsrel: lex(chars, tokens) relates a source, as a list of character codes, to its tokens,
-// as compiler/vsrel.cpp's lexer reads them (vsrel_to_json --tokens prints those). A token is
-// [kind, characters, line, column, first on its line], kind one of #'id, #'num, #'str, #'op, #'open, #'close,
-// #'comma, #'colon, #'bar and #'end. Each relation gives one answer: every choice is between cases that exclude
-// each other. A tab, an unterminated string or a character no token starts with gives none.
+// Shrubbery notation in vsrel: lex_feed reads a source's characters into its tokens as compiler/vsrel.cpp's lexer
+// reads them (vsrel_to_json --tokens prints those), and group_feed groups the tokens into the shrubbery tree
+// (--shrubbery). A token is [kind, characters, line, column, first on its line], kind one of #'id, #'num, #'str,
+// #'op, #'open, #'close, #'comma, #'colon, #'bar and #'end. Each relation gives one answer: every choice is between
+// cases that exclude each other. A tab, an unterminated string or a character no token starts with gives none.
+//
+// Both read one item at a time with a small state, fed as a balanced tree, and give events instead of building
+// lists: the runtime tables every call, copying its terms, so a call given the rest of a list, or a state holding a
+// token's text so far, would make the cost grow as the square of the input.
 
 // b is whether lo <= c <= hi.
 relation within(c, lo, hi, b):
@@ -134,83 +138,146 @@ relation class10(c, k):
     | b == false
       k == 10
 
-// The first character of cs, or -1 when it is empty.
-relation peek(cs, d):
-  conde
-  | cs == []
-    d == -1
-  | fresh (r):
-      [d, & r] == cs
+// ---- lexing: characters to tokens ----
+// The state is [mode, line, col, bol, after, first, n]: col is the next character's column, bol whether no token
+// came yet on its line, after whether the last token was a term (an identifier, a number, a string or a closer: a
+// '-' before a digit is a sign unless it follows one). mode is #'idle, #'word, #'num or #'str (in a token), #'esc
+// (after a '\' in a string), #'op (in an operator: first its first character, n 1 or 2 for one or more), #'slash (a
+// '/' held, which may start a "//" comment, after an operator of first and n, or n 0), #'minus (a '-' held, which
+// may start a number) or #'comment. A source starts as [#'idle, 1, 1, true, false, 0, 0].
+// Each character gives a list of events: [#'start, line, col, bol] starts a token, [c] is a character of its text
+// (a string's without its quotes and escapes), [#'done, kind] ends it.
 
-// A run of characters of a kind (word: letters, digits and '_'; number: digits and '.'; op: operator characters,
-// up to a "//"): its characters text, what follows it more, and how many it takes, n.
-relation run_of(kind, cs, text, more, n):
-  conde
-  | cs == []
-    text == []
-    more == []
-    n == 0
-  | fresh (c, r, takes):
-      [c, & r] == cs
-      takes_next(kind, c, r, takes)
-      conde
-      | takes == true
-        fresh (t2, n2):
-          run_of(kind, r, t2, more, n2)
-          text == [c, & t2]
-          n == add(n2, 1)
-      | takes == false
-        text == []
-        more == cs
-        n == 0
-
-relation takes_next(kind, c, r, takes):
-  fresh (k):
-    class(c, k)
+// The state after the characters in tree, from s, and their events. tree is [#'c, code], [#'eof] (after the last
+// character: it ends any token and gives the #'end) or [#'pair, left, right]; evs is a leaf's list of events or
+// [left's, right's].
+relation lex_feed(tree, s, s2, evs):
+  fresh (k, rest):
+    [k, & rest] == tree
     conde
-    | kind == #'word
-      within(k, 3, 4, takes)
-    | kind == #'number
+    | k == #'pair
+      fresh (l, r, s1, el, er):
+        [l, r] == rest
+        lex_feed(l, s, s1, el)
+        lex_feed(r, s1, s2, er)
+        evs == [el, er]
+    | k == #'c
+      fresh (c, cls):
+        [c] == rest
+        class(c, cls)
+        lex_char(s, c, cls, s2, evs)
+    | k == #'eof
+      lex_end(s, evs)
+      s2 == [#'done]
+
+// One character c of class cls.
+relation lex_char(s, c, cls, s2, ev):
+  fresh (mode, line, col, bol, after, first, n):
+    [mode, line, col, bol, after, first, n] == s
+    conde
+    | mode == #'idle
+      lex_idle(line, col, bol, after, c, cls, s2, ev)
+    | mode == #'word
+      fresh (takes):
+        within(cls, 3, 4, takes)
+        lex_run(takes, #'id, s, c, cls, s2, ev)
+    | mode == #'num
       fresh (digit):
-        digit == math/eq(k, 4)
+        digit == math/eq(cls, 4)
         conde
         | digit == true
-          takes == true
+          lex_run(true, #'num, s, c, cls, s2, ev)
         | digit == false
-          takes == math/eq(c, 46)
-    | kind == #'op
-      fresh (opch):
-        opch == math/eq(k, 9)
+          fresh (dot):
+            dot == math/eq(c, 46)
+            lex_run(dot, #'num, s, c, cls, s2, ev)
+    | mode == #'str
+      lex_str(line, col, after, c, s2, ev)
+    | mode == #'esc
+      ev == [[c]]
+      s2 == [#'str, line, add(col, 1), false, after, 0, 0]
+    | mode == #'op
+      lex_op(line, col, bol, after, first, n, c, cls, s2, ev)
+    | mode == #'slash
+      lex_slash(line, col, bol, after, first, n, c, cls, s2, ev)
+    | mode == #'minus
+      lex_minus(line, col, bol, after, c, cls, s2, ev)
+    | mode == #'comment
+      fresh (newline):
+        newline == math/eq(cls, 1)
         conde
-        | opch == false
-          takes == false
-        | opch == true
-          fresh (slash, d):
-            slash == math/eq(c, 47)
-            peek(r, d)
-            conde
-            | slash == false
-              takes == true
-            | slash == true
-              fresh (comment):
-                comment == math/eq(d, 47)
-                conde
-                | comment == true
-                  takes == false
-                | comment == false
-                  takes == true
+        | newline == true
+          lex_idle(line, col, bol, after, c, cls, s2, ev)
+        | newline == false
+          ev == []
+          s2 == [#'comment, line, add(col, 1), bol, after, 0, 0]
 
-// A string's body after its '"': its characters (a '\' takes the next one as it is), what follows the closing '"',
-// and how many characters it takes with that quote. A newline or the end before the quote gives no answer.
-relation string_body(cs, text, more, n):
-  fresh (c, r, quote):
-    [c, & r] == cs
+// Outside a token.
+relation lex_idle(line, col, bol, after, c, cls, s2, ev):
+  conde
+  | cls == 0
+    ev == []
+    s2 == [#'idle, line, add(col, 1), bol, after, 0, 0]
+  | cls == 1
+    ev == []
+    s2 == [#'idle, add(line, 1), 1, true, after, 0, 0]
+  | cls == 3
+    ev == [[#'start, line, col, bol], [c]]
+    s2 == [#'word, line, add(col, 1), false, after, 0, 0]
+  | cls == 4
+    ev == [[#'start, line, col, bol], [c]]
+    s2 == [#'num, line, add(col, 1), false, after, 0, 0]
+  | cls == 5
+    ev == [[#'start, line, col, bol]]
+    s2 == [#'str, line, add(col, 1), false, after, 0, 0]
+  | cls == 6
+    ev == [[#'start, line, col, bol], [c], [#'done, #'open]]
+    s2 == [#'idle, line, add(col, 1), false, false, 0, 0]
+  | cls == 7
+    ev == [[#'start, line, col, bol], [c], [#'done, #'close]]
+    s2 == [#'idle, line, add(col, 1), false, true, 0, 0]
+  | cls == 8
+    ev == [[#'start, line, col, bol], [c], [#'done, #'comma]]
+    s2 == [#'idle, line, add(col, 1), false, false, 0, 0]
+  | cls == 9
+    fresh (slash):
+      slash == math/eq(c, 47)
+      conde
+      | slash == true
+        ev == []
+        s2 == [#'slash, line, add(col, 1), bol, after, 0, 0]
+      | slash == false
+        fresh (minus):
+          minus == math/eq(c, 45)
+          conde
+          | minus == true
+            ev == []
+            s2 == [#'minus, line, add(col, 1), bol, after, 0, 0]
+          | minus == false
+            ev == [[#'start, line, col, bol], [c]]
+            s2 == [#'op, line, add(col, 1), false, after, c, 1]
+
+// A word or number takes c, or ends as kind and leaves c to the idle state.
+relation lex_run(takes, kind, s, c, cls, s2, ev):
+  fresh (mode, line, col, bol, after, first, n):
+    [mode, line, col, bol, after, first, n] == s
+    conde
+    | takes == true
+      ev == [[c]]
+      s2 == [mode, line, add(col, 1), bol, after, first, n]
+    | takes == false
+      fresh (e2):
+        ev == [[#'done, kind], & e2]
+        lex_idle(line, col, bol, true, c, cls, s2, e2)
+
+// In a string: '"' ends it, '\' takes the next character as it is, a newline gives no answer.
+relation lex_str(line, col, after, c, s2, ev):
+  fresh (quote):
     quote == math/eq(c, 34)
     conde
     | quote == true
-      text == []
-      more == r
-      n == 1
+      ev == [[#'done, #'str]]
+      s2 == [#'idle, line, add(col, 1), false, true, 0, 0]
     | quote == false
       fresh (newline, escape):
         newline == math/eq(c, 10)
@@ -218,155 +285,123 @@ relation string_body(cs, text, more, n):
         escape == math/eq(c, 92)
         conde
         | escape == true
-          fresh (e, r2, t2, n2):
-            [e, & r2] == r
-            string_body(r2, t2, more, n2)
-            text == [e, & t2]
-            n == add(n2, 2)
+          ev == []
+          s2 == [#'esc, line, add(col, 1), false, after, 0, 0]
         | escape == false
-          fresh (t2, n2):
-            string_body(r, t2, more, n2)
-            text == [c, & t2]
-            n == add(n2, 1)
+          ev == [[c]]
+          s2 == [#'str, line, add(col, 1), false, after, 0, 0]
 
-// The characters up to a newline (which stays) or the end.
-relation comment(cs, more):
-  conde
-  | cs == []
-    more == []
-  | fresh (c, r, newline):
-      [c, & r] == cs
-      newline == math/eq(c, 10)
-      conde
-      | newline == true
-        more == cs
-      | newline == false
-        comment(r, more)
-
-relation lex(cs, out):
-  tokens(cs, 1, 1, true, false, out)
-
-// One line's tokens (no token spans a line): cs is the line without its newline, line its number, after whether the
-// last token before it was a term. Its last token is an #'end; a whole file's is the one after its last line.
-relation lex_line(cs, line, after, out):
-  tokens(cs, line, 1, true, after, out)
-
-// A piece of a line from column col on, cut at a space outside a string: bol is whether it starts the line.
-relation lex_segment(cs, line, col, bol, after, out):
-  tokens(cs, line, col, bol, after, out)
-
-// The tokens of cs, at line and column col; bol is whether the next token is first on its line, after whether the
-// last token was a term (an identifier, a number, a string or a closer), for a '-' before a digit.
-relation tokens(cs, line, col, bol, after, out):
-  conde
-  | cs == []
-    out == [[#'end, [], line, 1, true]]
-  | fresh (c, rest, k):
-      [c, & rest] == cs
-      class(c, k)
-      token(k, c, rest, line, col, bol, after, out)
-
-relation token(k, c, rest, line, col, bol, after, out):
-  conde
-  | k == 0
-    tokens(rest, line, add(col, 1), bol, after, out)
-  | k == 1
-    tokens(rest, add(line, 1), 1, true, after, out)
-  | k == 3
-    fresh (text, more, n, toks):
-      run_of(#'word, rest, text, more, n)
-      out == [[#'id, [c, & text], line, col, bol], & toks]
-      tokens(more, line, add(col, add(n, 1)), false, true, toks)
-  | k == 4
-    fresh (text, more, n, toks):
-      run_of(#'number, rest, text, more, n)
-      out == [[#'num, [c, & text], line, col, bol], & toks]
-      tokens(more, line, add(col, add(n, 1)), false, true, toks)
-  | k == 5
-    fresh (text, more, n, toks):
-      string_body(rest, text, more, n)
-      out == [[#'str, text, line, col, bol], & toks]
-      tokens(more, line, add(col, add(n, 1)), false, true, toks)
-  | k == 6
-    fresh (toks):
-      out == [[#'open, [c], line, col, bol], & toks]
-      tokens(rest, line, add(col, 1), false, false, toks)
-  | k == 7
-    fresh (toks):
-      out == [[#'close, [c], line, col, bol], & toks]
-      tokens(rest, line, add(col, 1), false, true, toks)
-  | k == 8
-    fresh (toks):
-      out == [[#'comma, [c], line, col, bol], & toks]
-      tokens(rest, line, add(col, 1), false, false, toks)
-  | k == 9
-    operator(c, rest, line, col, bol, after, out)
-
-// An operator character starts a comment ("//"), a negative number ('-' before a digit, not after a term), or a run
-// of operator characters: ':' alone is a colon, '|' alone a bar.
-relation operator(c, rest, line, col, bol, after, out):
-  fresh (d, slash):
-    peek(rest, d)
-    slash == math/eq(c, 47)
+// In an operator: an operator character continues it ('/' is held: "//" starts a comment); anything else ends it.
+relation lex_op(line, col, bol, after, first, n, c, cls, s2, ev):
+  fresh (opch):
+    opch == math/eq(cls, 9)
     conde
-    | slash == true
-      fresh (comment_starts):
-        comment_starts == math/eq(d, 47)
+    | opch == false
+      fresh (kind, e2):
+        op_kind(first, n, kind)
+        ev == [[#'done, kind], & e2]
+        lex_idle(line, col, bol, false, c, cls, s2, e2)
+    | opch == true
+      fresh (slash):
+        slash == math/eq(c, 47)
         conde
-        | comment_starts == true
-          fresh (more):
-            comment(rest, more)
-            tokens(more, line, col, bol, after, out)
-        | comment_starts == false
-          operator_run(c, rest, line, col, bol, out)
-    | slash == false
-      fresh (minus):
-        minus == math/eq(c, 45)
+        | slash == true
+          ev == []
+          s2 == [#'slash, line, add(col, 1), bol, after, first, n]
+        | slash == false
+          ev == [[c]]
+          s2 == [#'op, line, add(col, 1), bol, after, first, 2]
+
+// After a held '/' (at col - 1): a second '/' starts a comment, ending any operator before it; anything else makes
+// the '/' an operator character.
+relation lex_slash(line, col, bol, after, first, n, c, cls, s2, ev):
+  fresh (comment, none):
+    comment == math/eq(c, 47)
+    none == math/eq(n, 0)
+    conde
+    | comment == true
+      conde
+      | none == true
+        ev == []
+        s2 == [#'comment, line, add(col, 1), bol, after, 0, 0]
+      | none == false
+        fresh (kind):
+          op_kind(first, n, kind)
+          ev == [[#'done, kind]]
+          s2 == [#'comment, line, add(col, 1), bol, false, 0, 0]
+    | comment == false
+      fresh (e2):
         conde
-        | minus == false
-          operator_run(c, rest, line, col, bol, out)
-        | minus == true
-          fresh (digit):
-            within(d, 48, 57, digit)
-            conde
-            | digit == false
-              operator_run(c, rest, line, col, bol, out)
-            | digit == true
-              conde
-              | after == true
-                operator_run(c, rest, line, col, bol, out)
-              | after == false
-                fresh (text, more, n, toks):
-                  run_of(#'number, rest, text, more, n)
-                  out == [[#'num, [c, & text], line, col, bol], & toks]
-                  tokens(more, line, add(col, add(n, 1)), false, true, toks)
+        | none == true
+          ev == [[#'start, line, sub(col, 1), bol], [47], & e2]
+          lex_op(line, col, false, after, 47, 1, c, cls, s2, e2)
+        | none == false
+          ev == [[47], & e2]
+          lex_op(line, col, bol, after, first, 2, c, cls, s2, e2)
 
-relation operator_run(c, rest, line, col, bol, out):
-  fresh (text, more, n, toks, kind):
-    run_of(#'op, rest, text, more, n)
-    operator_kind(c, text, kind)
-    out == [[kind, [c, & text], line, col, bol], & toks]
-    tokens(more, line, add(col, add(n, 1)), false, false, toks)
+// After a held '-' (at col - 1): a digit, not after a term, makes it a number's sign; anything else an operator's.
+relation lex_minus(line, col, bol, after, c, cls, s2, ev):
+  fresh (digit, e2):
+    digit == math/eq(cls, 4)
+    ev == [[#'start, line, sub(col, 1), bol], [45], & e2]
+    conde
+    | digit == true
+      conde
+      | after == false
+        lex_char([#'num, line, col, false, after, 0, 0], c, cls, s2, e2)
+      | after == true
+        lex_op(line, col, false, after, 45, 1, c, cls, s2, e2)
+    | digit == false
+      lex_op(line, col, false, after, 45, 1, c, cls, s2, e2)
 
-relation operator_kind(c, text, kind):
+// An operator's kind: ':' alone is a colon, '|' alone a bar.
+relation op_kind(first, n, kind):
   conde
-  | text == []
+  | n == 2
+    kind == #'op
+  | n == 1
     fresh (colon):
-      colon == math/eq(c, 58)
+      colon == math/eq(first, 58)
       conde
       | colon == true
         kind == #'colon
       | colon == false
         fresh (bar):
-          bar == math/eq(c, 124)
+          bar == math/eq(first, 124)
           conde
           | bar == true
             kind == #'bar
           | bar == false
             kind == #'op
-  | fresh (x, r):
-      [x, & r] == text
-      kind == #'op
+
+// The end of the source: any token ends, then the #'end at column 1, first on its line.
+relation lex_end(s, ev):
+  fresh (mode, line, col, bol, after, first, n, last):
+    [mode, line, col, bol, after, first, n] == s
+    last == [[#'start, line, 1, true], [#'done, #'end]]
+    conde
+    | mode == #'idle
+      ev == last
+    | mode == #'comment
+      ev == last
+    | mode == #'word
+      ev == [[#'done, #'id], & last]
+    | mode == #'num
+      ev == [[#'done, #'num], & last]
+    | mode == #'op
+      fresh (kind):
+        op_kind(first, n, kind)
+        ev == [[#'done, kind], & last]
+    | mode == #'minus
+      ev == [[#'start, line, sub(col, 1), bol], [45], [#'done, #'op], & last]
+    | mode == #'slash
+      fresh (none):
+        none == math/eq(n, 0)
+        conde
+        | none == true
+          ev == [[#'start, line, sub(col, 1), bol], [47], [#'done, #'op], & last]
+        | none == false
+          ev == [[47], [#'done, #'op], & last]
 
 // ---- grouping: tokens to the shrubbery tree ----
 // Grouping reads the tokens one at a time with a stack of the nodes still open, so a driver can feed a long source in
