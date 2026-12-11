@@ -315,8 +315,6 @@ static std::string transform(double p_x, double p_y, const std::string &p_opacit
 struct Composition {
 	double width = 0, height = 0, frames = 0;
 	std::vector<std::string> layers; // bottom first
-	// While set, layers are the run's (class "run"): what changes as the graph runs, apart from the graph drawn
-	// once, so a viewer can draw the graph once and only these per frame.
 	// p_fade_from < 0: always shown.
 	void shapes(const std::string &p_name, double p_fade_from, double p_fade_to, const std::string &p_shapes) {
 		std::string opacity = p_fade_from < 0 ? fixed("100") : ramp(p_fade_from, p_fade_to);
@@ -1221,18 +1219,10 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	};
 	// The clock moves to p_to. On the way, each delay due is done at its time, the earliest first (in the order set when
-	// two are due together), and each 64 Hz tick runs the graph's event/onTick and sends its tick event, as the resident
-	// runtime ticks (vkr_native --ticks): tick k at k/64 s, timeSinceLastTick (dt) NaN on the first and 1/64 after. What each sends is
+	// two are due together), and each 64 Hz tick runs the graph's event/onTick, as the resident runtime ticks
+	// (vkr_native --ticks): tick k at k/64 s, timeSinceLastTick NaN on the first and 1/64 after. What each sends is
 	// delivered before the next.
-	// A vsrel program's on tick is the custom event "tick" with dt and t, which the resident runtime sends each tick.
-	size_t tick_event = (size_t)-1;
-	for (size_t e = 0; events && e < events->vals.size(); ++e) {
-		const JsonNode *id = events->vals[e].find("id");
-		if (id && id->kind == JsonNode::N_STR && id->text == "tick") {
-			tick_event = e;
-		}
-	}
-	bool ticking = tick_event != (size_t)-1;
+	bool ticking = false;
 	for (int n = 0; n < N; ++n) {
 		ticking = ticking || b[n].op == "event/onTick";
 	}
@@ -1268,9 +1258,6 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 						fired[n] = { { "timeSinceStart", since_start }, { "timeSinceLastTick", since_last } };
 						run(n);
 					}
-				}
-				if (tick_event != (size_t)-1) {
-					sent.push_back({ tick_event, { { "dt", since_last }, { "t", since_start } } });
 				}
 			}
 			drain();
