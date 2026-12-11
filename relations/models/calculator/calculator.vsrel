@@ -1,7 +1,7 @@
 // The Calculator model's behavior (models/calculator). Each key is a glTF node that KHR_node_selectability makes
 // selectable; node 14 types 0 and node 18 clears, whatever their names say. Selecting a key sends digit(d),
 // operate(next) or clear, whose handlers hold the logic once, and press(key), which holds the key down for 0.1 s,
-// counted on the ticks. The display is seven digit materials, right to left 4 to
+// counted on the ticks: the program needs the tick runtime, which sends the tick event 64 times a second. The display is seven digit materials, right to left 4 to
 // 10: each one's KHR_texture_transform offset picks a cell of a 32-cell glyph atlas (0-9, then E, r, o, -, a blank
 // at 14, and 0. to 9. at 16 to 25).
 on start:
