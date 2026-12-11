@@ -1178,8 +1178,9 @@ struct Translator {
 			gb.flows[entry]["out"] = h;
 			(void)ex;
 		}
-		if (mains != 1) {
-			fail(1, 1, "a file holds exactly one run or on start");
+		// One run or on start; a file of handlers alone (on select, on tick, on name) needs neither.
+		if (mains > 1 || (mains == 0 && handlers.is_empty() && !has_tick)) {
+			fail(1, 1, "a file holds exactly one run or on start, or handlers alone");
 		}
 		all.finish();
 		main_graph = all.json();
