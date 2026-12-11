@@ -8,7 +8,7 @@ written in Lean, C or vsrel.
 
 | # | where | today | replacement | target |
 |---|---|---|---|---|
-| 1 | kernel `table_find` | O(T·\|k\|) a call, O(n²) a run; 65% of the time (measured) | a call trie per relation over the canonical key words (XSB's subgoal tries), its nodes bitmap-and-`popcount` array-mapped tries on the word's bits (Bagwell's AMT without the hash) | O(\|k\|) |
+| 1 | kernel `table_find` | was O(T·\|k\|) a call, O(n²) a run, 65% of the time (measured) | **done**: a call trie over the key words `[rel, length, key...]`, its maps bitmap-and-`popcount` array-mapped tries on the word's bits, leaves expanded lazily where keys share words (XSB's subgoal tries, ART's lazy expansion) | O(\|k\|) (measured: wall time ×2.0 a doubling where it was ×3.7, the lexer's time exponent 0.90 where it was 1.45; `table_find` gone from the profile; heap +1 to 2%) |
 | 2 | kernel answer check (`whnf`) | O(A·\|a\|) an answer, O(A²) a table (read) | an answer trie per call with substitution factoring: only the call variables' bindings (XSB) | O(\|bindings\|) |
 | 3 | kernel `key_copy`, `copy_term`, `kput`, `cp` | whole terms copied into every table and answer; the heap's constant (measured) | a global trie: each distinct subterm stored once, keys become ids (YapTab's GT-ST) | O(new subterms) an insert |
 | 4 | a `conde`'s branch choice | O(branches): about 25 steps and 170 heap words a branch (measured) | first-argument indexing: branches that start `x == constant` become a jump table on the constant's id (an AMT) | O(1) |

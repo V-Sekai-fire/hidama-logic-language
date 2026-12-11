@@ -113,6 +113,7 @@ def slope (ns ys : List Float) : Float :=
 
 /-- One problem: (success, step exponent, heap exponent); a wrong or missing answer at any size fails it. -/
 def problem (t : Tools) (stage level : String) (list : Bool) (seed : Nat) : IO (Bool × Float × Float) := do
+  IO.FS.createDirAll (t.build ++ "/feed")
   let src := t.build ++ "/feed/src.vsrel"
   let mut ns := #[]
   let mut steps := #[]
@@ -172,6 +173,7 @@ namespace Feed
 
 /-- Steps and heap words of the tree player at each size of one level and seed. -/
 def cost (t : Tools) (stage level : String) (seed : Nat) : IO Unit := do
+  IO.FS.createDirAll (t.build ++ "/feed")
   let src := t.build ++ "/feed/src.vsrel"
   for n in sizes do
     IO.FS.writeFile src (gen level seed n)
