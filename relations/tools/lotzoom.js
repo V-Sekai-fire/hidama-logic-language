@@ -27,7 +27,7 @@
     const picture = animation.picture;
     picture.size(lot.w, lot.h);
     let canvas = null, frame = 0, start = 0, from = 0, queued = false;
-    const zoom = {playing: false, ended: false, viewer};
+    const zoom = {playing: false, ended: false};
     const draw = () => {
       queued = false;
       const item = viewer.world.getItemAt(0);

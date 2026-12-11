@@ -317,14 +317,13 @@ struct Composition {
 	std::vector<std::string> layers; // bottom first
 	// While set, layers are the run's (class "run"): what changes as the graph runs, apart from the graph drawn
 	// once, so a viewer can draw the graph once and only these per frame.
-	bool run = false;
 	// A drawing too large to read whole plays through a camera: a null layer (index 1) that every layer hangs from,
 	// except the ones drawn on the screen (hud), and whose keyframed anchor and scale frame what the run is doing. The
 	// composition is then view_width by view_height.
 	bool camera = false, hud = false;
 	double view_width = 1920, view_height = 1080;
 	std::string camera_transform;
-	std::string cls() const { return std::string(run ? ",\"cl\":\"run\"" : "") + (camera && !hud ? ",\"parent\":1" : ""); }
+	std::string cls() const { return camera && !hud ? ",\"parent\":1" : ""; }
 	// p_fade_from < 0: always shown.
 	void shapes(const std::string &p_name, double p_fade_from, double p_fade_to, const std::string &p_shapes) {
 		std::string opacity = p_fade_from < 0 ? fixed("100") : ramp(p_fade_from, p_fade_to);
@@ -1421,7 +1420,6 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		}
 	}
 	// The run: each step outlines its node in green, and each flow taken draws itself along its wire.
-	c.run = true;
 	for (size_t k = 0; k < hops.size(); ++k) {
 		const kd::Wire &w = wires[hops[k].wire];
 		const kd::Pin &from = b[w.from].out[w.from_pin], &to = b[w.to].in[w.to_pin];
@@ -1434,7 +1432,6 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		c.shapes_with("running " + std::to_string(k), blink(steps[k].t, steps[k].t + STEP),
 				group(rect(n.x + n.w / 2, n.y + n.h / 2, n.w + 6, n.h + 6, 8) + "," + stroke(ACTIVE, 3, 2)));
 	}
-	c.run = false;
 	// Debugging panels above the graph, which stays stateless: Variables (each variable's value, changing as the run
 	// writes it) on the left, and the Log (each debug node's filled-in message, as it is written) on the right. Through
 	// a camera they stay on the screen.
@@ -1455,9 +1452,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		for (size_t k = 0; k < watch.size(); ++k) {
 			double y = panel_top + 46 + k * LOGROW;
 			c.text("variable " + std::to_string(k), 44, y, 2, variable_name(k), 14, LOG_DIM, 0, 2);
-			c.run = true;
 			c.text_keys("value " + std::to_string(k), 44 + kd::text_width(variable_name(k), 14) * 1.1 + 16, y, 2, watch[k], 14, LOG_TEXT, 0, 2);
-			c.run = false;
 		}
 	}
 	if (!said.empty()) {
@@ -1466,9 +1461,7 @@ static bool render_graph(const JsonNode &g, const JsonNode *document, const std:
 		c.text("log title", log_x + 14, panel_top + 24, 2, "Log", 14, LOG_DIM, 0, 1);
 		for (size_t k = 0; k < said.size(); ++k) {
 			double t = said[k].t;
-			c.run = true;
 			c.text_with("log " + std::to_string(k), log_x + 14, panel_top + 46 + k * LOGROW, ramp(t, t + 6), said[k].text, 14, LOG_TEXT, 0, 2);
-			c.run = false;
 		}
 	}
 	c.text("title", 30, 44, 0, p_title, 22, INK, 0, 1);
