@@ -490,6 +490,13 @@ struct Translator {
 	RBMap<String, int> std_literals; // `literal type(n, ...)`: a type written as its numbers, and how many
 	// `statement word category/name` and `prefix word category/name` (or `prefix word type`): word -> what it writes.
 	RBMap<String, String> std_statements, std_prefixes, std_handlers; // and `handler word event/op` (on word:)
+	// A statement's shape, when the library gives one: its input (name and type), the output flows its alternatives
+	// go to (arms), the one its block goes to (body), and the one the goals after it continue from (next).
+	struct Shape {
+		String input, input_type, body, next;
+		LocalVector<String> arms;
+	};
+	RBMap<String, Shape> std_shapes; // operation -> shape
 	// Whether item p_k of p_items is the word the standard library gives the operation p_op, as a statement or a prefix.
 	bool word_in(const RBMap<String, String> &p_words, const LocalVector<P> &p_items, size_t p_k, const char *p_op) {
 		if (p_k >= p_items.size() || p_items[p_k]->k != Node::ID) {
@@ -510,10 +517,30 @@ struct Translator {
 		for (auto &g : reader.document()) {
 			auto &k = g->kids;
 			if ((k[0]->t == "statement" || k[0]->t == "prefix" || k[0]->t == "handler") && k.size() >= 3 && k[1]->k == Node::ID) {
-				// statement word category/name, prefix word category/name or prefix word type
+				// statement word category/name, prefix word category/name or prefix word type; a statement may give its
+				// shape: category/name(input type) arms(out, ...) body(out) next(out)
 				String op = k[2]->t;
-				for (size_t j = 3; j + 1 < k.size() && k[j]->t == "/"; j += 2) {
+				size_t j = 3;
+				for (; j + 1 < k.size() && k[j]->t == "/"; j += 2) {
 					op += "/" + k[j + 1]->t;
+				}
+				if (k[0]->t == "statement" && j < k.size() && k[j]->k == Node::PARENS) {
+					Shape shape;
+					if (!k[j]->kids.is_empty()) {
+						shape.input = k[j]->kids[0]->kids[0]->t;
+						shape.input_type = k[j]->kids[0]->kids.size() > 1 ? k[j]->kids[0]->kids[1]->t : String();
+					}
+					for (j++; j + 1 < k.size() && k[j + 1]->k == Node::PARENS; j += 2) {
+						for (auto &out : k[j + 1]->kids) {
+							const String &name = out->kids[0]->t;
+							if (k[j]->t == "arms") {
+								shape.arms.push_back(name);
+							} else {
+								(k[j]->t == "body" ? shape.body : shape.next) = name;
+							}
+						}
+					}
+					std_shapes[op] = shape;
 				}
 				(k[0]->t == "statement" ? std_statements : k[0]->t == "prefix" ? std_prefixes
 																			   : std_handlers)[k[1]->t] = op;
@@ -810,6 +837,43 @@ struct Translator {
 		return { n, { { n, "out" } } };
 	}
 
+	// A statement with a shape in the library: word input, then its alternatives (| goals ...) or its block (: goals).
+	Pair<int, Exits> shaped(const String &p_op, const Shape &p_shape, const LocalVector<P> &p_it) {
+		const bool arms = !p_shape.arms.is_empty(), body = !p_shape.body.is_empty();
+		const size_t end = arms || body ? p_it.size() - 1 : p_it.size();
+		if ((arms && p_it.back()->k != Node::ALTS) || (body && p_it.back()->k != Node::BLOCK) || end < 2 ||
+				(arms && p_it.back()->kids.size() > p_shape.arms.size())) {
+			fail(p_it[0]->line, p_it[0]->col, p_it[0]->t + " " + p_shape.input + (arms ? " | goals ..." : body ? ": goals"
+																											   : ""));
+		}
+		String in = expr(p_it, 1, end);
+		if (p_shape.input_type == "float" && end == 2 && p_it[1]->k == Node::NUM && p_it[1]->t.find_char('.') == -1) {
+			in = lit(FLOAT, p_it[1]->t + ".0");
+		}
+		int n = graph_builder->node(graph_builder->decl(p_op), ",\"values\":{" + q(p_shape.input) + ":" + in + "}");
+		Exits ex;
+		if (arms) {
+			for (size_t k = 0; k < p_shape.arms.size(); k++) {
+				if (k < p_it.back()->kids.size()) {
+					auto [h, e] = goals(p_it.back()->kids[k]);
+					graph_builder->flows[n][p_shape.arms[k]] = h;
+					ex.append_array(e);
+				} else {
+					ex.push_back({ n, p_shape.arms[k] }); // an output with no arm goes on to the goals after
+				}
+			}
+		}
+		if (body) {
+			auto [h, e] = goals(p_it.back());
+			(void)e;
+			graph_builder->flows[n][p_shape.body] = h;
+		}
+		if (!p_shape.next.is_empty()) {
+			ex.push_back({ n, p_shape.next });
+		}
+		return { n, ex };
+	}
+
 	Pair<int, Exits> goal(const P &p_g) {
 		auto &it = p_g->kids;
 		const P &x = it[0];
@@ -908,34 +972,9 @@ struct Translator {
 			}
 			return { sq, ex };
 		}
-		if (word(it, 0, "flow/branch")) {
-			if (it.back()->k != Node::ALTS || it.back()->kids.is_empty() || it.back()->kids.size() > 2) {
-				fail(x->line, x->col, "branch condition | true | false");
-			}
-			String c = expr(it, 1, it.size() - 1);
-			int br = graph_builder->node(graph_builder->decl("flow/branch"), ",\"values\":{\"condition\":" + c + "}");
-			Exits ex;
-			const char *sock[2] = { "true", "false" };
-			for (size_t k = 0; k < it.back()->kids.size(); k++) {
-				auto [h, e] = goals(it.back()->kids[k]);
-				graph_builder->flows[br][sock[k]] = h;
-				ex.append_array(e);
-			}
-			if (it.back()->kids.size() == 1) {
-				ex.push_back({ br, "false" });
-			}
-			return { br, ex };
-		}
-		if (word(it, 0, "flow/while")) {
-			if (it.size() < 3 || it.back()->k != Node::BLOCK) {
-				fail(x->line, x->col, "while condition: goals");
-			}
-			String c = expr(it, 1, it.size() - 1);
-			int w = graph_builder->node(graph_builder->decl("flow/while"), ",\"values\":{\"condition\":" + c + "}");
-			auto [h, e] = goals(it.back());
-			(void)e;
-			graph_builder->flows[w]["loopBody"] = h;
-			return { w, { { w, "completed" } } };
+		if (it[0]->k == Node::ID && std_statements.has(it[0]->t) && std_shapes.has(std_statements[it[0]->t])) {
+			const String &op = std_statements[it[0]->t];
+			return shaped(op, std_shapes[op], it);
 		}
 		if (word(it, 0, "flow/switch")) {
 			if (it.size() < 3 || it.back()->k != Node::ALTS) {
@@ -984,12 +1023,6 @@ struct Translator {
 				fail(x->line, x->col, "a switch must have | else: goals to cover the no-matching case");
 			}
 			return { sw, ex };
-		}
-		if (it.size() == 2 && word(it, 0, "flow/setDelay") && is(1, Node::NUM)) {
-			// delay seconds: the goals after it run when the delay is done (flow/setDelay)
-			String seconds = it[1]->t.find_char('.') == -1 ? it[1]->t + ".0" : it[1]->t;
-			int n = graph_builder->node(graph_builder->decl("flow/setDelay"), ",\"values\":{\"duration\":" + lit(FLOAT, seconds) + "}");
-			return { n, { { n, "done" } } };
 		}
 		if (it.size() >= 5 && word(it, 0, "pointer/set") && is(1, Node::ID) && is(2, Node::STR) && is(3, Node::OP, ":=")) {
 			// pointer type "/materials/{m}/...": write a glTF property (pointer/set)
