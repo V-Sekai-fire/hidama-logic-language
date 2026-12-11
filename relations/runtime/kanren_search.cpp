@@ -4,7 +4,7 @@
 using namespace SLANG_PRELUDE_NAMESPACE;
 #endif
 
-#line 1568 "out/kanren_search.slang"
+#line 1568 "../runtime/kanren_search.slang"
 struct GlobalParams_0 {
 	RWStructuredBuffer<int32_t> W_0;
 	RWStructuredBuffer<int32_t> H_0;
