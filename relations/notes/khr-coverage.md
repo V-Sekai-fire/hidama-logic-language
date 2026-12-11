@@ -1,7 +1,7 @@
 # vsrel and KHR_interactivity
 
 vsrel is six primitives with tabling; its standard library provides KHR_interactivity's operations
-(compiler/std_interactivity.h for the pure ones). This lists every operation of the KHR_interactivity specification
+(std/interactivity.vsrel declares the pure ones). This lists every operation of the KHR_interactivity specification
 (extensions/2.0/Khronos/KHR_interactivity/Specification.adoc) with how vsrel writes it. A pure operation is a call by
 its own name, its inputs in the specification's order or by socket (`name(socket: e)`); a name two categories share
 (`eq`) is written in full (`math/eq`, `ref/eq`). There are no infix operators. 13 operations have no vsrel form yet.
