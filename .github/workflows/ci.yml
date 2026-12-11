@@ -38,6 +38,15 @@ jobs:
           cd relations/std
           xxd -i interactivity.vsrel | diff - ../compiler/std_interactivity.inc
 
+      - name: Check that each source's shrubbery tree reads back from its S-expression unchanged
+        run: |
+          g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSREL_MAIN relations/compiler/vsrel.cpp -o vsrel_to_json
+          for f in relations/examples/*.vsrel relations/models/*/*.vsrel relations/std/*.vsrel; do
+            ./vsrel_to_json --shrubbery "$f" tree.sexp
+            ./vsrel_to_json --sexp tree.sexp again.sexp
+            cmp tree.sexp again.sexp
+          done
+
       - name: Build and run the tests
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

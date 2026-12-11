@@ -170,6 +170,7 @@ struct Node {
 	LocalVector<Node *> kids;
 };
 using P = Node *;
+#include "sexp.h"
 P mk(Node::K p_k, const Tok &p_t, String p_text = "") {
 	auto n = memnew(Node);
 	n->k = p_k;
@@ -304,6 +305,28 @@ struct Reader {
 };
 
 // ---- JSON writing ----
+// The shrubbery tree in its S-expression form, as Rhombus writes it: (multi (group ...) ...), (parens ...),
+// (brackets ...), (braces ...), (block ...), (alts (block ...) ...), (op +); names and numbers as themselves.
+String shrubbery_sexp(const P &p_node) {
+	static const char *const lists[] = { "group", "block", "alts", "parens", "brackets", "braces" };
+	if (p_node->k <= Node::BRACES) {
+		String r = String("(") + lists[p_node->k];
+		for (auto &kid : p_node->kids) {
+			r += " " + shrubbery_sexp(kid);
+		}
+		return r + ")";
+	}
+	return p_node->k == Node::STR ? sexp_quote(p_node->t) : p_node->k == Node::OP ? "(op " + p_node->t + ")"
+																				  : p_node->t;
+}
+String shrubbery_sexp(const LocalVector<P> &p_doc) {
+	String r = "(multi";
+	for (auto &g : p_doc) {
+		r += " " + shrubbery_sexp(g);
+	}
+	return r + ")";
+}
+
 String q(const String &p_s) {
 	String r = "\"";
 	for (int ci = 0; ci < p_s.length(); ci++) {
@@ -1013,6 +1036,20 @@ bool vsrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error
 }
 
 #ifdef VSREL_MAIN
+// A source's shrubbery tree as an S-expression, or an S-expression read and written again.
+static bool sexp_text(bool p_shrubbery, const String &p_source, String &r_text, VkrErrorText &r_error) {
+	VKR_TRY(r_error);
+	if (p_shrubbery) {
+		Reader reader(p_source);
+		r_text = shrubbery_sexp(reader.document()) + "\n";
+	} else {
+		int at = 0;
+		r_text = sexp_print(sexp_read(p_source, at)) + "\n";
+	}
+	VKR_END_TRY();
+	return true;
+}
+
 int main(int p_argc, char **p_argv) {
 	// --bake <answers.txt>: the compatibility profile's fallback, from a run's output (lines of "--" separate answers).
 	LocalVector<String> baked;
@@ -1038,8 +1075,23 @@ int main(int p_argc, char **p_argv) {
 		p_argv += 2;
 		p_argc -= 2;
 	}
+	// --shrubbery: the source's shrubbery tree as an S-expression; --sexp: an S-expression read and written again.
+	if (p_argc == 4 && (String(p_argv[1]) == "--shrubbery" || String(p_argv[1]) == "--sexp")) {
+		LocalVector<char> bytes;
+		if (!read_file(p_argv[2], bytes)) {
+			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			return 2;
+		}
+		String text;
+		VkrErrorText error;
+		if (!sexp_text(String(p_argv[1]) == "--shrubbery", String(bytes.ptr(), (int)bytes.size()), text, error)) {
+			fprintf(stderr, "%s:%s\n", p_argv[2], error.text);
+			return 1;
+		}
+		return write_file(p_argv[3], text.get_data(), text.length()) ? 0 : 2;
+	}
 	if (p_argc != 3) {
-		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json>\n");
+		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json> | --shrubbery <in.vsrel> <out.sexp> | --sexp <in.sexp> <out.sexp>\n");
 		return 2;
 	}
 	LocalVector<char> bytes;
