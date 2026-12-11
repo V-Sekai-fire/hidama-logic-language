@@ -15,7 +15,6 @@ and its nodes.
 """
 import html
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
