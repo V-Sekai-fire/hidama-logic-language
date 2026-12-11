@@ -1,9 +1,9 @@
 name: pages
 
 # Draws relations/examples with vsrel_diagrams --all (each baked from its .expected answers, which the drawn run must
-# log exactly), and each relations/models program with its glTF model, which the site carries with the program's
-# graph in it for the authoring tool's viewer; checks that each model's program behaves as the model's own graph; and
-# writes the page that shows them, then publishes them to GitHub Pages from main. A pull request builds and checks
+# log exactly), and each relations/models program with its glTF model; bakes each drawing into a Deep Zoom image;
+# checks that each model's program behaves as the model's own graph; and writes the page that shows them, then
+# publishes them to GitHub Pages from main. A pull request builds and checks
 # them without publishing.
 
 on:
@@ -34,21 +34,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
+      - name: Install ThorVG and Pillow, which bake the diagrams into Deep Zoom images
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install thorvg-python==1.1.4 pillow==13.0.0
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
       - name: Draw the examples and the models' programs, and the page
         run: |
           g++ -std=c++17 -O2 -Wall -Irelations/compiler relations/tools/vsrel_diagrams.cpp -o vsrel_diagrams
-          g++ -std=c++17 -O2 -DVSREL_MAIN -Irelations/compiler relations/compiler/vsrel.cpp -o vsrel_to_json
           cd relations
           ../vsrel_diagrams --all
-          for program in models/*/*.vsrel; do
-            name=$(basename "$(dirname "$program")")
-            mkdir -p "diagrams/$name"
-            ../vsrel_to_json "$program" "diagrams/$name/program.json"
-            for model in "models/$name"/*.gltf; do
-              python3 tools/model_with_program.py "$model" "diagrams/$name/program.json" "diagrams/$name/$(basename "$model")"
-            done
-            cp "models/$name"/*.bin "models/$name/README.md" "diagrams/$name/"
-            rm "diagrams/$name/program.json"
+          for lot in diagrams/*.lot; do
+            python3 tools/lot_to_deepzoom.py "$lot" "${lot%.lot}"
           done
           python3 tools/diagrams_page.py diagrams examples models
 
