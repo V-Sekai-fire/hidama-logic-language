@@ -5,7 +5,17 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
-## Round 3: a wall-time gate (this change)
+## Round 4: a `conde`'s branch chosen by its guard (not kept)
+
+Branch `dev/conde-select` (2f038b7): `disj_select` in Search.lean reads each branch's guard (`x == c`, `x != c`, or
+`x == c` lowered through `math/eq` into a boolean slot) and, when the slot is bound, evaluates only the branch that can
+match. Answers unchanged: the examples, the FlatZinc problems, and the lexer and grouping of every source equal the
+C++ reader's. The pre-select runtime is the planted runtime. Grouping, flat, seed 0, at 132 to 1028 tokens: steps a
+token 1957 to 2098 before, 1288 to 1479 after; heap a token 23k to 26k before, 20k to 23k after. One 1028-token run
+still outgrows the 24M-word heap, so grouping stays 0/8 and frontier success stays 32/64. Not kept: the heap is
+copying terms into tables and answers (#3), not branches. Next on the map: #3, a global trie.
+
+## Round 3: a wall-time gate (#35)
 
 The runtime's linear table lookup made time grow as the square of the input while steps and heap stayed linear, so
 round 2's success definition (answers equal the C++ reader's; step and heap exponents at most 1.2) passed it. Success
