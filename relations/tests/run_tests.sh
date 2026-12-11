@@ -80,8 +80,26 @@ if "VSEKAI_interactivity_relations" not in json.load(open(sys.argv[2]))["extensi
     sys.exit(1)
 print("ok")
 ' "$w/tick.vkr" "$w/tick.json")" "float tick inputs and an untabled tick relation are encoded"
-check "$([ "$(grep -c 'tick' "$w/tick.out")" = 4 ] && grep -q 'tick 4' "$w/tick.out" && echo ok)" \
-	"on tick runs four times and retains state across ticks"
+check "$(python3 -c '
+import math
+import struct
+import sys
+
+def value(token):
+    if not token.startswith("f:"):
+        sys.exit(1)
+    return struct.unpack("<d", struct.pack("<Q", int(token[2:], 16)))[0]
+
+rows = [line.split() for line in open(sys.argv[1]) if line.startswith("tick ")]
+if len(rows) != 4 or [int(row[1]) for row in rows] != [1, 2, 3, 4]:
+    sys.exit(1)
+if not math.isnan(value(rows[0][2])) or value(rows[0][3]) != 0.0:
+    sys.exit(1)
+for tick, row in enumerate(rows[1:], 1):
+    if value(row[2]) != 1.0 / 64.0 or value(row[3]) != tick / 64.0:
+        sys.exit(1)
+print("ok")
+' "$w/tick.out")" "on tick uses Khronos first-tick times and retains state"
 "$B/vkrc" "$w/tick.json" "$B/vkr_guest.elf" "$w/tick.elf" && "$B/vkr_flowrv" "$w/tick.elf" --ticks 4 > "$w/tick.flowrv"
 check "$(cmp -s "$w/tick.flowrv" "$w/tick.out" && echo ok)" "on tick: FlowRV == native"
 # A relation declared after on tick still precedes it in the custom-event index.

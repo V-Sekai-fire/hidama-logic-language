@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <vector>
 namespace {
 struct NoIo : netphys::IIoDriver {
@@ -56,8 +57,10 @@ int main(int argc, char **argv) {
 			machine.resumeTick(-1);
 			continue;
 		}
+		const double times[2] = { tick / TICK_RATE,
+			tick == 0 ? std::numeric_limits<double>::quiet_NaN() : 1.0 / TICK_RATE };
+		// timeSinceLastTick is NaN on the first tick; timeSinceStart begins at zero.
 		tick++;
-		const double times[2] = { tick / TICK_RATE, 1.0 / TICK_RATE }; // timeSinceStart, timeSinceLastTick
 		if (!machine.writeGuest(machine.tickInPtr, times, sizeof times)) {
 			fprintf(stderr, "vkr_flowrv: the tick in buffer is outside the guest\n");
 			return 3;

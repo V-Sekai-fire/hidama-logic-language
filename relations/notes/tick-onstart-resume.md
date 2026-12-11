@@ -79,12 +79,11 @@ Multiple onTick nodes run in JSON order, same values in a tick.
    /mnt/fire/4-entities/zone/modules/cassie/thirdparty/slang-prelude
    -DVKR_NATIVE relations/runtime/vkr_runtime.cpp -o vkr_native`
 - Tick test: a `on start:` + `on tick:` program logging dt/t each tick.
-  Run `vkr_native <prog.vkl> --ticks 4` and confirm four ticks. The native driver
-  increments its tick counter before supplying values, so its
-  first tick uses `t=1/64` and `dt=1/64`. (The earlier expectation of `t=0` and
-  `dt=NaN` does not match the current native driver.)
-  Confirm W[4] is the tick relation and that it is untabled; the regression
-  check also verifies four executions and persistent custom-variable state.
+  The Khronos `event/activation_order_and_onTick` test expects the first tick
+  to have `timeSinceStart=0` and `timeSinceLastTick=NaN`; later ticks advance
+  at 64 Hz. The native and FlowRV hosts provide those same values. Confirm W[4]
+  is the tick relation and that it is untabled; the regression also checks four
+  executions and persistent custom-variable state.
   Check W[4] != VKR_NONE (header byte at offset 16..19 little-endian u32 = tick rel).
 - FlowRV: `vkr_flowrv <guest.elf> --ticks 4` drives the same resident protocol (the NETPHYS_TICK
   hypercall) and prints the same text as `vkr_native <prog.vkr> --ticks 4`; run_tests.sh compares them.

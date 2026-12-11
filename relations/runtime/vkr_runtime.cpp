@@ -46,10 +46,11 @@ static long tick_call(const char *p_out, usize p_outlen, unsigned char *p_in, us
 	if (native_tick >= native_ticks || p_incap < 16) {
 		return -1;
 	}
-	native_tick++;
-	double t = native_tick / 64.0, dt = 1.0 / 64.0;
+	double t = native_tick / 64.0;
+	double dt = native_tick == 0 ? __builtin_nan("") : 1.0 / 64.0;
 	__builtin_memcpy(p_in, &t, 8);
 	__builtin_memcpy(p_in + 8, &dt, 8);
+	native_tick++;
 	return 16;
 }
 #else
