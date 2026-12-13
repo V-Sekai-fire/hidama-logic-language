@@ -18,11 +18,15 @@ the root (its array is `B`), kind 2 a diff (this version is `next` with `B[var] 
 is one read; using another version first reroots to it, reversing the diffs on the way, so a search that moves
 one level at a time pays one diff per move. `H[40]` is the empty version.
 
-Depth-first mode (commands 6 and 7) runs a program with one relation and no tick, which has no delays: its
-streams are then depth-first search, so it runs as one, with the same answers in the same order. A binding is
-written to `B` and recorded on the trail; a choice point keeps the alternative, the goals after it, the trail
-top, the heap top, the log and the variables. Backtracking undoes the trail and resets the heap top: the failed
-branch allocated everything above the mark, so its memory is one arena, freed at once.
+Depth-first mode (commands 6 and 7) runs a program with no tick as a depth-first search. A binding is written to
+`B` and recorded on the trail; a choice point keeps the alternative, its frame, the goals after it, the trail top,
+the heap top, the log and the variables. Backtracking undoes the trail and resets the heap top: the failed branch
+allocated everything above the mark, so its memory is one arena, freed at once. A disjunction whose arm's leading
+guards already fail takes the other arm with no choice point, so a KHR branch or loop leaves none. A relation call
+runs in place while no choice point is open; with none open the search is one path, so its answers come in the
+interleaving search's order, and the heap is compacted there (gc: the live goals, log and variables copied, every
+binding resolved, the rest freed), so a loop runs in the memory it keeps, not the memory it touched. A call with a
+choice point open, or of a tabled relation, hands the program back to the stream search (R11 = 2).
 
 Heap objects, in words:
   term   [tag, id, lo, hi]          TV id; TI/TF the 64 bits lo, hi; TB/TS id; TP lo = first, hi = rest
@@ -35,9 +39,11 @@ allocation lands while the error unwinds.
 
 Registers: 0 heap top, 1 error (1 memory, 2 budget, 3 bytecode, 4 stream, 5 tabled term), 2 budget, 3 tables,
 4 key length, 5 key variables, 6 map size, 7 command, 8-10 arguments, 11 result, 12 state out, 13 the stream,
-34 the table of constant terms, 14 planted defects (bit 1 mplus without its swap, bit 2 unify takes a pair's rest first), 15-23 the sizes of
+34 the table of constant terms, 14 planted defects (bit 1 mplus without its swap, bit 2 unify takes a pair's rest first,
+bit 4 the collection keeps bindings unresolved, bit 8 no collection), 15-23 the sizes of
 H, S, C, EV, K, MP, OC, B, RS; depth-first mode: 24 on, 25 goals, 26 log, 27 variables, 28 choice points, 29 trail
-top, 30 frame, 32-33 the sizes of CP and TR.
+top, 31 collections, 32-33 the sizes of CP and TR, 36 the collected heap's base, 37 the next variable id, 38 the
+words at which to collect, 39 the collection's next variable id.
 
 Commands: 1 init (R8 heap base; R12 the empty state), 2 start (relation R8, arguments R9, state R10),
 3 next answer (R11 1 with its state in R12, else 0), 4 unify R8 and R9 under the substitution R10, 5 reroot
@@ -60,6 +66,7 @@ def neE (a b : E) : E := .bin "!=" a b
 def ltE (a b : E) : E := .bin "<" a b
 def leE (a b : E) : E := .bin "<=" a b
 def gtE (a b : E) : E := .bin ">" a b
+def geE (a b : E) : E := .bin ">=" a b
 def andE (a b : E) : E := .bin "&&" a b
 def orE (a b : E) : E := .bin "||" a b
 def band (a b : E) : E := .bin "&" a b
@@ -68,6 +75,7 @@ infix:50 " !=? " => neE
 infix:50 " <? " => ltE
 infix:50 " <=? " => leE
 infix:50 " >? " => gtE
+infix:50 " >=? " => geE
 infixr:35 " &&? " => andE
 infixr:30 " ||? " => orE
 def tern (q a b : E) : E := .ternary q a b
@@ -725,11 +733,128 @@ def whnfF :=
     ret SNIL]
 
 
-/-- A goal stack node: [pc, next]. -/
-def pushF := fn "push" [p "pc", p "next"] [int "n" (c "alloc" [2]), H (v "n") ≔ v "pc", H (v "n" + 1) ≔ v "next", ret (v "n")]
+/-- A goal stack node: [pc, frame, next]. -/
+def pushF := fn "push" [p "pc", p "fr", p "next"]
+  [int "n" (c "alloc" [3]), H (v "n") ≔ v "pc", H (v "n" + 1) ≔ v "fr", H (v "n" + 2) ≔ v "next", ret (v "n")]
+
+/-- Depth-first mode: whether the goal at `pc0` in `fr` can succeed, read from its leading guards: 0 when every
+    path through it starts with an equality or disequality that fails now (conjunctions are entered by their first
+    goal, disjunctions by both arms), else 1. Nothing it binds or allocates is kept. -/
+def viableF :=
+  let sp := v "sp"; let pc := v "pc"; let op := v "op"; let any := v "any"; let q := v "q"; let okv := v "ok"
+  fn "viable" [p "pc0", p "fr"] [
+    int "h0" (R 0), int "s0" 0, int "sp" 1, RS 0 ≔ v "pc0", int "any" 0,
+    loop ((sp >? 0 &&? any =? 0) &&? ok0) [
+      sp ≔ sp - 1, int "pc" (RS sp), int "op" (W pc),
+      loop (op =? 5) [pc ≔ pc + 2, op ≔ W pc],
+      cond [
+        (op =? 6, [iff (sp + 2 >? R 23) [any ≔ 1] [RS sp ≔ pc + 2, RS (sp + 1) ≔ pc + 2 + W (pc + 1), sp ≔ sp + 2]]),
+        (op =? 2, []),
+        (op =? 3 ||? op =? 4, [
+          int "q" (pc + 1), int "x" (c "inst" [q, v "fr"]), int "y" (c "inst" [q, v "fr"]), int "tm" (R 29),
+          int "ok" (c "unify" [v "x", v "y", v "s0"]),
+          loop (R 29 >? v "tm") [R 29 ≔ R 29 - 1, B (TR (R 29)) ≔ 0],
+          when ((op =? 3) =? (okv =? 1)) [any ≔ 1]])]
+        [any ≔ 1]],
+    R 0 ≔ v "h0",
+    ret any]
+
+/-- Depth-first garbage collection: a term (walked through `B`) copied above the heap top, at its final address
+    (`delta` below where it is written). Copied terms are forwarded (tag 15, the final address in word 1), so shared
+    subterms stay shared; an unbound variable is renamed once, `B[id] = -1 - final`. Terms below `R 36` (the
+    constants) stay where they are. -/
+def gcTermF :=
+  let sp := v "sp"; let t := v "t"; let r := v "r"; let n := v "n"; let b := v "b"; let id := v "id"
+  let d := v "delta"
+  fn "gc_term" [p "t0", p "delta"] [
+    int "sp" 1, S 0 ≔ ROOT, S 1 ≔ v "t0",
+    loop (sp >? 0 &&? ok0) [
+      sp ≔ sp - 1, int "hole" (S (2 * sp)), int "t" (S (2 * sp + 1)), int "r" t, int "go" 1,
+      loop (v "go" =? 1) [
+        v "go" ≔ 0,
+        when ((H t =? TV &&? t >=? R 36) &&? band (R 14) 4 =? 0) [
+          int "id" (H (t + 1)),
+          when (id >=? 0 &&? id <? R 22) [int "b" (B id), when (b >? 0) [t ≔ b, v "go" ≔ 1]]]],
+      cond [
+        (t <? R 36, [r ≔ t]),
+        (H t =? 15, [r ≔ H (t + 1)]),
+        (H t =? TV, [
+          int "id" (H (t + 1)),
+          iff ((id >=? 0 &&? id <? R 22) &&? B id <? 0) [r ≔ 0 - B id - 1] [
+            int "n" (c "alloc" [4]), run (c "cp" [n, t, 4]), r ≔ n - d,
+            when (id >=? 0 &&? id <? R 22) [H (n + 1) ≔ R 39, R 39 ≔ R 39 + 1, B id ≔ 0 - r - 1]]]),
+        (H t =? TP, [
+          when (2 * sp + 4 >? R 16) [die 1, ret NILT],
+          int "n" (c "alloc" [4]), H n ≔ TP, H (n + 1) ≔ H (t + 1), r ≔ n - d,
+          S (2 * sp) ≔ n + 3, S (2 * sp + 1) ≔ H (t + 3), S (2 * sp + 2) ≔ n + 2, S (2 * sp + 3) ≔ H (t + 2),
+          sp ≔ sp + 2, H t ≔ 15, H (t + 1) ≔ r])]
+        [int "n" (c "alloc" [4]), run (c "cp" [n, t, 4]), r ≔ n - d, H t ≔ 15, H (t + 1) ≔ r],
+      H (v "hole") ≔ r],
+    ret (H ROOT)]
+/-- A frame `[n, slot...]` (addressed at its first slot) copied: forwarded by `H[f - 1] = -1 - final`. -/
+def gcFrameF :=
+  let f := v "f"; let h := v "h"; let nf := v "nf"; let i := v "i"
+  fn "gc_frame" [p "f", p "delta"] [
+    when (f <? R 36) [ret f],
+    int "h" (H (f - 1)), when (h <? 0) [ret (0 - h - 1)],
+    int "n0" (c "alloc" [h + 1]), H (v "n0") ≔ h, int "nf" (v "n0" + 1), int "fin" (nf - v "delta"),
+    H (f - 1) ≔ 0 - v "fin" - 1, int "i" 0,
+    loop (i <? h &&? ok0) [int "ct" (c "gc_term" [H (f + i), v "delta"]), H (nf + i) ≔ v "ct", i ≔ i + 1],
+    ret (v "fin")]
+/-- The goal stack, the log and the variables, copied in their order; a variable's older sets are dropped. -/
+def gcGoalsF :=
+  let g := v "g"; let n := v "n"; let prev := v "prev"; let head := v "head"
+  fn "gc_goals" [p "g0", p "delta"] [
+    int "g" (v "g0"), int "prev" 0, int "head" 0,
+    loop (g !=? 0 &&? ok0) [
+      int "n" (c "alloc" [3]), H n ≔ H g, H (n + 2) ≔ 0, int "fr" (c "gc_frame" [H (g + 1), v "delta"]), H (n + 1) ≔ v "fr",
+      iff (prev !=? 0) [H (prev + 2) ≔ n - v "delta"] [head ≔ n - v "delta"],
+      prev ≔ n, g ≔ H (g + 2)],
+    ret head]
+def gcLogF :=
+  let g := v "g"; let n := v "n"; let prev := v "prev"; let head := v "head"; let i := v "i"; let k := v "k"
+  fn "gc_log" [p "g0", p "delta"] [
+    int "g" (v "g0"), int "prev" 0, int "head" 0,
+    loop (g !=? 0 &&? ok0) [
+      int "k" (H (g + 1)), int "n" (c "alloc" [4]), H n ≔ H g, H (n + 1) ≔ k, H (n + 3) ≔ 0,
+      int "ts" (c "alloc" [k + 1]), H (n + 2) ≔ v "ts" - v "delta", int "i" 0,
+      loop (i <? k &&? ok0) [int "ct" (c "gc_term" [H (H (g + 2) + i), v "delta"]), H (v "ts" + i) ≔ v "ct", i ≔ i + 1],
+      iff (prev !=? 0) [H (prev + 3) ≔ n - v "delta"] [head ≔ n - v "delta"],
+      prev ≔ n, g ≔ H (g + 3)],
+    ret head]
+def gcVarsF :=
+  let g := v "g"; let n := v "n"; let prev := v "prev"; let head := v "head"; let s := v "s"; let seen := v "seen"
+  fn "gc_vars" [p "g0", p "delta"] [
+    int "g" (v "g0"), int "prev" 0, int "head" 0,
+    loop (g !=? 0 &&? ok0) [
+      int "seen" 0, int "s" (tern (head =? 0) 0 (head + v "delta")),
+      loop (s !=? 0 &&? seen =? 0) [when (H s =? H g) [seen ≔ 1], s ≔ tern (H (s + 2) =? 0) 0 (H (s + 2) + v "delta")],
+      when (seen =? 0) [
+        int "n" (c "alloc" [3]), H n ≔ H g, H (n + 2) ≔ 0, int "ct" (c "gc_term" [H (g + 1), v "delta"]), H (n + 1) ≔ v "ct",
+        iff (prev !=? 0) [H (prev + 2) ≔ n - v "delta"] [head ≔ n - v "delta"],
+        prev ≔ n],
+      g ≔ H (g + 2)],
+    ret head]
+/-- Compact the depth-first heap when no choice point is open: copy what the goals (`R 25`), the log (`R 26`) and
+    the variables (`R 27`) reach above the top, every binding resolved, then slide it down to `R 36`. Nothing is
+    left to undo, so the trail and `B` are cleared and the variables renumbered from 0 (`R 37`). The next
+    collection waits for twice the live words, at least 2^16. -/
+def gcF :=
+  let i := v "i"; let d := v "delta"
+  fnv "gc" [] [
+    int "top0" (R 0), int "delta" (v "top0" - R 36), R 39 ≔ 0,
+    R 25 ≔ c "gc_goals" [R 25, d], R 26 ≔ c "gc_log" [R 26, d], R 27 ≔ c "gc_vars" [R 27, d],
+    int "i" 0, loop (i <? R 37 &&? i <? R 22) [B i ≔ 0, i ≔ i + 1],
+    R 37 ≔ R 39, R 29 ≔ 0,
+    int "size" (R 0 - v "top0"), i ≔ 0,
+    loop (i <? v "size") [H (R 36 + i) ≔ H (v "top0" + i), i ≔ i + 1],
+    R 0 ≔ R 36 + v "size", R 38 ≔ tern (2 * v "size" >? 65536) (2 * v "size") 65536, R 31 ≔ R 31 + 1]
 
 /-- Depth-first mode: run until an answer (R11 = 1, its state in R12) or the end (R11 = 0). With `resume`, it first
-    backtracks from the last answer. -/
+    backtracks from the last answer. A relation call runs in place, its frame `[n, slot...]` new; a disjunction whose
+    arm's guards already fail takes the other arm without a choice point. A call while a choice point is open, or of
+    a tabled relation, stops with R11 = 2 (B and the heap restored), so the host runs the stream search instead: the
+    answers and their order stay the interleaving search's. -/
 def dfsF :=
   let gs := v "gs"; let lg := v "lg"; let vars := v "vars"; let frame := v "frame"; let go := v "go"; let pc := v "pc"
   let bt := v "bt"; let k := v "k"; let op := v "op"; let x := v "x"; let y := v "y"; let z := v "z"; let r := v "r"
@@ -737,20 +862,20 @@ def dfsF :=
   let terms := v "terms"; let bb := v "bb"; let tt := v "tt"; let st := v "st"; let aop := v "aop"
   let undo (mark : E) : St := loop (R 29 >? mark) [R 29 ≔ R 29 - 1, B (TR (R 29)) ≔ 0]
   fn "dfs" [p "resume"] [
-    int "gs" (R 25), int "lg" (R 26), int "vars" (R 27), int "frame" (R 30), int "go" 1, int "pc" 0,
+    int "gs" (R 25), int "lg" (R 26), int "vars" (R 27), int "frame" 0, int "go" 1, int "pc" 0,
     int "bt" (v "resume"), R 11 ≔ 0, int "s0" 0,
     loop (go =? 1 &&? ok0) [
       iff (bt =? 1) [
         bt ≔ 0,
         iff (R 28 =? 0) [go ≔ 0] [
-          R 28 ≔ R 28 - 6, int "k" (R 28), undo (CP (k + 2)),
+          R 28 ≔ R 28 - 7, int "k" (R 28), undo (CP (k + 2)),
           R 0 ≔ CP (k + 3), lg ≔ CP (k + 4), vars ≔ CP (k + 5),
-          gs ≔ c "push" [CP k, CP (k + 1)]]] [
+          gs ≔ c "push" [CP k, CP (k + 6), CP (k + 1)]]] [
         iff (gs =? 0) [
           int "st" (c "alloc" [4]), H st ≔ 0, H (st + 1) ≔ 0, H (st + 2) ≔ vars, H (st + 3) ≔ lg,
           R 12 ≔ st, R 11 ≔ 1, go ≔ 0] [
           when (R 2 =? 0) [die 2, ret 0], R 2 ≔ R 2 - 1,
-          pc ≔ H gs, gs ≔ H (gs + 1), int "op" (W pc), pc ≔ pc + 1,
+          pc ≔ H gs, frame ≔ H (gs + 1), gs ≔ H (gs + 2), int "op" (W pc), pc ≔ pc + 1,
           cond [
             (op =? 1, []),
             (op =? 2, [bt ≔ 1]),
@@ -758,13 +883,29 @@ def dfsF :=
               int "x" (c "inst" [pc, frame]), int "y" (c "inst" [pc, frame]), int "tm" (R 29),
               int "ok" (c "unify" [x, y, v "s0"]),
               iff (op =? 4) [undo tm, when (okv =? 1) [bt ≔ 1]] [when (okv =? 0) [bt ≔ 1]]]),
-            (op =? 5, [int "g2" (pc + 1 + W pc), pc ≔ pc + 1, gs ≔ c "push" [pc, c "push" [g2, gs]]]),
+            (op =? 5, [int "g2" (pc + 1 + W pc), pc ≔ pc + 1, gs ≔ c "push" [pc, frame, c "push" [g2, frame, gs]]]),
             (op =? 6, [
               int "g2" (pc + 1 + W pc), pc ≔ pc + 1,
-              when (R 28 + 6 >? R 32) [die 1, ret 0],
-              CP (R 28) ≔ g2, CP (R 28 + 1) ≔ gs, CP (R 28 + 2) ≔ R 29, CP (R 28 + 3) ≔ R 0,
-              CP (R 28 + 4) ≔ lg, CP (R 28 + 5) ≔ vars, R 28 ≔ R 28 + 6,
-              gs ≔ c "push" [pc, gs]]),
+              int "va" (c "viable" [pc, frame]), int "vb" (c "viable" [g2, frame]),
+              cond [
+                (v "va" =? 0 &&? v "vb" =? 0, [bt ≔ 1]),
+                (v "vb" =? 0, [gs ≔ c "push" [pc, frame, gs]]),
+                (v "va" =? 0, [gs ≔ c "push" [g2, frame, gs]])]
+                [when (R 28 + 7 >? R 32) [die 1, ret 0],
+                 CP (R 28) ≔ g2, CP (R 28 + 1) ≔ gs, CP (R 28 + 2) ≔ R 29, CP (R 28 + 3) ≔ R 0,
+                 CP (R 28 + 4) ≔ lg, CP (R 28 + 5) ≔ vars, CP (R 28 + 6) ≔ frame, R 28 ≔ R 28 + 7,
+                 gs ≔ c "push" [pc, frame, gs]]]),
+            (op =? 7, [
+              int "rel" (W pc), int "n" (W (pc + 1)), pc ≔ pc + 2,
+              int "base" (5 + 3 * v "rel"), int "w0" (W (v "base")), int "ns" (W (v "base" + 1)),
+              iff (v "w0" <? 0 ||? R 28 >? 0) [R 11 ≔ 2, go ≔ 0] [
+                int "f0" (c "alloc" [v "ns" + 1]), H (v "f0") ≔ v "ns", int "f" (v "f0" + 1), int "i" 0,
+                loop (i <? n &&? ok0) [int "tt" (c "inst" [pc, frame]), H (v "f" + i) ≔ tt, i ≔ i + 1],
+                loop (i <? v "ns" &&? ok0) [
+                  int "tv" (c "mk" [TV]), H (v "tv" + 1) ≔ R 37, R 37 ≔ R 37 + 1, H (v "f" + i) ≔ v "tv", i ≔ i + 1],
+                gs ≔ c "push" [W (v "base" + 2), v "f", gs],
+                when (((R 0 - R 36 >? R 38 ||? 2 * R 37 >? R 22) ||? 2 * R 29 >? R 33) &&? band (R 14) 8 =? 0) [
+                  R 25 ≔ gs, R 26 ≔ lg, R 27 ≔ vars, run (c "gc" []), gs ≔ R 25, lg ≔ R 26, vars ≔ R 27]]]),
             (op =? 8, [
               int "aop" (W pc), pc ≔ pc + 1,
               int "x" (c "walk" [c "inst" [pc, frame], 0]), int "y" (c "walk" [c "inst" [pc, frame], 0]),
@@ -784,6 +925,7 @@ def dfsF :=
               int "x" NILT, when (bb !=? 0) [x ≔ H (bb + 1)],
               int "ok" (c "unify" [tt, x, v "s0"]), when (okv =? 0) [bt ≔ 1]])]
             [die 3, ret 0]]]],
+    when (R 11 =? 2) [undo 0, R 28 ≔ 0, R 24 ≔ 0, R 0 ≔ R 36],
     R 25 ≔ gs, R 26 ≔ lg, R 27 ≔ vars,
     ret 0]
 
@@ -804,10 +946,10 @@ def mainF (_ : Unit) : SlangFunctionDecl :=
         (v "cmd" =? 5, [run (c "reroot" [R 8])]),
         (v "cmd" =? 6, [
           -- depth-first mode: relation 0's frame, its body as the only goal
-          R 24 ≔ 1, R 28 ≔ 0, R 29 ≔ 0, R 26 ≔ 0, R 27 ≔ 0,
-          int "ns" (W (5 + 1)), int "f" (c "alloc" [v "ns" + 1]), int "i" 0,
+          R 24 ≔ 1, R 28 ≔ 0, R 29 ≔ 0, R 26 ≔ 0, R 27 ≔ 0, R 36 ≔ R 0, R 38 ≔ 65536, R 31 ≔ 0,
+          int "ns" (W (5 + 1)), int "f0" (c "alloc" [v "ns" + 1]), H (v "f0") ≔ v "ns", int "f" (v "f0" + 1), int "i" 0,
           loop (i <? v "ns" &&? ok0) [int "tv" (c "mk" [TV]), H (v "tv" + 1) ≔ i, H (v "f" + i) ≔ v "tv", i ≔ i + 1],
-          R 30 ≔ v "f", R 25 ≔ c "push" [W (5 + 2), 0], run (c "dfs" [0])]),
+          R 37 ≔ v "ns", R 25 ≔ c "push" [W (5 + 2), v "f", 0], run (c "dfs" [0])]),
         (v "cmd" =? 7, [run (c "dfs" [1])]),
         (v "cmd" =? 2, [
           int "q" (c "sn" [sCALL]), H (q + 4) ≔ R 8, H (q + 5) ≔ R 9, H (q + 1) ≔ R 10, R 13 ≔ c "imm" [q]]),
@@ -829,6 +971,6 @@ def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
     functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
       skipGoalF, sszF, snF, cloneF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
-      keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, dfsF, mainF ()] }
+      keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, viableF, gcTermF, gcFrameF, gcGoalsF, gcLogF, gcVarsF, gcF, dfsF, mainF ()] }
 
 end KanrenSlang.Search

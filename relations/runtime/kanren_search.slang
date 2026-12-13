@@ -1449,18 +1449,271 @@ int whnf(int s0) {
   return 24;
 }
 
-int push(int pc, int next) {
-  int n = alloc(2);
+int push(int pc, int fr, int next) {
+  int n = alloc(3);
   H[n] = pc;
-  H[(n + 1)] = next;
+  H[(n + 1)] = fr;
+  H[(n + 2)] = next;
   return n;
+}
+
+int viable(int pc0, int fr) {
+  int h0 = R[0];
+  int s0 = 0;
+  int sp = 1;
+  RS[0] = pc0;
+  int any = 0;
+  while ((((sp > 0) && (any == 0)) && (R[1] == 0))) {
+    sp = (sp - 1);
+    int pc = RS[sp];
+    int op = W[pc];
+    while ((op == 5)) {
+      pc = (pc + 2);
+      op = W[pc];
+    }
+    if ((op == 6)) {
+      if (((sp + 2) > R[23])) {
+        any = 1;
+      } else {
+        RS[sp] = (pc + 2);
+        RS[(sp + 1)] = ((pc + 2) + W[(pc + 1)]);
+        sp = (sp + 2);
+      }
+    } else {
+      if ((op == 2)) {
+
+      } else {
+        if (((op == 3) || (op == 4))) {
+          int q = (pc + 1);
+          int x = inst(q, fr);
+          int y = inst(q, fr);
+          int tm = R[29];
+          int ok = unify(x, y, s0);
+          while ((R[29] > tm)) {
+            R[29] = (R[29] - 1);
+            B[TR[R[29]]] = 0;
+          }
+          if (((op == 3) == (ok == 1))) {
+            any = 1;
+          }
+        } else {
+          any = 1;
+        }
+      }
+    }
+  }
+  R[0] = h0;
+  return any;
+}
+
+int gc_term(int t0, int delta) {
+  int sp = 1;
+  S[0] = 8;
+  S[1] = t0;
+  while (((sp > 0) && (R[1] == 0))) {
+    sp = (sp - 1);
+    int hole = S[(2 * sp)];
+    int t = S[((2 * sp) + 1)];
+    int r = t;
+    int go = 1;
+    while ((go == 1)) {
+      go = 0;
+      if ((((H[t] == 1) && (t >= R[36])) && ((R[14] & 4) == 0))) {
+        int id = H[(t + 1)];
+        if (((id >= 0) && (id < R[22]))) {
+          int b = B[id];
+          if ((b > 0)) {
+            t = b;
+            go = 1;
+          }
+        }
+      }
+    }
+    if ((t < R[36])) {
+      r = t;
+    } else {
+      if ((H[t] == 15)) {
+        r = H[(t + 1)];
+      } else {
+        if ((H[t] == 1)) {
+          int id = H[(t + 1)];
+          if ((((id >= 0) && (id < R[22])) && (B[id] < 0))) {
+            r = ((0 - B[id]) - 1);
+          } else {
+            int n = alloc(4);
+            cp(n, t, 4);
+            r = (n - delta);
+            if (((id >= 0) && (id < R[22]))) {
+              H[(n + 1)] = R[39];
+              R[39] = (R[39] + 1);
+              B[id] = ((0 - r) - 1);
+            }
+          }
+        } else {
+          if ((H[t] == 7)) {
+            if ((((2 * sp) + 4) > R[16])) {
+              die(1);
+              return 16;
+            }
+            int n = alloc(4);
+            H[n] = 7;
+            H[(n + 1)] = H[(t + 1)];
+            r = (n - delta);
+            S[(2 * sp)] = (n + 3);
+            S[((2 * sp) + 1)] = H[(t + 3)];
+            S[((2 * sp) + 2)] = (n + 2);
+            S[((2 * sp) + 3)] = H[(t + 2)];
+            sp = (sp + 2);
+            H[t] = 15;
+            H[(t + 1)] = r;
+          } else {
+            int n = alloc(4);
+            cp(n, t, 4);
+            r = (n - delta);
+            H[t] = 15;
+            H[(t + 1)] = r;
+          }
+        }
+      }
+    }
+    H[hole] = r;
+  }
+  return H[8];
+}
+
+int gc_frame(int f, int delta) {
+  if ((f < R[36])) {
+    return f;
+  }
+  int h = H[(f - 1)];
+  if ((h < 0)) {
+    return ((0 - h) - 1);
+  }
+  int n0 = alloc((h + 1));
+  H[n0] = h;
+  int nf = (n0 + 1);
+  int fin = (nf - delta);
+  H[(f - 1)] = ((0 - fin) - 1);
+  int i = 0;
+  while (((i < h) && (R[1] == 0))) {
+    int ct = gc_term(H[(f + i)], delta);
+    H[(nf + i)] = ct;
+    i = (i + 1);
+  }
+  return fin;
+}
+
+int gc_goals(int g0, int delta) {
+  int g = g0;
+  int prev = 0;
+  int head = 0;
+  while (((g != 0) && (R[1] == 0))) {
+    int n = alloc(3);
+    H[n] = H[g];
+    H[(n + 2)] = 0;
+    int fr = gc_frame(H[(g + 1)], delta);
+    H[(n + 1)] = fr;
+    if ((prev != 0)) {
+      H[(prev + 2)] = (n - delta);
+    } else {
+      head = (n - delta);
+    }
+    prev = n;
+    g = H[(g + 2)];
+  }
+  return head;
+}
+
+int gc_log(int g0, int delta) {
+  int g = g0;
+  int prev = 0;
+  int head = 0;
+  while (((g != 0) && (R[1] == 0))) {
+    int k = H[(g + 1)];
+    int n = alloc(4);
+    H[n] = H[g];
+    H[(n + 1)] = k;
+    H[(n + 3)] = 0;
+    int ts = alloc((k + 1));
+    H[(n + 2)] = (ts - delta);
+    int i = 0;
+    while (((i < k) && (R[1] == 0))) {
+      int ct = gc_term(H[(H[(g + 2)] + i)], delta);
+      H[(ts + i)] = ct;
+      i = (i + 1);
+    }
+    if ((prev != 0)) {
+      H[(prev + 3)] = (n - delta);
+    } else {
+      head = (n - delta);
+    }
+    prev = n;
+    g = H[(g + 3)];
+  }
+  return head;
+}
+
+int gc_vars(int g0, int delta) {
+  int g = g0;
+  int prev = 0;
+  int head = 0;
+  while (((g != 0) && (R[1] == 0))) {
+    int seen = 0;
+    int s = ((head == 0) ? 0 : (head + delta));
+    while (((s != 0) && (seen == 0))) {
+      if ((H[s] == H[g])) {
+        seen = 1;
+      }
+      s = ((H[(s + 2)] == 0) ? 0 : (H[(s + 2)] + delta));
+    }
+    if ((seen == 0)) {
+      int n = alloc(3);
+      H[n] = H[g];
+      H[(n + 2)] = 0;
+      int ct = gc_term(H[(g + 1)], delta);
+      H[(n + 1)] = ct;
+      if ((prev != 0)) {
+        H[(prev + 2)] = (n - delta);
+      } else {
+        head = (n - delta);
+      }
+      prev = n;
+    }
+    g = H[(g + 2)];
+  }
+  return head;
+}
+
+void gc() {
+  int top0 = R[0];
+  int delta = (top0 - R[36]);
+  R[39] = 0;
+  R[25] = gc_goals(R[25], delta);
+  R[26] = gc_log(R[26], delta);
+  R[27] = gc_vars(R[27], delta);
+  int i = 0;
+  while (((i < R[37]) && (i < R[22]))) {
+    B[i] = 0;
+    i = (i + 1);
+  }
+  R[37] = R[39];
+  R[29] = 0;
+  int size = (R[0] - top0);
+  i = 0;
+  while ((i < size)) {
+    H[(R[36] + i)] = H[(top0 + i)];
+    i = (i + 1);
+  }
+  R[0] = (R[36] + size);
+  R[38] = (((2 * size) > 65536) ? (2 * size) : 65536);
+  R[31] = (R[31] + 1);
 }
 
 int dfs(int resume) {
   int gs = R[25];
   int lg = R[26];
   int vars = R[27];
-  int frame = R[30];
+  int frame = 0;
   int go = 1;
   int pc = 0;
   int bt = resume;
@@ -1472,7 +1725,7 @@ int dfs(int resume) {
       if ((R[28] == 0)) {
         go = 0;
       } else {
-        R[28] = (R[28] - 6);
+        R[28] = (R[28] - 7);
         int k = R[28];
         while ((R[29] > CP[(k + 2)])) {
           R[29] = (R[29] - 1);
@@ -1481,7 +1734,7 @@ int dfs(int resume) {
         R[0] = CP[(k + 3)];
         lg = CP[(k + 4)];
         vars = CP[(k + 5)];
-        gs = push(CP[k], CP[(k + 1)]);
+        gs = push(CP[k], CP[(k + 6)], CP[(k + 1)]);
       }
     } else {
       if ((gs == 0)) {
@@ -1500,7 +1753,8 @@ int dfs(int resume) {
         }
         R[2] = (R[2] - 1);
         pc = H[gs];
-        gs = H[(gs + 1)];
+        frame = H[(gs + 1)];
+        gs = H[(gs + 2)];
         int op = W[pc];
         pc = (pc + 1);
         if ((op == 1)) {
@@ -1531,85 +1785,140 @@ int dfs(int resume) {
               if ((op == 5)) {
                 int g2 = ((pc + 1) + W[pc]);
                 pc = (pc + 1);
-                gs = push(pc, push(g2, gs));
+                gs = push(pc, frame, push(g2, frame, gs));
               } else {
                 if ((op == 6)) {
                   int g2 = ((pc + 1) + W[pc]);
                   pc = (pc + 1);
-                  if (((R[28] + 6) > R[32])) {
-                    die(1);
-                    return 0;
-                  }
-                  CP[R[28]] = g2;
-                  CP[(R[28] + 1)] = gs;
-                  CP[(R[28] + 2)] = R[29];
-                  CP[(R[28] + 3)] = R[0];
-                  CP[(R[28] + 4)] = lg;
-                  CP[(R[28] + 5)] = vars;
-                  R[28] = (R[28] + 6);
-                  gs = push(pc, gs);
-                } else {
-                  if ((op == 8)) {
-                    int aop = W[pc];
-                    pc = (pc + 1);
-                    int x = walk(inst(pc, frame), 0);
-                    int y = walk(inst(pc, frame), 0);
-                    int z = inst(pc, frame);
-                    int r = arith(aop, x, y);
-                    if ((r == 0)) {
-                      bt = 1;
+                  int va = viable(pc, frame);
+                  int vb = viable(g2, frame);
+                  if (((va == 0) && (vb == 0))) {
+                    bt = 1;
+                  } else {
+                    if ((vb == 0)) {
+                      gs = push(pc, frame, gs);
                     } else {
-                      int ok = unify(z, r, s0);
-                      if ((ok == 0)) {
-                        bt = 1;
+                      if ((va == 0)) {
+                        gs = push(g2, frame, gs);
+                      } else {
+                        if (((R[28] + 7) > R[32])) {
+                          die(1);
+                          return 0;
+                        }
+                        CP[R[28]] = g2;
+                        CP[(R[28] + 1)] = gs;
+                        CP[(R[28] + 2)] = R[29];
+                        CP[(R[28] + 3)] = R[0];
+                        CP[(R[28] + 4)] = lg;
+                        CP[(R[28] + 5)] = vars;
+                        CP[(R[28] + 6)] = frame;
+                        R[28] = (R[28] + 7);
+                        gs = push(pc, frame, gs);
                       }
                     }
-                  } else {
-                    if ((op == 9)) {
-                      int l = alloc(4);
-                      H[l] = W[pc];
-                      H[(l + 1)] = W[(pc + 1)];
-                      pc = (pc + 2);
-                      int n = H[(l + 1)];
-                      int terms = alloc((n + 1));
-                      H[(l + 2)] = terms;
+                  }
+                } else {
+                  if ((op == 7)) {
+                    int rel = W[pc];
+                    int n = W[(pc + 1)];
+                    pc = (pc + 2);
+                    int base = (5 + (3 * rel));
+                    int w0 = W[base];
+                    int ns = W[(base + 1)];
+                    if (((w0 < 0) || (R[28] > 0))) {
+                      R[11] = 2;
+                      go = 0;
+                    } else {
+                      int f0 = alloc((ns + 1));
+                      H[f0] = ns;
+                      int f = (f0 + 1);
                       int i = 0;
                       while (((i < n) && (R[1] == 0))) {
                         int tt = inst(pc, frame);
-                        H[(terms + i)] = tt;
+                        H[(f + i)] = tt;
                         i = (i + 1);
                       }
-                      H[(l + 3)] = lg;
-                      lg = l;
-                    } else {
-                      if ((op == 10)) {
-                        int bb = alloc(3);
-                        H[bb] = W[pc];
-                        pc = (pc + 1);
-                        int tt = inst(pc, frame);
-                        H[(bb + 1)] = walk(tt, 0);
-                        H[(bb + 2)] = vars;
-                        vars = bb;
+                      while (((i < ns) && (R[1] == 0))) {
+                        int tv = mk(1);
+                        H[(tv + 1)] = R[37];
+                        R[37] = (R[37] + 1);
+                        H[(f + i)] = tv;
+                        i = (i + 1);
+                      }
+                      gs = push(W[(base + 2)], f, gs);
+                      if ((((((R[0] - R[36]) > R[38]) || ((2 * R[37]) > R[22])) || ((2 * R[29]) > R[33])) && ((R[14] & 8) == 0))) {
+                        R[25] = gs;
+                        R[26] = lg;
+                        R[27] = vars;
+                        gc();
+                        gs = R[25];
+                        lg = R[26];
+                        vars = R[27];
+                      }
+                    }
+                  } else {
+                    if ((op == 8)) {
+                      int aop = W[pc];
+                      pc = (pc + 1);
+                      int x = walk(inst(pc, frame), 0);
+                      int y = walk(inst(pc, frame), 0);
+                      int z = inst(pc, frame);
+                      int r = arith(aop, x, y);
+                      if ((r == 0)) {
+                        bt = 1;
                       } else {
-                        if ((op == 11)) {
-                          int i = W[pc];
+                        int ok = unify(z, r, s0);
+                        if ((ok == 0)) {
+                          bt = 1;
+                        }
+                      }
+                    } else {
+                      if ((op == 9)) {
+                        int l = alloc(4);
+                        H[l] = W[pc];
+                        H[(l + 1)] = W[(pc + 1)];
+                        pc = (pc + 2);
+                        int n = H[(l + 1)];
+                        int terms = alloc((n + 1));
+                        H[(l + 2)] = terms;
+                        int i = 0;
+                        while (((i < n) && (R[1] == 0))) {
+                          int tt = inst(pc, frame);
+                          H[(terms + i)] = tt;
+                          i = (i + 1);
+                        }
+                        H[(l + 3)] = lg;
+                        lg = l;
+                      } else {
+                        if ((op == 10)) {
+                          int bb = alloc(3);
+                          H[bb] = W[pc];
                           pc = (pc + 1);
                           int tt = inst(pc, frame);
-                          int bb = vars;
-                          while (((bb != 0) && (H[bb] != i))) {
-                            bb = H[(bb + 2)];
-                          }
-                          int x = 16;
-                          if ((bb != 0)) {
-                            x = H[(bb + 1)];
-                          }
-                          int ok = unify(tt, x, s0);
-                          if ((ok == 0)) {
-                            bt = 1;
-                          }
+                          H[(bb + 1)] = walk(tt, 0);
+                          H[(bb + 2)] = vars;
+                          vars = bb;
                         } else {
-                          die(3);
-                          return 0;
+                          if ((op == 11)) {
+                            int i = W[pc];
+                            pc = (pc + 1);
+                            int tt = inst(pc, frame);
+                            int bb = vars;
+                            while (((bb != 0) && (H[bb] != i))) {
+                              bb = H[(bb + 2)];
+                            }
+                            int x = 16;
+                            if ((bb != 0)) {
+                              x = H[(bb + 1)];
+                            }
+                            int ok = unify(tt, x, s0);
+                            if ((ok == 0)) {
+                              bt = 1;
+                            }
+                          } else {
+                            die(3);
+                            return 0;
+                          }
                         }
                       }
                     }
@@ -1621,6 +1930,15 @@ int dfs(int resume) {
         }
       }
     }
+  }
+  if ((R[11] == 2)) {
+    while ((R[29] > 0)) {
+      R[29] = (R[29] - 1);
+      B[TR[R[29]]] = 0;
+    }
+    R[28] = 0;
+    R[24] = 0;
+    R[0] = R[36];
   }
   R[25] = gs;
   R[26] = lg;
@@ -1671,8 +1989,13 @@ void main(uint3 tid : SV_DispatchThreadID) {
         R[29] = 0;
         R[26] = 0;
         R[27] = 0;
+        R[36] = R[0];
+        R[38] = 65536;
+        R[31] = 0;
         int ns = W[(5 + 1)];
-        int f = alloc((ns + 1));
+        int f0 = alloc((ns + 1));
+        H[f0] = ns;
+        int f = (f0 + 1);
         int i = 0;
         while (((i < ns) && (R[1] == 0))) {
           int tv = mk(1);
@@ -1680,8 +2003,8 @@ void main(uint3 tid : SV_DispatchThreadID) {
           H[(f + i)] = tv;
           i = (i + 1);
         }
-        R[30] = f;
-        R[25] = push(W[(5 + 2)], 0);
+        R[37] = ns;
+        R[25] = push(W[(5 + 2)], f, 0);
         dfs(0);
       } else {
         if ((cmd == 7)) {

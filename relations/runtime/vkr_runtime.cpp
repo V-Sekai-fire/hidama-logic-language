@@ -480,23 +480,44 @@ extern "C" int vkr_main(void) {
 #ifdef VKR_PLANT_NO_SWAP /* planted for the gate (tests/run_tests.sh): mplus without its swap */
 	R[14] = 1;
 #endif
+#ifdef VKR_PLANT_GC_UNRESOLVED /* planted: the depth-first collection copies variables without their bindings */
+	R[14] |= 4;
+#endif
+#ifdef VKR_PLANT_NO_GC /* planted: the depth-first search never collects */
+	R[14] |= 8;
+#endif
 	R[8] = HEAP_BASE;
 	kernel(1);
 	const int32_t st0 = R[12];
 	if (tick_rel != VKR_NONE) {
 		return resident(st0);
 	}
-	/* A program with one relation has no relation calls, hence no delays: its search is depth first, and the kernel
-	 * runs it so, freeing each failed branch's memory at once (same answers, same order). */
-	const bool depth_first = rel_count == 1;
+	/* The kernel runs the program depth first while its search is one path (same answers, same order), freeing failed
+	 * branches at once and compacting the heap at its calls; R11 = 2 hands it to the stream search, which skips the
+	 * answers already printed. */
+	bool depth_first = true;
 	R[8] = 0;
 	R[9] = 0;
 	R[10] = st0;
-	kernel(depth_first ? 6 : 2);
+	kernel(6);
 	u32 got = 0;
 	while (answers == 0 || got < answers) {
-		if (got > 0 || !depth_first) {
+		if (got > 0) {
 			kernel(depth_first ? 7 : 3);
+		}
+		if (depth_first && R[11] == 2) {
+			depth_first = false;
+			R[2] = 200000000;
+			R[8] = 0;
+			R[9] = 0;
+			R[10] = st0;
+			kernel(2);
+			for (u32 i = 0; i <= got; i++) {
+				kernel(3);
+				if (!R[11]) {
+					break;
+				}
+			}
 		}
 		if (!R[11]) {
 			break; /* no more answers, or the fixpoint */
