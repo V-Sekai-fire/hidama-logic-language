@@ -5,6 +5,40 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 9: KHR loops run in the memory they keep
+
+A new level, outside the shrubbery feeds: a KHR `while` loop. Measured before any change (main 9183e66, native):
+each iteration kept about 262 heap words (stream nodes 113, terms 52, `dup_state` 48, `ext` 32; 1,000 iterations
+262,233 words, 64,000 16.8M), so 256,000 iterations ran out (`!memory`), and garrison-sandbox-fire's capacity model
+had to be cut into one program a viewer. Success, fixed after that measurement and before the change: a loop of
+200,000 iterations finishes under 2^17 heap words with the same answers, and every example, FlatZinc problem and
+feed unchanged. The player, in the kernel (Search.lean):
+
+- The depth-first mode runs every program with no tick (it ran only one-relation programs): a relation call runs in
+  place, in a new frame `[n, slot...]`; goal nodes carry their frame and choice points theirs (7 words).
+- A disjunction whose arm's leading guards already fail (an equality or disequality, through conjunctions) takes the
+  other arm with no choice point, so a KHR branch, loop or `math/eq` leaves none.
+- At a call with no choice point open, the heap is compacted once it grows past twice its last live size (at least
+  2^16 words): the goals, the log and the variables are copied above the top, every binding resolved, variables
+  renumbered and a variable's older sets dropped, then slid down; the trail and `B` are cleared.
+- A call with a choice point open, or of a tabled relation (every user relation), hands the program back to the
+  stream search, which skips the answers already printed: with no choice point open the search is one path, so the
+  answers and their order are the interleaving search's.
+
+Results (native, this desk): `examples/khr_long_loop` (200,000 iterations, a logic variable bound before the loop)
+32,224 heap words, total 1,199,980 (4 × (3,846 × 78 + 7) by hand); main ran out of heap on it. A 256,000-iteration
+loop: 10,365 words where main ran out; 26 steps an iteration where main took 106. Every example and its `.expected`, and the FlatZinc problems, unchanged against main;
+`vsrel_feed cost` lex and group at levels 2, 4 and 8: the same steps and heap as main (they bail at their first
+tabled call), time 4-9% lower. Kept.
+
+Planted, both caught: a depth-first search that never collects (`VKR_PLANT_NO_GC`) runs out of heap on
+khr_long_loop; a collection that copies variables without their bindings (`VKR_PLANT_GC_UNRESOLVED`) loses its
+answer. The first planted lane tried, a plain loop, did not catch the second: KHR values live in the variable store
+already walked, so khr_long_loop binds a logic variable before its loop.
+
+Not measured: the FlowRV guest (CI's gate), the growth frontier's success rates (the cost command showed the same
+steps and heap), a tabled relation that could run depth first (none does: they hand back at once).
+
 ## Round 8: the runtime's budget from measured peaks; written before the frontier run
 
 Level 2 as round 7 defined it (sizes 512 to 4,096; base main 8/64, measured on this desk today). Kept when level 2's
