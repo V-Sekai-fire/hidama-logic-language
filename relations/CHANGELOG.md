@@ -23,6 +23,13 @@ from about 15,800 to 12,000 words and `blocks` completes at 1,101 tokens; `flat`
 buffer, peak 8,618, 17,050, 34,194 words at 132, 258 and 513 tokens), not in the heap. Examples, FlatZinc, cycle_b
 and the MicroC check unchanged with P1.
 
+Result: both kept. Frontier success 48/64 (base, this desk) to 56/64 with P1 (`blocks` 0/8 to 8/8) and 64/64 with
+P1 and P2 (`flat` 0/8 to 8/8); every planted lane 0/8 in all three runs; steps grow with exponents about 1.03. The
+four grouping levels and the four lexing levels are mastered at sizes to 1,024: the next level is the same families
+to 4,096, where the keys' order (#3) decides. Also measured: examples, FlatZinc and the MicroC check unchanged;
+cycle_b 90 answers, 23 MB (27 MB before); garrison tools/aoi unchanged (10 lines with incomplete runs on base and
+candidate: its 3D cases are term copies into tables, #3).
+
 ## Round 5: stream nodes rewritten in place (#38); written before the frontier run
 
 The change: `whnf` (Search.lean) rewrites the `mplus` or `bind` node it consumes, and the `imm` or `cons` it got from
