@@ -5,6 +5,29 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 7: level 2 (sizes 512 to 4,096), and ground terms shared; written before the frontier run
+
+Level 1 (sizes to 1,024) is mastered (round 6: 64/64). Level 2: the same levels, seeds, players and planted lanes at
+sizes 512, 1,024, 2,048 and 4,096 (`VSREL_GROWTH_SIZES`, new in `feed/Feed/Growth.lean`). Base: main (eb64116).
+Kept when level 2's frontier success rises over the base, measured on this desk the same day, and level 1 stays 64/64.
+
+- **P1** a term with no variable anywhere in its structure is shared by `copy_term`, not copied (terms are not
+  changed once built); a pair memoizes it in its spare word `t + 1` (`ground`: a post-order, each pair decided once).
+
+Seen before this entry (the cost command, seed 0): on main every family runs out of the heap (24M words) by 4,096
+items at a constant 5,900 to 18,000 words an item, and `flat` and `blocks` also overflow the key buffer at 4,096
+(`kput`); `flat` at 1,024 spends its heap on stream nodes 26%, term cells 24% (69% of them `copy_term`'s), call keys
+21% (`key_copy`), clones 9%. With P1: heap an item falls 4% to 14% (flat 12,068 to 10,913; lex words 6,124 to 5,858)
+and no family completes 4,096; examples, FlatZinc, cycle_b (21 MB) and the MicroC check unchanged.
+
+Result: level 2 base 8/64, P1 8/64 (only lex `string` completes 4,096); level 1 64/64 for both. P1 not kept: the
+answers are the same and the heap 4% to 14% smaller, but no cell moves. Kept on branch `kernel/ground-share`. What
+level 2 needs: heap an item under about 5,870 words (24M words over 4,096 items) for every family, against 5,900 to
+16,000 now. The heap is an arena with nothing reclaimed, so it grows with steps (about 5 words a step); sharing,
+sizing and interning each take a share of the constant, and none takes a factor of 2 to 3. Reclaiming what the
+search no longer reaches does: a precise copying collector is possible because every heap object's layout is known
+(a term by its tag, a stream node by `ssz`, a table entry by its fixed fields).
+
 ## Round 6: stream nodes sized by kind, and the call-key buffer within the budget; written before the frontier run
 
 Base: main (be0605a, round 5's kernel: 48/64). Success, levels, seeds, sizes and the planted lanes as in round 5;
