@@ -817,6 +817,23 @@ int arith(int aop, int x, int y) {
   int tx = H[x];
   int ty = H[y];
   int r = 0;
+  if ((((tx == 4) && (ty == 4)) && ((aop == 8) || ((aop == 9) || (aop == 10))))) {
+    r = mk(4);
+    int p = H[(x + 1)];
+    int q = H[(y + 1)];
+    if ((aop == 8)) {
+      H[(r + 1)] = (((p != 0) && (q != 0)) ? 1 : 0);
+    } else {
+      if ((aop == 9)) {
+        H[(r + 1)] = (((p != 0) || (q != 0)) ? 1 : 0);
+      } else {
+        H[(r + 1)] = (((p != 0) != (q != 0)) ? 1 : 0);
+      }
+    }
+  }
+  if (((tx == 3) && (aop > 7))) {
+    return 0;
+  }
   if ((((tx == 2) || (tx == 3)) && (tx == ty))) {
     if (((aop == 4) || (aop == 5))) {
       r = mk(4);
@@ -844,18 +861,38 @@ int arith(int aop, int x, int y) {
             if ((aop == 3)) {
               q = int((uint(a) * uint(b)));
             } else {
-              if ((b == 0)) {
-
+              if ((aop == 8)) {
+                q = int((uint(a) & uint(b)));
               } else {
-                if (((a == (-2147483647 - 1)) && (b == (-1)))) {
-                  if ((aop == 6)) {
-                    q = a;
-                  }
+                if ((aop == 9)) {
+                  q = int((uint(a) | uint(b)));
                 } else {
-                  if ((aop == 6)) {
-                    q = (a / b);
+                  if ((aop == 10)) {
+                    q = int((uint(a) ^ uint(b)));
                   } else {
-                    q = (a % b);
+                    if ((aop == 11)) {
+                      q = int((uint(a) << (uint(b) & 31u)));
+                    } else {
+                      if ((aop == 12)) {
+                        q = (a >> int((uint(b) & 31u)));
+                      } else {
+                        if ((b == 0)) {
+
+                        } else {
+                          if (((a == (-2147483647 - 1)) && (b == (-1)))) {
+                            if ((aop == 6)) {
+                              q = a;
+                            }
+                          } else {
+                            if ((aop == 6)) {
+                              q = (a / b);
+                            } else {
+                              q = (a % b);
+                            }
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -1238,17 +1275,21 @@ int whnf(int s0) {
             }
           } else {
             if ((ak == 3)) {
+              int x = H[(a + 2)];
+              int b = H[(node + 3)];
               if (((R[14] & 1) == 0)) {
-                res = imm(mplus(H[(node + 3)], H[(a + 2)]));
+                H[(node + 2)] = b;
+                H[(node + 3)] = x;
               } else {
-                res = imm(mplus(H[(a + 2)], H[(node + 3)]));
+                H[(node + 2)] = x;
+                H[(node + 3)] = b;
               }
+              H[(a + 2)] = node;
+              res = a;
             } else {
-              int cs = sn(2);
-              H[(cs + 1)] = H[(a + 1)];
-              int m = mplus(H[(a + 2)], H[(node + 3)]);
-              H[(cs + 2)] = m;
-              res = cs;
+              H[(node + 2)] = H[(a + 2)];
+              H[(a + 2)] = node;
+              res = a;
             }
           }
         }
@@ -1261,13 +1302,15 @@ int whnf(int s0) {
               res = saved;
             } else {
               if ((ak == 3)) {
-                res = imm(mplus(saved, H[(a + 2)]));
+                H[(node + 2)] = saved;
+                H[(node + 3)] = H[(a + 2)];
+                H[(a + 2)] = node;
+                res = a;
               } else {
-                int cs = sn(2);
-                H[(cs + 1)] = H[(a + 1)];
-                int m = mplus(H[(a + 2)], saved);
-                H[(cs + 2)] = m;
-                res = cs;
+                H[(node + 2)] = H[(a + 2)];
+                H[(node + 3)] = saved;
+                H[(a + 2)] = node;
+                res = a;
               }
             }
           }
@@ -1279,7 +1322,9 @@ int whnf(int s0) {
               res = 24;
             } else {
               if ((ak == 3)) {
-                res = imm(bind(H[(a + 2)], g, f));
+                H[(node + 2)] = H[(a + 2)];
+                H[(a + 2)] = node;
+                res = a;
               } else {
                 if ((ak == 7)) {
                   int r = wait_resume(a);
@@ -1290,8 +1335,16 @@ int whnf(int s0) {
                   }
                 } else {
                   int e = eval(g, f, H[(a + 1)]);
-                  int b = bind(H[(a + 2)], g, f);
-                  cur = mplus(e, b);
+                  H[(node + 2)] = H[(a + 2)];
+                  int i = 0;
+                  while ((i < 10)) {
+                    H[(a + i)] = 0;
+                    i = (i + 1);
+                  }
+                  H[a] = 4;
+                  H[(a + 2)] = e;
+                  H[(a + 3)] = node;
+                  cur = a;
                   mode = 0;
                 }
               }
