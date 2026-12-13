@@ -177,7 +177,7 @@ enum { TV = 1,
 #define NILT 16
 #define BIND_WORDS (1u << 20)
 #define EMPTY_VERSION 40
-static int32_t H[HEAP_WORDS], R[64], S_[1 << 18], C_[1 << 18], EV[1 << 16], K_[1 << 16], KV[1024], MP[8192], OC[1 << 18];
+static int32_t H[HEAP_WORDS], R[64], S_[1 << 18], C_[1 << 18], EV[1 << 16], K_[1 << 17], KV[1024], MP[8192], OC[1 << 18];
 static int32_t B_[BIND_WORDS], RS[1 << 18]; /* the bindings of the root version, and reroot's stack */
 static int32_t CP_[6 << 17], TR_[BIND_WORDS]; /* depth-first mode: choice points (6 words each) and the trail */
 static_assert(sizeof H + sizeof R + sizeof S_ + sizeof C_ + sizeof EV + sizeof K_ + sizeof KV + sizeof MP + sizeof OC +

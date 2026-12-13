@@ -375,14 +375,26 @@ int skip_goal(int pc0) {
   return pc;
 }
 
+int ssz(int k) {
+  return ((k == 7) ? 10 : ((k == 8) ? 8 : ((k == 9) ? 7 : (((k == 5) || (k == 6)) ? 6 : ((k == 3) ? 3 : 4)))));
+}
+
 int sn(int kind) {
-  int s = alloc(10);
+  int z = ssz(kind);
+  int s = alloc(z);
   int i = 0;
-  while ((i < 10)) {
+  while ((i < z)) {
     H[(s + i)] = 0;
     i = (i + 1);
   }
   H[s] = kind;
+  return s;
+}
+
+int clone(int src) {
+  int z = ssz(H[src]);
+  int s = alloc(z);
+  cp(s, src, z);
   return s;
 }
 
@@ -1145,8 +1157,7 @@ int whnf(int s0) {
               }
               if ((ok == 1)) {
                 H[st] = sub;
-                int nx = sn(8);
-                cp(nx, cur, 10);
+                int nx = clone(cur);
                 int cs = sn(2);
                 H[(cs + 1)] = st;
                 H[(cs + 2)] = nx;
@@ -1156,8 +1167,7 @@ int whnf(int s0) {
               }
             }
             if ((found == 0)) {
-              int nx = sn(8);
-              cp(nx, cur, 10);
+              int nx = clone(cur);
               H[(nx + 3)] = (-1);
               res = wait1(e, H[(cur + 3)], nx);
               mode = 1;
@@ -1337,7 +1347,7 @@ int whnf(int s0) {
                   int e = eval(g, f, H[(a + 1)]);
                   H[(node + 2)] = H[(a + 2)];
                   int i = 0;
-                  while ((i < 10)) {
+                  while ((i < 4)) {
                     H[(a + i)] = 0;
                     i = (i + 1);
                   }
@@ -1354,24 +1364,21 @@ int whnf(int s0) {
               res = 24;
             } else {
               if ((ak == 3)) {
-                int m = sn(9);
-                cp(m, node, 10);
+                int m = clone(node);
                 H[(m + 2)] = H[(a + 2)];
                 res = imm(m);
               } else {
                 if ((ak == 7)) {
                   int r = wait_resume(a);
                   if ((r != 0)) {
-                    int m = sn(9);
-                    cp(m, node, 10);
+                    int m = clone(node);
                     H[(m + 2)] = r;
                     res = imm(m);
                   } else {
                     res = wait_map(a, 9, 0, H[(node + 5)], H[(node + 6)]);
                   }
                 } else {
-                  int rest = sn(9);
-                  cp(rest, node, 10);
+                  int rest = clone(node);
                   H[(rest + 2)] = H[(a + 2)];
                   int e = H[(node + 6)];
                   int n = H[(e + 1)];
