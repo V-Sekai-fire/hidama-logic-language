@@ -738,24 +738,36 @@ def pushF := fn "push" [p "pc", p "fr", p "next"]
   [int "n" (c "alloc" [3]), H (v "n") ≔ v "pc", H (v "n" + 1) ≔ v "fr", H (v "n" + 2) ≔ v "next", ret (v "n")]
 
 /-- Depth-first mode: whether the goal at `pc0` in `fr` can succeed, read from its leading guards: 0 when every
-    path through it starts with an equality or disequality that fails now (conjunctions are entered by their first
-    goal, disjunctions by both arms), else 1. Nothing it binds or allocates is kept. -/
+    path through it meets an equality or disequality that fails now, else 1. An arm is read through its conjunctions
+    guard by guard (the goals after a conjunction's first wait on `RS` from its middle), an equality's bindings kept
+    for the guards after it; a disjunction met first is read arm by arm. Nothing it binds or allocates is kept. -/
 def viableF :=
   let sp := v "sp"; let pc := v "pc"; let op := v "op"; let any := v "any"; let q := v "q"; let okv := v "ok"
+  let np := v "np"; let pb := v "pb"; let go := v "go"; let pass := v "pass"
+  let undo (mark : E) : St := loop (R 29 >? mark) [R 29 ≔ R 29 - 1, B (TR (R 29)) ≔ 0]
   fn "viable" [p "pc0", p "fr"] [
-    int "h0" (R 0), int "s0" 0, int "sp" 1, RS 0 ≔ v "pc0", int "any" 0,
+    int "h0" (R 0), int "s0" 0, int "sp" 1, RS 0 ≔ v "pc0", int "any" 0, int "pb" (.bin ">>" (R 23) 1),
     loop ((sp >? 0 &&? any =? 0) &&? ok0) [
-      sp ≔ sp - 1, int "pc" (RS sp), int "op" (W pc),
-      loop (op =? 5) [pc ≔ pc + 2, op ≔ W pc],
-      cond [
-        (op =? 6, [iff (sp + 2 >? R 23) [any ≔ 1] [RS sp ≔ pc + 2, RS (sp + 1) ≔ pc + 2 + W (pc + 1), sp ≔ sp + 2]]),
-        (op =? 2, []),
-        (op =? 3 ||? op =? 4, [
-          int "q" (pc + 1), int "x" (c "inst" [q, v "fr"]), int "y" (c "inst" [q, v "fr"]), int "tm" (R 29),
-          int "ok" (c "unify" [v "x", v "y", v "s0"]),
-          loop (R 29 >? v "tm") [R 29 ≔ R 29 - 1, B (TR (R 29)) ≔ 0],
-          when ((op =? 3) =? (okv =? 1)) [any ≔ 1]])]
-        [any ≔ 1]],
+      sp ≔ sp - 1, int "pc" (RS sp), int "tm" (R 29), int "np" 0, int "go" 1,
+      loop ((go =? 1 &&? any =? 0) &&? ok0) [
+        int "op" (W pc),
+        cond [
+          (op =? 5, [iff (pb + np + 1 >? R 23) [any ≔ 1]
+            [RS (pb + np) ≔ pc + 2 + W (pc + 1), np ≔ np + 1, pc ≔ pc + 2]]),
+          (op =? 6 &&? np =? 0, [
+            iff (sp + 2 >? pb) [any ≔ 1] [RS sp ≔ pc + 2, RS (sp + 1) ≔ pc + 2 + W (pc + 1), sp ≔ sp + 2], go ≔ 0]),
+          (op =? 2, [go ≔ 0]),
+          (op =? 3 ||? op =? 4, [
+            int "q" (pc + 1), int "x" (c "inst" [q, v "fr"]), int "y" (c "inst" [q, v "fr"]), int "t1" (R 29),
+            int "ok" (c "unify" [v "x", v "y", v "s0"]),
+            when (op =? 4) [undo (v "t1")],
+            int "pass" (tern ((op =? 3) =? (okv =? 1)) 1 0),
+            cond [
+              (pass =? 0, [go ≔ 0]),
+              (np =? 0, [any ≔ 1])]
+              [np ≔ np - 1, pc ≔ RS (pb + np)]])]
+          [any ≔ 1]],
+      undo (v "tm")],
     R 0 ≔ v "h0",
     ret any]
 
