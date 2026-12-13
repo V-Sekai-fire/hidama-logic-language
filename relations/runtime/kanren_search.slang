@@ -1463,43 +1463,70 @@ int viable(int pc0, int fr) {
   int sp = 1;
   RS[0] = pc0;
   int any = 0;
+  int pb = (R[23] >> 1);
   while ((((sp > 0) && (any == 0)) && (R[1] == 0))) {
     sp = (sp - 1);
     int pc = RS[sp];
-    int op = W[pc];
-    while ((op == 5)) {
-      pc = (pc + 2);
-      op = W[pc];
-    }
-    if ((op == 6)) {
-      if (((sp + 2) > R[23])) {
-        any = 1;
-      } else {
-        RS[sp] = (pc + 2);
-        RS[(sp + 1)] = ((pc + 2) + W[(pc + 1)]);
-        sp = (sp + 2);
-      }
-    } else {
-      if ((op == 2)) {
-
-      } else {
-        if (((op == 3) || (op == 4))) {
-          int q = (pc + 1);
-          int x = inst(q, fr);
-          int y = inst(q, fr);
-          int tm = R[29];
-          int ok = unify(x, y, s0);
-          while ((R[29] > tm)) {
-            R[29] = (R[29] - 1);
-            B[TR[R[29]]] = 0;
-          }
-          if (((op == 3) == (ok == 1))) {
-            any = 1;
-          }
-        } else {
+    int tm = R[29];
+    int np = 0;
+    int go = 1;
+    while ((((go == 1) && (any == 0)) && (R[1] == 0))) {
+      int op = W[pc];
+      if ((op == 5)) {
+        if ((((pb + np) + 1) > R[23])) {
           any = 1;
+        } else {
+          RS[(pb + np)] = ((pc + 2) + W[(pc + 1)]);
+          np = (np + 1);
+          pc = (pc + 2);
+        }
+      } else {
+        if (((op == 6) && (np == 0))) {
+          if (((sp + 2) > pb)) {
+            any = 1;
+          } else {
+            RS[sp] = (pc + 2);
+            RS[(sp + 1)] = ((pc + 2) + W[(pc + 1)]);
+            sp = (sp + 2);
+          }
+          go = 0;
+        } else {
+          if ((op == 2)) {
+            go = 0;
+          } else {
+            if (((op == 3) || (op == 4))) {
+              int q = (pc + 1);
+              int x = inst(q, fr);
+              int y = inst(q, fr);
+              int t1 = R[29];
+              int ok = unify(x, y, s0);
+              if ((op == 4)) {
+                while ((R[29] > t1)) {
+                  R[29] = (R[29] - 1);
+                  B[TR[R[29]]] = 0;
+                }
+              }
+              int pass = (((op == 3) == (ok == 1)) ? 1 : 0);
+              if ((pass == 0)) {
+                go = 0;
+              } else {
+                if ((np == 0)) {
+                  any = 1;
+                } else {
+                  np = (np - 1);
+                  pc = RS[(pb + np)];
+                }
+              }
+            } else {
+              any = 1;
+            }
+          }
         }
       }
+    }
+    while ((R[29] > tm)) {
+      R[29] = (R[29] - 1);
+      B[TR[R[29]]] = 0;
     }
   }
   R[0] = h0;

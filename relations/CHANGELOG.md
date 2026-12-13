@@ -5,6 +5,23 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 10: a guard chain read whole
+
+Round 9's depth-first search read only an arm's first guard. A KHR `switch` with two or more cases guards its default
+arm with a chain of disequalities (`n != 100`, `n != 200`, ...); at `n = 200` the first passes and the second fails,
+so both arms looked viable, a choice point stayed open, and the next loop call handed the program back to the stream
+search: garrison-sandbox-fire's capacity model ran out of heap again (its wire loop: 600 iterations, 1.3M words).
+Found by bisecting that model; a debug host printed the hand-back at step 6,022 of a 2-case switch loop.
+
+- **P1** `viable` reads an arm through its conjunctions guard by guard (the goals after a conjunction's first wait on
+  the upper half of `RS`), keeping an equality's bindings for the guards after it and undoing them when the arm is
+  decided.
+
+Results (native): `examples/khr_switch_loop` (a 3-case switch, 100,000 iterations) 35,163 heap words, where round 9
+ran out (23.6M); a 2-case switch loop of 20,000 from 5.78M words to 36,003; khr_loops 1,858 to 1,049. Every other
+example the same answers and heap as round 9; FlatZinc unchanged. Kept. The gate checks khr_switch_loop's heap under
+2^17, which round 9's runtime fails.
+
 ## Round 9: KHR loops run in the memory they keep
 
 A new level, outside the shrubbery feeds: a KHR `while` loop. Measured before any change (main 9183e66, native):
