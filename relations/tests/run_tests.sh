@@ -6,9 +6,9 @@
 # as the same JSON; then the planted defects, each of which must change some output.
 #
 # <build-dir> holds: vsrel_to_json, yamlld_to_json, vkrc, vkr_native, vkr_flowrv, vkr_guest.elf, and the planted builds
-# (compiled from the same sources with VKR_PLANT_NO_SWAP, VKR_PLANT_NO_GC, VKR_PLANT_GC_UNRESOLVED, VKRC_PLANT_UNTABLED and
+# (compiled from the same sources with VKR_PLANT_NO_SWAP, VKR_PLANT_NO_GC, VKR_PLANT_GC_UNRESOLVED, VKR_PLANT_ANSWER_NEW, VKRC_PLANT_UNTABLED and
 # VKRC_PLANT_EMPTY_CHOICE_SUCCEEDS):
-# vkr_native_noswap (mplus without its swap), vkr_native_nogc and vkr_native_gcunresolved (the depth-first search never
+# vkr_native_noswap (mplus without its swap), vkr_native_answernew (a stored answer never matches), vkr_native_nogc and vkr_native_gcunresolved (the depth-first search never
 # collects; its collection drops bindings), vkrc_untabled (no relation tabled) and vkrc_noguard (an empty flow/choose succeeds, so a failed
 # unification guard no longer fails).
 set -u
@@ -125,6 +125,8 @@ check "$(cmp -s "$w/noswap" "$w/interleave.native" || echo ok)" "planted: mplus 
 check "$(cmp -s "$w/noguard" "$w/appendo.native" || echo ok)" "planted: an empty flow/choose that succeeds changes appendo"
 "$B/vkrc_untabled" "$w/path_tabled.json" "$w/path_untabled.vkr" && "$B/vkr_native" "$w/path_untabled.vkr" > "$w/untabled" 2>&1
 check "$(cmp -s "$w/untabled" "$w/path_tabled.native" || echo ok)" "planted: without tabling, the left-recursive path does not reach its fixpoint"
+"$B/vkr_native_answernew" "$w/path_tabled.vkr" > "$w/answernew" 2>&1
+check "$(cmp -s "$w/answernew" "$w/path_tabled.native" || echo ok)" "planted: a table whose stored answers never match changes path_tabled"
 "$B/vkr_flowrv" "$w/tick.elf" > "$w/tick.noticks"
 check "$(cmp -s "$w/tick.noticks" "$w/tick.out" || echo ok)" "planted: a FlowRV host that gives no ticks changes the tick output"
 # A loop runs in the memory it keeps: 200,000 iterations in under 2^17 heap words (each kept about 262 words before).

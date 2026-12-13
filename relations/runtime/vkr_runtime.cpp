@@ -486,6 +486,9 @@ extern "C" int vkr_main(void) {
 #ifdef VKR_PLANT_NO_GC /* planted: the depth-first search never collects */
 	R[14] |= 8;
 #endif
+#ifdef VKR_PLANT_ANSWER_NEW /* planted: a stored answer never matches, so every answer is new */
+	R[14] |= 16;
+#endif
 	R[8] = HEAP_BASE;
 	kernel(1);
 	const int32_t st0 = R[12];

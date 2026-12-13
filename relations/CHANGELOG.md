@@ -5,6 +5,35 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 11: shared ground terms, answers checked against the stored terms
+
+A new level, from garrison-sandbox-fire's `tools/aoi/check.sh`: its 3D geometry
+runs out of the fixed heap (`!memory`) at Garrison's pin and on main alike, not
+a regression; AOI was written against the 8x heap, which was removed, and its
+worst case needs 1.67x. The heap is an arena freed only by ticks and by the
+depth-first mode, and the stream search copies instead of mutating.
+
+- **P1** `copy_term` shares a pair with no variable (`ground`, cached in the
+  pair's second word) instead of copying it.
+- **P2** `answer_eq`: a new answer is checked against the stored answer terms
+  in `key_term`'s order (stored variables are slots numbered by first
+  occurrence, so they compare without a map), so no key copy is kept per
+  answer: the `e + 5`/`e + 6` arrays are no longer written.
+
+Planted lane: `VKR_PLANT_ANSWER_NEW` (R14 bit 16) makes every stored answer a
+mismatch, so every answer is new; it must change `path_tabled`
+(`tests/run_tests.sh`).
+
+Results (native, the 8x-heap measurement runtime, the same answers and steps):
+halo case 1 45.2M heap words to 26.5M (fits the 27.5M heap); box case 3 33.8M
+to 29.1M; `box_extra` case 4 1.52x to 1.31x; `box_covered` case 4 1.46x to
+1.25x. The full AOI run stopped before the halo and ring scenarios, so the
+3D geometry still does not fit every case. `tests/run_tests.sh` passes all 87 checks (Ubuntu 24.04, riscv64 gcc 13),
+the planted lane included; `build.sh` does not build `yamlld_to_json` (a lake
+executable in `front/`), so it was built with lake beforehand. Kept: less heap, the
+same answers. Next: the wait arrays (`wait_merge` 4.0M words, 88 a merge;
+`wait_map` 2.6M), then stream nodes and clones.
+
 ## Round 10: a guard chain read whole
 
 Round 9's depth-first search read only an arm's first guard. A KHR `switch` with two or more cases guards its default

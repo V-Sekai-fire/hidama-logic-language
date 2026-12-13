@@ -353,9 +353,45 @@ def keyEqF :=
   fn "key_eq" [p "k", p "len"] [
     when (v "len" !=? R 4) [ret 0], int "i" 0,
     loop (i <? v "len") [when (H (v "k" + i) !=? K i) [ret 0], i ≔ i + 1], ret 1]
+/-- Whether table `e`'s answer `i` is the answer whose key is in `K` (length `R 4`), read from the stored terms in
+    the order `key_term` writes: a stored answer is `copy_term`'s copy, in the same order, so its variables are slots
+    numbered by first occurrence, which is the number the key gives a variable. No key is kept per answer. -/
+def answerEqF :=
+  let sp := v "sp"; let t := v "t"; let tag := v "tag"; let j := v "j"; let kk := v "kk"; let n := v "n"
+  let want (x : E) : List St := [when (j >=? R 4) [ret 0], when (K j !=? x) [ret 0], j ≔ j + 1]
+  fn "answer_eq" [p "e", p "i"] [
+    int "n" (H (v "e" + 1)), int "sp" 0, int "j" 0, int "kk" (n - 1),
+    loop (kk >=? 0) [
+      when (sp + 1 >? R 16) [die 1, ret 0], S sp ≔ H (H (v "e" + 4) + v "i" * n + kk), sp ≔ sp + 1, kk ≔ kk - 1],
+    loop (sp >? 0 &&? ok0) ([sp ≔ sp - 1, int "t" (S sp), int "tag" (H t)] ++ want tag ++ [
+      cond [
+        (tag =? TV, want (band (H (t + 1)) 2147483647)),
+        (tag =? TI ||? tag =? TF, want (H (t + 2)) ++ want (H (t + 3))),
+        (tag =? TB ||? tag =? TS, want (H (t + 1))),
+        (tag =? TP, [when (sp + 2 >? R 16) [die 1, ret 0], S sp ≔ H (t + 3), S (sp + 1) ≔ H (t + 2), sp ≔ sp + 2])] []]),
+    ret (tern (j =? R 4) 1 0)]
 def keyCopyF :=
   let i := v "i"; let k := v "k"
   fn "key_copy" [] [int "k" (c "alloc" [R 4 + 1]), int "i" 0, loop (i <? R 4 &&? ok0) [H (k + i) ≔ K i, i ≔ i + 1], ret k]
+
+/-- Whether a term has no variable anywhere in its structure (bindings are not followed), 1 or 2; a pair memoizes it
+    in its spare word `t + 1` (0 until known). A post-order over the stack `S` from `base`: a pair is pushed at most
+    twice, and a decided pair is not entered again, so the work is a pair's once over the run. -/
+def groundF :=
+  let sp := v "sp"; let t := v "t"; let a := v "a"; let b := v "b"
+  let leaf (x : E) : E := tern (H x =? TP) (H (x + 1)) (tern (H x =? TV) 2 1)
+  fn "ground" [p "t0", p "base"] [
+    when (H (v "t0") !=? TP) [ret (tern (H (v "t0") =? TV) 2 1)],
+    when (H (v "t0" + 1) !=? 0) [ret (H (v "t0" + 1))],
+    int "sp" (v "base"), S sp ≔ v "t0", sp ≔ sp + 1,
+    loop (sp >? v "base" &&? ok0) [
+      int "t" (S (sp - 1)), int "a" (leaf (H (t + 2))), int "b" (leaf (H (t + 3))),
+      iff (a =? 2 ||? b =? 2) [H (t + 1) ≔ 2, sp ≔ sp - 1]
+        [iff (a =? 1 &&? b =? 1) [H (t + 1) ≔ 1, sp ≔ sp - 1]
+          [when (sp + 2 >? R 16) [die 1, ret 2],
+           when (a =? 0) [S sp ≔ H (t + 2), sp ≔ sp + 1],
+           when (b =? 0) [S sp ≔ H (t + 3), sp ≔ sp + 1]]]],
+    ret (H (v "t0" + 1))]
 
 /-- A term copied with its unbound variables replaced: by template slots (id `slot | 1<<31`) to store, or by fresh
     variables of `st` to reuse. The map `MP` (size `R6`) is kept across the arguments of one answer. -/
@@ -376,6 +412,8 @@ def copyTermF :=
             iff (v "store" !=? 0) [H (nv + 1) ≔ c "int" [.bin "|" (c "uint" [R 6]) (v "2147483648u")]]
               [H (nv + 1) ≔ H (st + 1), H (st + 1) ≔ H (st + 1) + 1],
             MP (2 * R 6) ≔ t, MP (2 * R 6 + 1) ≔ nv, R 6 ≔ R 6 + 1, r ≔ nv]]),
+        -- a term with no variable in its structure is shared, not copied: terms are not changed once built
+        (H t =? TP &&? c "ground" [t, 2 * sp + 4] =? 1, []),
         (H t =? TP, [
           when (2 * sp + 4 >? R 16) [die 1, ret NILT],
           int "pp" (c "mk" [TP]), r ≔ pp,
@@ -622,7 +660,7 @@ def whnfF :=
   let r := v "r"; let cs := v "cs"; let b := v "b"; let bk := v "bk"; let g := v "g"; let f := v "f"
   let m := v "m"; let e := v "e"; let n := v "n"; let rest := v "rest"; let ast := v "ast"; let asub := v "asub"
   let cached := v "cached"; let i := v "i"; let cap := v "cap"; let nn := v "nn"; let na := v "na"
-  let nk := v "nk"; let nl := v "nl"; let kk := v "kk"; let found := v "found"; let st := v "st"
+  let kk := v "kk"; let found := v "found"; let st := v "st"
   let sub := v "sub"; let okv := v "ok"; let nx := v "nx"; let rel := v "rel"; let base := v "base"
   let w0 := v "w0"; let np := v "np"; let ns := v "ns"; let body := v "body"; let args := v "args"
   let cst := v "cst"; let tv := v "tv"; let ct := v "ct"; let e2 := v "e2"
@@ -639,15 +677,14 @@ def whnfF :=
     int "e" (H (node + 6)), int "n" (H (e + 1)), int "ast" (H (a + 1)), int "asub" (H ast),
     run (c "key_args" [H (node + 5), n, asub]),
     int "cached" 0, int "i" 0,
-    loop (i <? H (e + 7) &&? cached =? 0) [cached ≔ c "key_eq" [H (H (e + 5) + i), H (H (e + 6) + i)], i ≔ i + 1],
+    -- R14 bit 16 is planted (tests/run_tests.sh): no stored answer ever matches, so every answer is new
+    loop (i <? H (e + 7) &&? cached =? 0) [when (band (R 14) 16 =? 0) [cached ≔ c "answer_eq" [e, i]], i ≔ i + 1],
     iff (cached =? 1) [cur ≔ rest, mode ≔ 0] [
       when (H (e + 7) =? H (e + 8)) [
         int "cap" (tern (H (e + 8) !=? 0) (H (e + 8) * 2) 8), int "nn" (tern (n !=? 0) n 1),
-        int "na" (c "alloc" [cap * nn]), int "nk" (c "alloc" [cap]), int "nl" (c "alloc" [cap]),
+        int "na" (c "alloc" [cap * nn]),
         i ≔ 0, loop (i <? H (e + 7) * n &&? ok0) [H (na + i) ≔ H (H (e + 4) + i), i ≔ i + 1],
-        i ≔ 0, loop (i <? H (e + 7) &&? ok0) [H (nk + i) ≔ H (H (e + 5) + i), H (nl + i) ≔ H (H (e + 6) + i), i ≔ i + 1],
-        H (e + 4) ≔ na, H (e + 5) ≔ nk, H (e + 6) ≔ nl, H (e + 8) ≔ cap],
-      int "kk" (c "key_copy" []), H (H (e + 5) + H (e + 7)) ≔ kk, H (H (e + 6) + H (e + 7)) ≔ R 4,
+        H (e + 4) ≔ na, H (e + 8) ≔ cap],
       R 6 ≔ 0, i ≔ 0,
       loop (i <? n &&? ok0) [
         int "ct" (c "copy_term" [H (H (node + 5) + i), asub, ast, 1]), H (H (e + 4) + H (e + 7) * n + i) ≔ ct, i ≔ i + 1],
@@ -982,7 +1019,7 @@ def bnd (k : Nat) (name : String) : SlangBinding :=
 def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
     functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
-      skipGoalF, sszF, snF, cloneF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
-      keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, viableF, gcTermF, gcFrameF, gcGoalsF, gcLogF, gcVarsF, gcF, dfsF, mainF ()] }
+      skipGoalF, sszF, snF, cloneF, groundF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
+      keyCopyF, answerEqF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, viableF, gcTermF, gcFrameF, gcGoalsF, gcLogF, gcVarsF, gcF, dfsF, mainF ()] }
 
 end KanrenSlang.Search
