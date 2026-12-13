@@ -18,6 +18,16 @@ frontier success rises over 8/64 and level 1 stays 64/64. The players:
   words (+9.6%). Examples, FlatZinc, cycle_b, the MicroC check and tools/aoi unchanged (seen before this entry).
 - **P2** P1 and round 7's P1 (ground terms shared by `copy_term`, branch `kernel/ground-share`): the lex families
   stopped at 5,869 words an item against about 5,900 needed, within either player's reach.
+
+Results of P1 and P2, then a third player registered before its run: level 2 P1 16/64 (lex `words` 0/8 to 8/8), P2
+16/64 (ground sharing adds nothing again). Lex `operators` and `code` then stopped at 4,096 short by about 5%
+(6,764 and 6,599 words an item); the heap's last 1.1M words were the keep areas (`KEEP_WORDS`, 2 * 2^19: 0 words
+used over 613 runs), and lex `code` stopped in `kput` (the key buffer, 2^17). Seen with the cost command before this
+entry: packing a bind into 4 words (goal and frame at 1 and 3; `wait_map` writes `entry` only to a master) takes
+lex's heap an item about 5% down with every check unchanged.
+
+- **P3** P1, a bind packed into 4 words, the keep areas 2^17 words each, and the key buffer 2^18 (the heap 419 *
+  2^16 words, the budget unchanged). The key buffer is a bound raised again: keys still grow with the input (#3).
 ## Round 7: level 2 (sizes 512 to 4,096), and ground terms shared; written before the frontier run
 
 Level 1 (sizes to 1,024) is mastered (round 6: 64/64). Level 2: the same levels, seeds, players and planted lanes at
