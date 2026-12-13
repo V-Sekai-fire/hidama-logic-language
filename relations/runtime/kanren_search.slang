@@ -398,46 +398,6 @@ int clone(int src) {
   return s;
 }
 
-int ground(int t0, int base) {
-  if ((H[t0] != 7)) {
-    return ((H[t0] == 1) ? 2 : 1);
-  }
-  if ((H[(t0 + 1)] != 0)) {
-    return H[(t0 + 1)];
-  }
-  int sp = base;
-  S[sp] = t0;
-  sp = (sp + 1);
-  while (((sp > base) && (R[1] == 0))) {
-    int t = S[(sp - 1)];
-    int a = ((H[H[(t + 2)]] == 7) ? H[(H[(t + 2)] + 1)] : ((H[H[(t + 2)]] == 1) ? 2 : 1));
-    int b = ((H[H[(t + 3)]] == 7) ? H[(H[(t + 3)] + 1)] : ((H[H[(t + 3)]] == 1) ? 2 : 1));
-    if (((a == 2) || (b == 2))) {
-      H[(t + 1)] = 2;
-      sp = (sp - 1);
-    } else {
-      if (((a == 1) && (b == 1))) {
-        H[(t + 1)] = 1;
-        sp = (sp - 1);
-      } else {
-        if (((sp + 2) > R[16])) {
-          die(1);
-          return 2;
-        }
-        if ((a == 0)) {
-          S[sp] = H[(t + 2)];
-          sp = (sp + 1);
-        }
-        if ((b == 0)) {
-          S[sp] = H[(t + 3)];
-          sp = (sp + 1);
-        }
-      }
-    }
-  }
-  return H[(t0 + 1)];
-}
-
 void cp(int d, int src, int n) {
   int i = 0;
   while ((i < n)) {
@@ -612,22 +572,18 @@ int copy_term(int t0, int s, int st, int store) {
         r = nv;
       }
     } else {
-      if (((H[t] == 7) && (ground(t, ((2 * sp) + 4)) == 1))) {
-
-      } else {
-        if ((H[t] == 7)) {
-          if ((((2 * sp) + 4) > R[16])) {
-            die(1);
-            return 16;
-          }
-          int pp = mk(7);
-          r = pp;
-          S[(2 * sp)] = (pp + 3);
-          S[((2 * sp) + 1)] = H[(t + 3)];
-          S[((2 * sp) + 2)] = (pp + 2);
-          S[((2 * sp) + 3)] = H[(t + 2)];
-          sp = (sp + 2);
+      if ((H[t] == 7)) {
+        if ((((2 * sp) + 4) > R[16])) {
+          die(1);
+          return 16;
         }
+        int pp = mk(7);
+        r = pp;
+        S[(2 * sp)] = (pp + 3);
+        S[((2 * sp) + 1)] = H[(t + 3)];
+        S[((2 * sp) + 2)] = (pp + 2);
+        S[((2 * sp) + 3)] = H[(t + 2)];
+        sp = (sp + 2);
       }
     }
     H[hole] = r;
