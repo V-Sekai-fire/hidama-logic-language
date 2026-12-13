@@ -1512,7 +1512,9 @@ int whnf(int s0) {
                   int cached = 0;
                   int i = 0;
                   while (((i < H[(e + 7)]) && (cached == 0))) {
-                    cached = answer_eq(e, i);
+                    if (((R[14] & 16) == 0)) {
+                      cached = answer_eq(e, i);
+                    }
                     i = (i + 1);
                   }
                   if ((cached == 1)) {

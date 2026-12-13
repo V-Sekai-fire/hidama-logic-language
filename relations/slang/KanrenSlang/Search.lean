@@ -677,7 +677,8 @@ def whnfF :=
     int "e" (H (node + 6)), int "n" (H (e + 1)), int "ast" (H (a + 1)), int "asub" (H ast),
     run (c "key_args" [H (node + 5), n, asub]),
     int "cached" 0, int "i" 0,
-    loop (i <? H (e + 7) &&? cached =? 0) [cached ≔ c "answer_eq" [e, i], i ≔ i + 1],
+    -- R14 bit 16 is planted (tests/run_tests.sh): no stored answer ever matches, so every answer is new
+    loop (i <? H (e + 7) &&? cached =? 0) [when (band (R 14) 16 =? 0) [cached ≔ c "answer_eq" [e, i]], i ≔ i + 1],
     iff (cached =? 1) [cur ≔ rest, mode ≔ 0] [
       when (H (e + 7) =? H (e + 8)) [
         int "cap" (tern (H (e + 8) !=? 0) (H (e + 8) * 2) 8), int "nn" (tern (n !=? 0) n 1),
