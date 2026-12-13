@@ -1,7 +1,7 @@
 // A MicroC term (microc.vsrel's) printed as Trust-Lean prints it (MicroC/PrettyPrint.lean, microCFuncToString),
 // as tokens: a number, an identifier [#'id, x], or a punctuation symbol the driver writes as its characters
 // (sp " ", nl newline, lp "(", rp ")", lb "{", rb "}", lk "[", rk "]", semi ";", comma ",", assign "=", star "*",
-// plus "+", minus "-", eqeq "==", lt "<", andand "&&", oror "||", amp "&", bar "|", caret "^", shl "<<", bang "!",
+// plus "+", minus "-", eqeq "==", lt "<", andand "&&", oror "||", amp "&", bar "|", caret "^", shl "<<", shr ">>", bang "!",
 // u "u"). Every relation takes the tokens it writes as a difference list: o holds them, followed by r.
 
 relation c_binop(op, t):
@@ -28,6 +28,8 @@ relation c_binop(op, t):
     t == #'caret
   | op == #'shl
     t == #'shl
+  | op == #'shr
+    t == #'shr
 
 relation c_unop(op, t):
   conde
