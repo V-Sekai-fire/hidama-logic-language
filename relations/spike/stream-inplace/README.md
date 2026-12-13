@@ -81,8 +81,12 @@ live streams (about x3.9), 57 times smaller at n=6.
 
 Rewriting in place keeps the answers and their order and turns the stream heap
 from O(steps) to O(live streams) on this model. For the kernel it holds only
-where a node has one owner: the paths that copy a child pointer (`wait_map`,
-the tabling master and reuse copies) must keep allocating or copy before they
-write, and the kernel change needs the same ownership check run against its
-examples. Not modelled: tabling (tables, waits, reuse), the substitution's
-versions, ticks.
+where a node has one owner.
+
+- [ ] Tabling in the model: tables, waits, reuse copies.
+- [ ] The substitution's versions and ticks in the model.
+- [ ] The paths that copy a child pointer (`wait_map`, the tabling master and
+  reuse copies) keep allocating, or copy before they write.
+- [ ] The kernel change runs the same ownership check against its examples.
+- [x] The first ownership check's false positives (the stale pointer of a node
+  being forced): removed.
