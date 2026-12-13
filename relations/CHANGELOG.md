@@ -20,6 +20,14 @@ items at a constant 5,900 to 18,000 words an item, and `flat` and `blocks` also 
 21% (`key_copy`), clones 9%. With P1: heap an item falls 4% to 14% (flat 12,068 to 10,913; lex words 6,124 to 5,858)
 and no family completes 4,096; examples, FlatZinc, cycle_b (21 MB) and the MicroC check unchanged.
 
+Result: level 2 base 8/64, P1 8/64 (only lex `string` completes 4,096); level 1 64/64 for both. P1 not kept: the
+answers are the same and the heap 4% to 14% smaller, but no cell moves. Kept on branch `kernel/ground-share`. What
+level 2 needs: heap an item under about 5,870 words (24M words over 4,096 items) for every family, against 5,900 to
+16,000 now. The heap is an arena with nothing reclaimed, so it grows with steps (about 5 words a step); sharing,
+sizing and interning each take a share of the constant, and none takes a factor of 2 to 3. Reclaiming what the
+search no longer reaches does: a precise copying collector is possible because every heap object's layout is known
+(a term by its tag, a stream node by `ssz`, a table entry by its fixed fields).
+
 ## Round 6: stream nodes sized by kind, and the call-key buffer within the budget; written before the frontier run
 
 Base: main (be0605a, round 5's kernel: 48/64). Success, levels, seeds, sizes and the planted lanes as in round 5;
