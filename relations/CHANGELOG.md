@@ -28,6 +28,13 @@ lex's heap an item about 5% down with every check unchanged.
 
 - **P3** P1, a bind packed into 4 words, the keep areas 2^17 words each, and the key buffer 2^18 (the heap 419 *
   2^16 words, the budget unchanged). The key buffer is a bound raised again: keys still grow with the input (#3).
+
+Result: P1 and P3 kept, P2 not. Level 2: P3 32/64 (all four lex families 8/8 at 4,096; the grouping families 0/8,
+about twice the heap an item they need); level 1 64/64 for P1, P2 and P3 (P1's first level-1 run was spoiled by a
+cost command sharing its build directory's `feed/src.vsrel`; rerun clean). Every planted lane 0/8. Examples,
+FlatZinc, cycle_b and the MicroC check unchanged; garrison tools/aoi one case more complete (9 lines with incomplete
+runs, from 10). What grouping needs at 4,096: about half its heap a token; the rest of the constant is the arena
+(nothing reclaimed) and keys that grow with the input (#3).
 ## Round 7: level 2 (sizes 512 to 4,096), and ground terms shared; written before the frontier run
 
 Level 1 (sizes to 1,024) is mastered (round 6: 64/64). Level 2: the same levels, seeds, players and planted lanes at
