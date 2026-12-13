@@ -349,6 +349,25 @@ def keyCopyF :=
   let i := v "i"; let k := v "k"
   fn "key_copy" [] [int "k" (c "alloc" [R 4 + 1]), int "i" 0, loop (i <? R 4 &&? ok0) [H (k + i) ≔ K i, i ≔ i + 1], ret k]
 
+/-- Whether a term has no variable anywhere in its structure (bindings are not followed), 1 or 2; a pair memoizes it
+    in its spare word `t + 1` (0 until known). A post-order over the stack `S` from `base`: a pair is pushed at most
+    twice, and a decided pair is not entered again, so the work is a pair's once over the run. -/
+def groundF :=
+  let sp := v "sp"; let t := v "t"; let a := v "a"; let b := v "b"
+  let leaf (x : E) : E := tern (H x =? TP) (H (x + 1)) (tern (H x =? TV) 2 1)
+  fn "ground" [p "t0", p "base"] [
+    when (H (v "t0") !=? TP) [ret (tern (H (v "t0") =? TV) 2 1)],
+    when (H (v "t0" + 1) !=? 0) [ret (H (v "t0" + 1))],
+    int "sp" (v "base"), S sp ≔ v "t0", sp ≔ sp + 1,
+    loop (sp >? v "base" &&? ok0) [
+      int "t" (S (sp - 1)), int "a" (leaf (H (t + 2))), int "b" (leaf (H (t + 3))),
+      iff (a =? 2 ||? b =? 2) [H (t + 1) ≔ 2, sp ≔ sp - 1]
+        [iff (a =? 1 &&? b =? 1) [H (t + 1) ≔ 1, sp ≔ sp - 1]
+          [when (sp + 2 >? R 16) [die 1, ret 2],
+           when (a =? 0) [S sp ≔ H (t + 2), sp ≔ sp + 1],
+           when (b =? 0) [S sp ≔ H (t + 3), sp ≔ sp + 1]]]],
+    ret (H (v "t0" + 1))]
+
 /-- A term copied with its unbound variables replaced: by template slots (id `slot | 1<<31`) to store, or by fresh
     variables of `st` to reuse. The map `MP` (size `R6`) is kept across the arguments of one answer. -/
 def copyTermF :=
@@ -368,6 +387,8 @@ def copyTermF :=
             iff (v "store" !=? 0) [H (nv + 1) ≔ c "int" [.bin "|" (c "uint" [R 6]) (v "2147483648u")]]
               [H (nv + 1) ≔ H (st + 1), H (st + 1) ≔ H (st + 1) + 1],
             MP (2 * R 6) ≔ t, MP (2 * R 6 + 1) ≔ nv, R 6 ≔ R 6 + 1, r ≔ nv]]),
+        -- a term with no variable in its structure is shared, not copied: terms are not changed once built
+        (H t =? TP &&? c "ground" [t, 2 * sp + 4] =? 1, []),
         (H t =? TP, [
           when (2 * sp + 4 >? R 16) [die 1, ret NILT],
           int "pp" (c "mk" [TP]), r ≔ pp,
@@ -825,7 +846,7 @@ def bnd (k : Nat) (name : String) : SlangBinding :=
 def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
     functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
-      skipGoalF, sszF, snF, cloneF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
+      skipGoalF, sszF, snF, cloneF, groundF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
       keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, dfsF, mainF ()] }
 
 end KanrenSlang.Search
