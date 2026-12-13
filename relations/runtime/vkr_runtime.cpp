@@ -163,7 +163,7 @@ static void die(const char *p_why) {
  * 15.5 MiB (10 to 100 times what the tests use at most, notes/bootstrap.md), and the rest is left to the code and the
  * program. A full buffer stops the run with "memory", so a program that needs more is cut into pieces by its driver,
  * never given more. */
-#define HEAP_WORDS (24u << 20)
+#define HEAP_WORDS (421u << 16) /* the rest of the budget: the other buffers sized from measured peaks (round 8) */
 #define KEEP_WORDS (1u << 19)
 #define RESERVED 65536u
 #define HEAP_BASE (RESERVED + 2 * KEEP_WORDS)
@@ -177,9 +177,9 @@ enum { TV = 1,
 #define NILT 16
 #define BIND_WORDS (1u << 20)
 #define EMPTY_VERSION 40
-static int32_t H[HEAP_WORDS], R[64], S_[1 << 18], C_[1 << 18], EV[1 << 16], K_[1 << 17], KV[1024], MP[8192], OC[1 << 18];
-static int32_t B_[BIND_WORDS], RS[1 << 18]; /* the bindings of the root version, and reroot's stack */
-static int32_t CP_[6 << 17], TR_[BIND_WORDS]; /* depth-first mode: choice points (6 words each) and the trail */
+static int32_t H[HEAP_WORDS], R[64], S_[1 << 16], C_[1 << 16], EV[1 << 16], K_[1 << 17], KV[1024], MP[8192], OC[1 << 16];
+static int32_t B_[BIND_WORDS], RS[1 << 16]; /* the bindings of the root version, and reroot's stack */
+static int32_t CP_[6 << 14], TR_[1 << 17]; /* depth-first mode: choice points (6 words each) and the trail */
 static_assert(sizeof H + sizeof R + sizeof S_ + sizeof C_ + sizeof EV + sizeof K_ + sizeof KV + sizeof MP + sizeof OC +
 						sizeof B_ + sizeof RS + sizeof CP_ + sizeof TR_ <=
 				112u << 20,
