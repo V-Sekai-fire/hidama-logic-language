@@ -17,10 +17,10 @@ Found by bisecting that model; a debug host printed the hand-back at step 6,022 
   the upper half of `RS`), keeping an equality's bindings for the guards after it and undoing them when the arm is
   decided.
 
-Results (native): `examples/khr_switch_loop` (a 3-case switch, 100,000 iterations) 35,163 heap words, where round 9
-ran out (23.6M); a 2-case switch loop of 20,000 from 5.78M words to 36,003; khr_loops 1,858 to 1,049. Every other
+Results (native): a 3-case switch loop of 100,000 iterations 35,163 heap words, where round 9 ran out (23.6M);
+`examples/khr_switch_loop` (400 iterations, so its drawing runs to the end) 9,783 against 126,166; a 2-case switch loop of 20,000 from 5.78M words to 36,003; khr_loops 1,858 to 1,049. Every other
 example the same answers and heap as round 9; FlatZinc unchanged. Kept. The gate checks khr_switch_loop's heap under
-2^17, which round 9's runtime fails.
+2^16, which round 9's runtime fails.
 
 ## Round 9: KHR loops run in the memory they keep
 

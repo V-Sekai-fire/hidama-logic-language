@@ -130,8 +130,9 @@ check "$(cmp -s "$w/tick.noticks" "$w/tick.out" || echo ok)" "planted: a FlowRV 
 # A loop runs in the memory it keeps: 200,000 iterations in under 2^17 heap words (each kept about 262 words before).
 heap=$("$B/vkr_native" "$w/khr_long_loop.vkr" --stats 2>&1 >/dev/null | sed -n 's/.*heap_words \([0-9]*\).*/\1/p')
 check "$([ -n "$heap" ] && [ "$heap" -lt 131072 ] && echo ok)" "khr_long_loop: 200,000 iterations in ${heap:-?} heap words, under 2^17"
+# A switch in a loop of 400 iterations: about 9,800 heap words read whole, about 126,000 when one guard was read (a choice point left open).
 heap=$("$B/vkr_native" "$w/khr_switch_loop.vkr" --stats 2>&1 >/dev/null | sed -n 's/.*heap_words \([0-9]*\).*/\1/p')
-check "$([ -n "$heap" ] && [ "$heap" -lt 131072 ] && echo ok)" "khr_switch_loop: a switch's default arm leaves no choice point (${heap:-?} heap words, under 2^17)"
+check "$([ -n "$heap" ] && [ "$heap" -lt 65536 ] && echo ok)" "khr_switch_loop: a switch's default arm leaves no choice point (${heap:-?} heap words, under 2^16)"
 "$B/vkr_native_nogc" "$w/khr_long_loop.vkr" > "$w/nogc" 2>&1
 check "$(cmp -s "$w/nogc" "$w/khr_long_loop.native" || echo ok)" "planted: a depth-first search that never collects runs out of heap on khr_long_loop"
 "$B/vkr_native_gcunresolved" "$w/khr_long_loop.vkr" > "$w/gcunresolved" 2>&1
