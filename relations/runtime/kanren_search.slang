@@ -398,6 +398,46 @@ int clone(int src) {
   return s;
 }
 
+int ground(int t0, int base) {
+  if ((H[t0] != 7)) {
+    return ((H[t0] == 1) ? 2 : 1);
+  }
+  if ((H[(t0 + 1)] != 0)) {
+    return H[(t0 + 1)];
+  }
+  int sp = base;
+  S[sp] = t0;
+  sp = (sp + 1);
+  while (((sp > base) && (R[1] == 0))) {
+    int t = S[(sp - 1)];
+    int a = ((H[H[(t + 2)]] == 7) ? H[(H[(t + 2)] + 1)] : ((H[H[(t + 2)]] == 1) ? 2 : 1));
+    int b = ((H[H[(t + 3)]] == 7) ? H[(H[(t + 3)] + 1)] : ((H[H[(t + 3)]] == 1) ? 2 : 1));
+    if (((a == 2) || (b == 2))) {
+      H[(t + 1)] = 2;
+      sp = (sp - 1);
+    } else {
+      if (((a == 1) && (b == 1))) {
+        H[(t + 1)] = 1;
+        sp = (sp - 1);
+      } else {
+        if (((sp + 2) > R[16])) {
+          die(1);
+          return 2;
+        }
+        if ((a == 0)) {
+          S[sp] = H[(t + 2)];
+          sp = (sp + 1);
+        }
+        if ((b == 0)) {
+          S[sp] = H[(t + 3)];
+          sp = (sp + 1);
+        }
+      }
+    }
+  }
+  return H[(t0 + 1)];
+}
+
 void cp(int d, int src, int n) {
   int i = 0;
   while ((i < n)) {
@@ -535,6 +575,81 @@ int key_copy() {
   return k;
 }
 
+int answer_eq(int e, int i) {
+  int n = H[(e + 1)];
+  int sp = 0;
+  int j = 0;
+  int kk = (n - 1);
+  while ((kk >= 0)) {
+    if (((sp + 1) > R[16])) {
+      die(1);
+      return 0;
+    }
+    S[sp] = H[((H[(e + 4)] + (i * n)) + kk)];
+    sp = (sp + 1);
+    kk = (kk - 1);
+  }
+  while (((sp > 0) && (R[1] == 0))) {
+    sp = (sp - 1);
+    int t = S[sp];
+    int tag = H[t];
+    if ((j >= R[4])) {
+      return 0;
+    }
+    if ((K[j] != tag)) {
+      return 0;
+    }
+    j = (j + 1);
+    if ((tag == 1)) {
+      if ((j >= R[4])) {
+        return 0;
+      }
+      if ((K[j] != (H[(t + 1)] & 2147483647))) {
+        return 0;
+      }
+      j = (j + 1);
+    } else {
+      if (((tag == 2) || (tag == 3))) {
+        if ((j >= R[4])) {
+          return 0;
+        }
+        if ((K[j] != H[(t + 2)])) {
+          return 0;
+        }
+        j = (j + 1);
+        if ((j >= R[4])) {
+          return 0;
+        }
+        if ((K[j] != H[(t + 3)])) {
+          return 0;
+        }
+        j = (j + 1);
+      } else {
+        if (((tag == 4) || (tag == 5))) {
+          if ((j >= R[4])) {
+            return 0;
+          }
+          if ((K[j] != H[(t + 1)])) {
+            return 0;
+          }
+          j = (j + 1);
+        } else {
+          if ((tag == 7)) {
+            if (((sp + 2) > R[16])) {
+              die(1);
+              return 0;
+            }
+            S[sp] = H[(t + 3)];
+            S[(sp + 1)] = H[(t + 2)];
+            sp = (sp + 2);
+          }
+        }
+      }
+    }
+  }
+  return ((j == R[4]) ? 1 : 0);
+}
+
 int copy_term(int t0, int s, int st, int store) {
   int sp = 1;
   S[0] = 8;
@@ -572,18 +687,22 @@ int copy_term(int t0, int s, int st, int store) {
         r = nv;
       }
     } else {
-      if ((H[t] == 7)) {
-        if ((((2 * sp) + 4) > R[16])) {
-          die(1);
-          return 16;
+      if (((H[t] == 7) && (ground(t, ((2 * sp) + 4)) == 1))) {
+
+      } else {
+        if ((H[t] == 7)) {
+          if ((((2 * sp) + 4) > R[16])) {
+            die(1);
+            return 16;
+          }
+          int pp = mk(7);
+          r = pp;
+          S[(2 * sp)] = (pp + 3);
+          S[((2 * sp) + 1)] = H[(t + 3)];
+          S[((2 * sp) + 2)] = (pp + 2);
+          S[((2 * sp) + 3)] = H[(t + 2)];
+          sp = (sp + 2);
         }
-        int pp = mk(7);
-        r = pp;
-        S[(2 * sp)] = (pp + 3);
-        S[((2 * sp) + 1)] = H[(t + 3)];
-        S[((2 * sp) + 2)] = (pp + 2);
-        S[((2 * sp) + 3)] = H[(t + 2)];
-        sp = (sp + 2);
       }
     }
     H[hole] = r;
@@ -1393,7 +1512,7 @@ int whnf(int s0) {
                   int cached = 0;
                   int i = 0;
                   while (((i < H[(e + 7)]) && (cached == 0))) {
-                    cached = key_eq(H[(H[(e + 5)] + i)], H[(H[(e + 6)] + i)]);
+                    cached = answer_eq(e, i);
                     i = (i + 1);
                   }
                   if ((cached == 1)) {
@@ -1404,27 +1523,14 @@ int whnf(int s0) {
                       int cap = ((H[(e + 8)] != 0) ? (H[(e + 8)] * 2) : 8);
                       int nn = ((n != 0) ? n : 1);
                       int na = alloc((cap * nn));
-                      int nk = alloc(cap);
-                      int nl = alloc(cap);
                       i = 0;
                       while (((i < (H[(e + 7)] * n)) && (R[1] == 0))) {
                         H[(na + i)] = H[(H[(e + 4)] + i)];
                         i = (i + 1);
                       }
-                      i = 0;
-                      while (((i < H[(e + 7)]) && (R[1] == 0))) {
-                        H[(nk + i)] = H[(H[(e + 5)] + i)];
-                        H[(nl + i)] = H[(H[(e + 6)] + i)];
-                        i = (i + 1);
-                      }
                       H[(e + 4)] = na;
-                      H[(e + 5)] = nk;
-                      H[(e + 6)] = nl;
                       H[(e + 8)] = cap;
                     }
-                    int kk = key_copy();
-                    H[(H[(e + 5)] + H[(e + 7)])] = kk;
-                    H[(H[(e + 6)] + H[(e + 7)])] = R[4];
                     R[6] = 0;
                     i = 0;
                     while (((i < n) && (R[1] == 0))) {
