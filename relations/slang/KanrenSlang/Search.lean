@@ -291,9 +291,20 @@ def skipGoalF :=
     ret pc]
 
 -- streams
+/-- A stream node's words by kind: its last field used, and a cons is 4 because `whnf` turns a cons into an mplus in
+    place. Masters and reuse nodes are copies of a node (`clone`), so they take their source's size. -/
+def sszF :=
+  let k := v "k"
+  fn "ssz" [p "k"] [ret (tern (k =? sWAIT) 10 (tern (k =? sREUSE) 8 (tern (k =? sMASTER) 7
+    (tern (k =? sBIND ||? k =? sCALL) 6 (tern (k =? sIMM) 3 4)))))]
 def snF :=
   let s := v "s"; let i := v "i"
-  fn "sn" [p "kind"] [int "s" (c "alloc" [10]), int "i" 0, loop (i <? 10) [H (s + i) ≔ 0, i ≔ i + 1], H s ≔ v "kind", ret s]
+  fn "sn" [p "kind"] [int "z" (c "ssz" [v "kind"]), int "s" (c "alloc" [v "z"]), int "i" 0,
+    loop (i <? v "z") [H (s + i) ≔ 0, i ≔ i + 1], H s ≔ v "kind", ret s]
+/-- A copy of a stream node, its own size. -/
+def cloneF :=
+  fn "clone" [p "src"] [int "z" (c "ssz" [H (v "src")]), int "s" (c "alloc" [v "z"]), run (c "cp" [v "s", v "src", v "z"]),
+    ret (v "s")]
 def cpF :=
   let i := v "i"
   fnv "cp" [p "d", p "src", p "n"] [int "i" 0, loop (i <? v "n") [H (v "d" + i) ≔ H (v "src" + i), i ≔ i + 1]]
@@ -613,7 +624,7 @@ def whnfF :=
         [int "tv" (c "mk" [TV]), H (tv + 1) ≔ H (st + 1), H (st + 1) ≔ H (st + 1) + 1, H (f + i) ≔ tv],
       i ≔ i + 1]]
   let entryMaster : List St := [
-    int "rest" (c "sn" [sMASTER]), run (c "cp" [rest, node, 10]), H (rest + 2) ≔ H (a + 2),
+    int "rest" (c "clone" [node]), H (rest + 2) ≔ H (a + 2),
     int "e" (H (node + 6)), int "n" (H (e + 1)), int "ast" (H (a + 1)), int "asub" (H ast),
     run (c "key_args" [H (node + 5), n, asub]),
     int "cached" 0, int "i" 0,
@@ -651,10 +662,10 @@ def whnfF :=
                 int "ct" (c "copy_term" [H (H (e + 4) + i * n + kk), 0, st, 0]),
                 okv ≔ c "unify" [H (H (cur + 5) + kk), ct, sub], kk ≔ kk + 1],
               when (okv =? 1) [
-                H st ≔ sub, int "nx" (c "sn" [sREUSE]), run (c "cp" [nx, cur, 10]),
+                H st ≔ sub, int "nx" (c "clone" [cur]),
                 int "cs" (c "sn" [sCONS]), H (cs + 1) ≔ st, H (cs + 2) ≔ nx, res ≔ cs, mode ≔ 1, found ≔ 1]],
             when (found =? 0) [
-              int "nx" (c "sn" [sREUSE]), run (c "cp" [nx, cur, 10]), H (nx + 3) ≔ v "(-1)",
+              int "nx" (c "clone" [cur]), H (nx + 3) ≔ v "(-1)",
               res ≔ c "wait1" [e, H (cur + 3), nx], mode ≔ 1]]),
           (k =? sCALL, [
             int "rel" (H (cur + 4)), int "base" (5 + 3 * rel), int "w0" (W base),
@@ -699,13 +710,13 @@ def whnfF :=
                iff (r !=? 0) [res ≔ c "imm" [c "bind" [r, g, f]]] [res ≔ c "wait_map" [a, sBIND, g, f, 0]]])]
              -- a cons: node becomes bind(tail, g, f) and a the mplus of the head's goal stream and node
              [int "e" (c "eval" [g, f, H (a + 1)]), H (node + 2) ≔ H (a + 2),
-              int "i" 0, loop (i <? 10) [H (a + i) ≔ 0, i ≔ i + 1], H a ≔ sMPLUS, H (a + 2) ≔ e, H (a + 3) ≔ node,
+              int "i" 0, loop (i <? 4) [H (a + i) ≔ 0, i ≔ i + 1], H a ≔ sMPLUS, H (a + 2) ≔ e, H (a + 3) ≔ node,
               cur ≔ a, mode ≔ 0]])]
            [cond [
              (ak =? sNIL, [res ≔ SNIL]),
-             (ak =? sIMM, [int "m" (c "sn" [sMASTER]), run (c "cp" [m, node, 10]), H (m + 2) ≔ H (a + 2), res ≔ c "imm" [m]]),
+             (ak =? sIMM, [int "m" (c "clone" [node]), H (m + 2) ≔ H (a + 2), res ≔ c "imm" [m]]),
              (ak =? sWAIT, [int "r" (c "wait_resume" [a]),
-               iff (r !=? 0) [int "m" (c "sn" [sMASTER]), run (c "cp" [m, node, 10]), H (m + 2) ≔ r, res ≔ c "imm" [m]]
+               iff (r !=? 0) [int "m" (c "clone" [node]), H (m + 2) ≔ r, res ≔ c "imm" [m]]
                  [res ≔ c "wait_map" [a, sMASTER, 0, H (node + 5), H (node + 6)]]])]
              entryMaster]]],
     ret SNIL]
@@ -814,7 +825,7 @@ def bnd (k : Nat) (name : String) : SlangBinding :=
 def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
     functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
-      skipGoalF, snF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
+      skipGoalF, sszF, snF, cloneF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
       keyCopyF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, dfsF, mainF ()] }
 
 end KanrenSlang.Search
