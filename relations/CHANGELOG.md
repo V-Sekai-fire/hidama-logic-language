@@ -5,6 +5,24 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 6: stream nodes sized by kind, and the call-key buffer within the budget; written before the frontier run
+
+Base: main (be0605a, round 5's kernel: 48/64). Success, levels, seeds, sizes and the planted lanes as in round 5;
+kept when frontier success rises over the base measured on this desk the same day. Players, each against the base
+and the second with the first:
+
+- **P1** a stream node takes its kind's words (`ssz`: imm 3, cons and mplus 4, bind and call 6, master 7, reuse 8,
+  wait 10; a cons is 4 because `whnf` turns a cons into an mplus in place), and masters and reuse nodes are copies of
+  their source's size (`clone`) instead of 10 words each.
+- **P2** the call-key buffer `K_` from 2^16 to 2^17 words, within the runtime's 112 MiB budget (0.46 MiB was free).
+  A bound raised, not an order: a tabled call's key is the whole remaining token tree, about 66 words a token, so
+  `flat` at 1,028 tokens needs about 68,000 words. Complexity #3 (keys as interned ids) removes that order.
+
+Seen before this entry (the cost command, seed 0 only, not the frontier): with P1 the heap a token of `flat` falls
+from about 15,800 to 12,000 words and `blocks` completes at 1,101 tokens; `flat` at 1,028 stops in `kput` (the key
+buffer, peak 8,618, 17,050, 34,194 words at 132, 258 and 513 tokens), not in the heap. Examples, FlatZinc, cycle_b
+and the MicroC check unchanged with P1.
+
 ## Round 5: stream nodes rewritten in place (#38); written before the frontier run
 
 The change: `whnf` (Search.lean) rewrites the `mplus` or `bind` node it consumes, and the `imm` or `cons` it got from
