@@ -5,6 +5,19 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 8: the runtime's budget from measured peaks; written before the frontier run
+
+Level 2 as round 7 defined it (sizes 512 to 4,096; base main 8/64, measured on this desk today). Kept when level 2's
+frontier success rises over 8/64 and level 1 stays 64/64. The players:
+
+- **P1** the 112 MiB budget redistributed by measured use. Peaks over 531 runs (examples, FlatZinc, the MicroC check,
+  garrison's tools/aoi and tools/braid models, and level-2 runs; the last word written, so a lower bound): `S_` 30,
+  `C_` 2,207, `EV` 28, `OC` 16, `RS` 1,776, `CP_` 130, `TR_` 47 words; `B_` 457,405 of 1,048,576. `S_`, `C_`, `OC`
+  and `RS` become 2^16 words, `CP_` 6 * 2^14, `TR_` 2^17 (its own size, no longer `BIND_WORDS`); each keeps at least
+  30 times its peak, and an overflow is `!memory`, never silent. The heap takes the rest: 24 * 2^20 to 421 * 2^16
+  words (+9.6%). Examples, FlatZinc, cycle_b, the MicroC check and tools/aoi unchanged (seen before this entry).
+- **P2** P1 and round 7's P1 (ground terms shared by `copy_term`, branch `kernel/ground-share`): the lex families
+  stopped at 5,869 words an item against about 5,900 needed, within either player's reach.
 ## Round 7: level 2 (sizes 512 to 4,096), and ground terms shared; written before the frontier run
 
 Level 1 (sizes to 1,024) is mastered (round 6: 64/64). Level 2: the same levels, seeds, players and planted lanes at
