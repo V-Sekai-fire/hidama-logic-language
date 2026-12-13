@@ -376,7 +376,7 @@ int skip_goal(int pc0) {
 }
 
 int ssz(int k) {
-  return ((k == 7) ? 10 : ((k == 8) ? 8 : ((k == 9) ? 7 : (((k == 5) || (k == 6)) ? 6 : ((k == 3) ? 3 : 4)))));
+  return ((k == 7) ? 10 : ((k == 8) ? 8 : ((k == 9) ? 7 : ((k == 6) ? 6 : ((k == 3) ? 3 : 4)))));
 }
 
 int sn(int kind) {
@@ -423,8 +423,8 @@ int mplus(int a, int b) {
 int bind(int a, int g, int f) {
   int s = sn(5);
   H[(s + 2)] = a;
-  H[(s + 4)] = g;
-  H[(s + 5)] = f;
+  H[(s + 1)] = g;
+  H[(s + 3)] = f;
   return s;
 }
 
@@ -815,9 +815,14 @@ int wait_map(int w, int kind, int goal, int frame, int entry) {
     cp(x, H[(H[(w + 8)] + i)], 3);
     int f = sn(kind);
     H[(f + 2)] = H[(x + 2)];
-    H[(f + 4)] = goal;
-    H[(f + 5)] = frame;
-    H[(f + 6)] = entry;
+    if ((kind == 5)) {
+      H[(f + 1)] = goal;
+      H[(f + 3)] = frame;
+    } else {
+      H[(f + 4)] = goal;
+      H[(f + 5)] = frame;
+      H[(f + 6)] = entry;
+    }
     H[(x + 2)] = f;
     H[(arr + i)] = x;
     i = (i + 1);
@@ -1326,8 +1331,8 @@ int whnf(int s0) {
           }
         } else {
           if ((fk == 5)) {
-            int g = H[(node + 4)];
-            int f = H[(node + 5)];
+            int g = H[(node + 1)];
+            int f = H[(node + 3)];
             if ((ak == 1)) {
               res = 24;
             } else {

@@ -291,12 +291,12 @@ def skipGoalF :=
     ret pc]
 
 -- streams
-/-- A stream node's words by kind: its last field used, and a cons is 4 because `whnf` turns a cons into an mplus in
+/-- A stream node's words by kind: its last field used (a bind packs its goal and frame at 1 and 3), and a cons is 4 because `whnf` turns a cons into an mplus in
     place. Masters and reuse nodes are copies of a node (`clone`), so they take their source's size. -/
 def sszF :=
   let k := v "k"
   fn "ssz" [p "k"] [ret (tern (k =? sWAIT) 10 (tern (k =? sREUSE) 8 (tern (k =? sMASTER) 7
-    (tern (k =? sBIND ||? k =? sCALL) 6 (tern (k =? sIMM) 3 4)))))]
+    (tern (k =? sCALL) 6 (tern (k =? sIMM) 3 4)))))]
 def snF :=
   let s := v "s"; let i := v "i"
   fn "sn" [p "kind"] [int "z" (c "ssz" [v "kind"]), int "s" (c "alloc" [v "z"]), int "i" 0,
@@ -311,7 +311,7 @@ def cpF :=
 def unitF := fn "unit" [p "st"] [int "s" (c "sn" [sCONS]), H (v "s" + 1) ≔ v "st", H (v "s" + 2) ≔ SNIL, ret (v "s")]
 def mplusF := fn "mplus" [p "a", p "b"] [int "s" (c "sn" [sMPLUS]), H (v "s" + 2) ≔ v "a", H (v "s" + 3) ≔ v "b", ret (v "s")]
 def bindF := fn "bind" [p "a", p "g", p "f"]
-  [int "s" (c "sn" [sBIND]), H (v "s" + 2) ≔ v "a", H (v "s" + 4) ≔ v "g", H (v "s" + 5) ≔ v "f", ret (v "s")]
+  [int "s" (c "sn" [sBIND]), H (v "s" + 2) ≔ v "a", H (v "s" + 1) ≔ v "g", H (v "s" + 3) ≔ v "f", ret (v "s")]
 def immF := fn "imm" [p "a"] [int "s" (c "sn" [sIMM]), H (v "s" + 2) ≔ v "a", ret (v "s")]
 def dupStateF := fn "dup_state" [p "st"] [int "n" (c "alloc" [4]), run (c "cp" [v "n", v "st", 4]), ret (v "n")]
 def withSubF := fn "with_sub" [p "st", p "sub"] [int "n" (c "dup_state" [v "st"]), H (v "n") ≔ v "sub", ret (v "n")]
@@ -494,8 +494,11 @@ def waitMapF :=
     H (r + 8) ≔ arr, H (r + 9) ≔ nw, int "i" 0,
     loop (i <? nw &&? ok0) [
       int "x" (c "alloc" [3]), run (c "cp" [x, H (H (v "w" + 8) + i), 3]),
-      int "f" (c "sn" [v "kind"]), H (f + 2) ≔ H (x + 2), H (f + 4) ≔ v "goal", H (f + 5) ≔ v "frame",
-      H (f + 6) ≔ v "entry", H (x + 2) ≔ f, H (arr + i) ≔ x, i ≔ i + 1],
+      -- a bind is [kind, goal, stream, frame]; a master keeps its goal, frame (args) and entry at 4, 5 and 6
+      int "f" (c "sn" [v "kind"]), H (f + 2) ≔ H (x + 2),
+      iff (v "kind" =? sBIND) [H (f + 1) ≔ v "goal", H (f + 3) ≔ v "frame"]
+        [H (f + 4) ≔ v "goal", H (f + 5) ≔ v "frame", H (f + 6) ≔ v "entry"],
+      H (x + 2) ≔ f, H (arr + i) ≔ x, i ≔ i + 1],
     ret r]
 
 /-- KHR arithmetic on two walked terms `x`, `y`: the result term, or 0 when it does not apply (an operand not a
@@ -703,7 +706,7 @@ def whnfF :=
              -- in place, as for sMPLUS: node (the mplus whose left was the wait) and a are reused
              (ak =? sIMM, [H (node + 2) ≔ saved, H (node + 3) ≔ H (a + 2), H (a + 2) ≔ node, res ≔ a])]
              [H (node + 2) ≔ H (a + 2), H (node + 3) ≔ saved, H (a + 2) ≔ node, res ≔ a]]),
-           (fk =? sBIND, [int "g" (H (node + 4)), int "f" (H (node + 5)), cond [
+           (fk =? sBIND, [int "g" (H (node + 1)), int "f" (H (node + 3)), cond [
              (ak =? sNIL, [res ≔ SNIL]),
              (ak =? sIMM, [H (node + 2) ≔ H (a + 2), H (a + 2) ≔ node, res ≔ a]),
              (ak =? sWAIT, [int "r" (c "wait_resume" [a]),
