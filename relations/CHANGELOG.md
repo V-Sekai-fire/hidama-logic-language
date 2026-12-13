@@ -5,6 +5,41 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Round 5: stream nodes rewritten in place (#38); written before the frontier run
+
+The change: `whnf` (Search.lean) rewrites the `mplus` or `bind` node it consumes, and the `imm` or `cons` it got from
+forcing that node's left child, instead of allocating two new nodes and dropping both (issue #38: about 83% of
+cycle_b's heap). Cases: `mplus` over an `imm` (with its swap) or a `cons`, the same after a resumed wait
+(`fMPLUSB`), and `bind` over an `imm` or a `cons` (the `cons` node becomes the `mplus` of the head's goal stream and
+the rewritten `bind`). The master and wait copies keep allocating (they share children; the spike's open item).
+Order, stated: the change was found by measuring issue #38's own program (garrison's tools/braid/cycle_b.vsrel)
+before this round was written; that measurement is reported below, not counted as the frontier.
+
+Success, fixed now, the same definition as rounds 2 to 4 (`vsrel_feed growth`, eight seeds a level, sizes 128 to
+1024): every size gives the C++ reader's answer, and the step, heap and wall-time exponents are at most 1.2.
+Frontier success is the passing seeds of the 64. Base: main (77c0b75; its kernel is 5b6a4cc's), built with the same compilers on this desk
+and run now (the record's 32/64 is from another desk). Kept when the candidate's frontier success is higher than
+the base's. Planted lanes, both must fail: the list-fed lane (every seed), and the build from before the call trie
+(f81e433) as the planted runtime (every lexer seed, as in round 3).
+
+Also measured, outside the frontier: the examples and the FlatZinc problems (answers unchanged), cycle_b whole on
+the stock heap, and garrison's tools/aoi 3D cases (incomplete runs counted).
+
+Result: kept. Frontier success 32/64 (base, measured here) to 48/64. Grouping's `nested` and `alts` levels went from
+0/8 to 8/8 (step, heap and time exponents 0.99 to 1.08); the lexer's four levels stay 8/8; `flat` and `blocks` stay
+0/8, out of heap only at 1024 tokens (16 runs each). The planted lanes fail as they must: the list-fed lane on every
+seed, the pre-call-trie runtime on every lexer seed (time exponents 1.42 to 1.45). Outside the frontier: the examples
+and FlatZinc problems unchanged; cycle_b gives all 90 answers (base: 89, then out of heap) in a 27 MB process (base
+98 MB), its first 89 the base's in order; garrison's tools/aoi: lines with an incomplete run 25 to 10, ok lines 19
+to 33. What fills the heap now, measured on an aoi 3D case that still runs out: terms (`mk`, mostly through
+`copy_term`, 56%) and table keys (`key_copy`, 37.5%); stream nodes 5%. Next on the map: #3, a global trie of
+interned terms, so tables hold terms without copying them.
+
+The same branch adds KHR's bitwise operations to the kernel's `arith` (`and`, `or`, `xor` on int and bool, `lsl`,
+`asr`; vkrc routes them; examples/khr_bitwise.vsrel against values computed in C), so a logical shift right can be
+written from them: `and(asr(x, s), xor(lsl(asr(2147483648, s), 1), 4294967295))`, equal to `x >> s` on 6.4 million
+cases and both int readings.
+
 ## Round 4: a `conde`'s branch chosen by its guard (not kept)
 
 Branch `dev/conde-select` (2f038b7): `disj_select` in Search.lean reads each branch's guard (`x == c`, `x != c`, or

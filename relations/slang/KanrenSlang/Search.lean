@@ -488,12 +488,20 @@ def waitMapF :=
     ret r]
 
 /-- KHR arithmetic on two walked terms `x`, `y`: the result term, or 0 when it does not apply (an operand not a
-    number, mixed types, float division). -/
+    number, mixed types, float division). aop 8 to 12 are KHR's bitwise operations, `and`, `or`, `xor`, `lsl` and
+    `asr`, on ints (32-bit two's complement; a shift takes its amount's low 5 bits, `asr` keeps the sign), and the
+    first three on booleans as logic; they do not apply to floats. -/
 def arithF :=
   let x := v "x"; let y := v "y"; let tx := v "tx"; let ty := v "ty"; let r := v "r"; let aop := v "aop"
   let a := v "a"; let b := v "b"; let q := v "q"
   fn "arith" [p "aop", p "x", p "y"] [
     int "tx" (H x), int "ty" (H y), int "r" 0,
+      when ((tx =? TB &&? ty =? TB) &&? (aop =? 8 ||? (aop =? 9 ||? aop =? 10))) [
+        r ≔ c "mk" [TB], int "p" (H (x + 1)), int "q" (H (y + 1)),
+        cond [(aop =? 8, [H (r + 1) ≔ tern (v "p" !=? 0 &&? v "q" !=? 0) 1 0]),
+              (aop =? 9, [H (r + 1) ≔ tern (v "p" !=? 0 ||? v "q" !=? 0) 1 0])]
+          [H (r + 1) ≔ tern ((v "p" !=? 0) !=? (v "q" !=? 0)) 1 0]],
+      when (tx =? TF &&? aop >? 7) [ret 0],
       when ((tx =? TI ||? tx =? TF) &&? tx =? ty) [
         cond [
           (aop =? 4 ||? aop =? 5, [
@@ -511,6 +519,10 @@ def arithF :=
             cond [
               (aop =? 1, [q ≔ c "int" [u a + u b]]), (aop =? 2, [q ≔ c "int" [u a - u b]]),
               (aop =? 3, [q ≔ c "int" [u a * u b]]),
+              (aop =? 8, [q ≔ c "int" [band (u a) (u b)]]), (aop =? 9, [q ≔ c "int" [.bin "|" (u a) (u b)]]),
+              (aop =? 10, [q ≔ c "int" [.bin "^" (u a) (u b)]]),
+              (aop =? 11, [q ≔ c "int" [.bin "<<" (u a) (band (u b) (v "31u"))]]),
+              (aop =? 12, [q ≔ .bin ">>" a (c "int" [band (u b) (v "31u")])]),
               (b =? 0, []),
               ((a =? v "(-2147483647 - 1)") &&? b =? v "(-1)", [when (aop =? 6) [q ≔ a]]),
               (aop =? 6, [q ≔ .bin "/" a b])]
@@ -668,22 +680,27 @@ def whnfF :=
              (ak =? sWAIT, [int "r" (c "wait_resume" [a]),
                iff (r !=? 0) [res ≔ c "imm" [c "mplus" [H (node + 3), r]]]
                  (push fMPLUSB node a ++ [cur ≔ H (node + 3), mode ≔ 0])]),
-             (ak =? sIMM, [iff (band (R 14) 1 =? 0) [res ≔ c "imm" [c "mplus" [H (node + 3), H (a + 2)]]]
-               [res ≔ c "imm" [c "mplus" [H (a + 2), H (node + 3)]]]])]
-             [int "cs" (c "sn" [sCONS]), H (cs + 1) ≔ H (a + 1), int "m" (c "mplus" [H (a + 2), H (node + 3)]),
-              H (cs + 2) ≔ m, res ≔ cs]]),
+             -- in place (#38): node and a have no other owner once forced, so node becomes the new mplus and a
+             -- the imm over it, instead of two new nodes and two dropped ones
+             (ak =? sIMM, [int "x" (H (a + 2)), int "b" (H (node + 3)),
+               iff (band (R 14) 1 =? 0) [H (node + 2) ≔ b, H (node + 3) ≔ v "x"] [H (node + 2) ≔ v "x", H (node + 3) ≔ b],
+               H (a + 2) ≔ node, res ≔ a])]
+             [H (node + 2) ≔ H (a + 2), H (a + 2) ≔ node, res ≔ a]]),
            (fk =? fMPLUSB, [cond [
              (ak =? sWAIT, [res ≔ c "wait_merge" [a, saved]]),
              (ak =? sNIL, [res ≔ saved]),
-             (ak =? sIMM, [res ≔ c "imm" [c "mplus" [saved, H (a + 2)]]])]
-             [int "cs" (c "sn" [sCONS]), H (cs + 1) ≔ H (a + 1), int "m" (c "mplus" [H (a + 2), saved]),
-              H (cs + 2) ≔ m, res ≔ cs]]),
+             -- in place, as for sMPLUS: node (the mplus whose left was the wait) and a are reused
+             (ak =? sIMM, [H (node + 2) ≔ saved, H (node + 3) ≔ H (a + 2), H (a + 2) ≔ node, res ≔ a])]
+             [H (node + 2) ≔ H (a + 2), H (node + 3) ≔ saved, H (a + 2) ≔ node, res ≔ a]]),
            (fk =? sBIND, [int "g" (H (node + 4)), int "f" (H (node + 5)), cond [
              (ak =? sNIL, [res ≔ SNIL]),
-             (ak =? sIMM, [res ≔ c "imm" [c "bind" [H (a + 2), g, f]]]),
+             (ak =? sIMM, [H (node + 2) ≔ H (a + 2), H (a + 2) ≔ node, res ≔ a]),
              (ak =? sWAIT, [int "r" (c "wait_resume" [a]),
                iff (r !=? 0) [res ≔ c "imm" [c "bind" [r, g, f]]] [res ≔ c "wait_map" [a, sBIND, g, f, 0]]])]
-             [int "e" (c "eval" [g, f, H (a + 1)]), int "b" (c "bind" [H (a + 2), g, f]), cur ≔ c "mplus" [e, b], mode ≔ 0]])]
+             -- a cons: node becomes bind(tail, g, f) and a the mplus of the head's goal stream and node
+             [int "e" (c "eval" [g, f, H (a + 1)]), H (node + 2) ≔ H (a + 2),
+              int "i" 0, loop (i <? 10) [H (a + i) ≔ 0, i ≔ i + 1], H a ≔ sMPLUS, H (a + 2) ≔ e, H (a + 3) ≔ node,
+              cur ≔ a, mode ≔ 0]])]
            [cond [
              (ak =? sNIL, [res ≔ SNIL]),
              (ak =? sIMM, [int "m" (c "sn" [sMASTER]), run (c "cp" [m, node, 10]), H (m + 2) ≔ H (a + 2), res ≔ c "imm" [m]]),
