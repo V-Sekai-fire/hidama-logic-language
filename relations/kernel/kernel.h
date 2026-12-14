@@ -16,5 +16,6 @@ uint32_t ext(uint32_t var, uint32_t val, uint32_t *restrict sub);
 uint32_t enc_pair(uint32_t idx);
 uint32_t pair_car(uint32_t p, uint32_t *restrict heap);
 uint32_t pair_cdr(uint32_t p, uint32_t *restrict heap);
+uint32_t occurs(uint32_t vid, uint32_t t0, uint32_t *restrict oc, uint32_t *restrict heap);
 
 #endif

@@ -117,3 +117,38 @@ uint32_t pair_cdr(uint32_t p, uint32_t *restrict heap) {
 		return x;
 	}
 }
+
+uint32_t occurs(uint32_t vid, uint32_t t0, uint32_t *restrict oc, uint32_t *restrict heap) {
+	uint32_t sp = 0u;
+	(void)sp;
+	uint32_t t = 0u;
+	(void)t;
+	uint32_t c = 0u;
+	(void)c;
+	{
+		sp = 1u;
+		oc[0u] = t0;
+		while (0u < sp) {
+			sp = (sp - 1u);
+			t = oc[sp];
+			if ((t & 3u) == 0u) {
+				if ((t >> 2u) == vid) {
+					return 1u;
+				} else {
+					;
+				}
+			} else {
+				if ((t & 3u) == 2u) {
+					c = heap[(t >> 2u)];
+					oc[sp] = c;
+					c = heap[((t >> 2u) + 1u)];
+					oc[(sp + 1u)] = c;
+					sp = (sp + 2u);
+				} else {
+					;
+				}
+			}
+		}
+		return 0u;
+	}
+}

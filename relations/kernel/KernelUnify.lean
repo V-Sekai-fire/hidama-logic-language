@@ -60,4 +60,45 @@ theorem carFn_reads : ret (evalFunc_u32 1 carFn [w 14, .buf [0, 0, 0, 55, 66]]) 
 theorem cdrFn_reads : ret (evalFunc_u32 1 cdrFn [w 14, .buf [0, 0, 0, 55, 66]]) = some (.int 66) := by
   rw [evalFunc_u32_correct 1 cdrFn _ cdrFn_wf]; decide
 
+
+/-- occurs: does variable id `vid` appear in the term tree `t0`? Push t0 on the stack `oc`; pop; if a variable,
+    check its id; if a pair, push its car and cdr from `heap`; until the stack empties. The structural occurs check
+    (its argument is already walked; unify composes it with walk). -/
+def occurs : MicroCFunc where
+  name := "occurs"; ret := .u32
+  params := [("vid", .u32), ("t0", .u32), ("oc", .ptrU32), ("heap", .ptrU32)]
+  locals := [("sp", .u32), ("t", .u32), ("c", .u32)]
+  body :=
+    .seq (.assign "sp" (.litU32 1))
+    (.seq (.store (v "oc") (k 0) (v "t0"))
+    (.seq
+      (.while_ (bin .ltOp (k 0) (v "sp"))
+        (.seq (.assign "sp" (bin .sub (v "sp") (k 1)))
+        (.seq (.load "t" (v "oc") (v "sp"))
+          (.ite (bin .eqOp (bin .band (v "t") (k 3)) (k 0))
+            (.ite (bin .eqOp (bin .bshr (v "t") (k 2)) (v "vid")) (.return_ (some (k 1))) .skip)
+            (.ite (bin .eqOp (bin .band (v "t") (k 3)) (k 2))
+              (.seq (.load "c" (v "heap") (bin .bshr (v "t") (k 2)))
+              (.seq (.store (v "oc") (v "sp") (v "c"))
+              (.seq (.load "c" (v "heap") (bin .add (bin .bshr (v "t") (k 2)) (k 1)))
+              (.seq (.store (v "oc") (bin .add (v "sp") (k 1)) (v "c"))
+                (.assign "sp" (bin .add (v "sp") (k 2)))))))
+              .skip)))))
+      (.return_ (some (k 0)))))
+
+theorem occurs_wf : WFFunc occurs := by decide
+theorem occurs_roundtrip : parseMicroCFunc (microCFuncToString occurs) = some occurs :=
+  master_func_roundtrip occurs occurs_wf
+
+
+/-- In the pair (enc_var 3, enc_atom 9) -- enc_pair 2 = 10, heap[2]=12, heap[3]=37 -- variable 3 occurs. -/
+theorem occurs_found : ret (evalFunc_u32 20 occurs [w 3, w 10, .buf [0, 0], .buf [0, 0, 12, 37]]) = some (.int 1) := by
+  rw [evalFunc_u32_correct 20 occurs _ occurs_wf]; decide
+/-- Variable 5 does not occur in that pair. -/
+theorem occurs_absent : ret (evalFunc_u32 20 occurs [w 5, w 10, .buf [0, 0], .buf [0, 0, 12, 37]]) = some (.int 0) := by
+  rw [evalFunc_u32_correct 20 occurs _ occurs_wf]; decide
+/-- A variable occurs in itself (t0 = enc_var 3 = 12). -/
+theorem occurs_self : ret (evalFunc_u32 20 occurs [w 3, w 12, .buf [0, 0], .buf [0, 0, 0, 0]]) = some (.int 1) := by
+  rw [evalFunc_u32_correct 20 occurs _ occurs_wf]; decide
+
 end KernelUnify
