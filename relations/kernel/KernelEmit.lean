@@ -137,6 +137,100 @@ def freshFn : MicroCFunc where
     (.seq (.store (v "counter") (k 0) (bin .add (v "i") (k 1)))
       (.return_ (some (bin .bshl (v "i") (k 2)))))
 
+
+/-! ## The stream layer: a defunctionalized microKanren `solve` (reuses the vsrel kernel's
+    design: a trail for backtracking, an explicit choice-point stack = mplus, a continuation
+    list = bind). Goal bytecode in `goal`: [0]=succeed, [1,u,w]=(== u w), [2,g1,g2]=conj,
+    [3,g1,g2]=disj. Terms: enc_var id = id<<2, enc_atom a = (a<<2)|1. Collects the value of
+    query variable 0 for every solution into `out`; returns the count. Unify is vars+atoms. -/
+private def addE (a b : MicroCExpr) := bin .add a b
+private def subE (a b : MicroCExpr) := bin .sub a b
+private def mulE (a b : MicroCExpr) := bin .mul a b
+private def shlE (a b : MicroCExpr) := bin .bshl a b
+private def shrE (a b : MicroCExpr) := bin .bshr a b
+private def bandE (a b : MicroCExpr) := bin .band a b
+private def eqE (a b : MicroCExpr) := bin .eqOp a b
+private def ltE (a b : MicroCExpr) := bin .ltOp a b
+private def seqs : List MicroCStmt → MicroCStmt
+  | [] => .skip | [x] => x | x :: r => .seq x (seqs r)
+
+/-- Walk `srcE` through `sub` into local `dst`, using flag `fl` and temp `x`. -/
+private def walkInto (dst : String) (srcE : MicroCExpr) : MicroCStmt :=
+  seqs [.assign dst srcE, .assign "fl" (k 1),
+    .while_ (eqE (v "fl") (k 1))
+      (.ite (eqE (bandE (v dst) (k 3)) (k 0))
+        (.seq (.load "x" (v "sub") (shrE (v dst) (k 2)))
+          (.ite (eqE (v "x") (v dst)) (.assign "fl" (k 0)) (.assign dst (v "x"))))
+        (.assign "fl" (k 0)))]
+
+/-- Succeed: emit the query variable (var 0) if the continuation is empty, else pop it. -/
+private def succeed : MicroCStmt :=
+  .ite (eqE (v "kp") (k 0))
+    (seqs [walkInto "val" (k 0),
+      .ite (ltE (v "ans") (v "cap"))
+        (seqs [.store (v "out") (v "ans") (v "val"), .assign "ans" (addE (v "ans") (k 1))]) .skip,
+      .assign "inner" (k 0)])
+    (seqs [.load "g" (v "kk") (mulE (v "kp") (k 2)),
+      .load "kp" (v "kk") (addE (mulE (v "kp") (k 2)) (k 1))])
+
+def solve : MicroCFunc where
+  name := "solve"; ret := .u32
+  params := [("root", .u32), ("nvars", .u32), ("cap", .u32),
+    ("goal", .ptrU32), ("sub", .ptrU32), ("tr", .ptrU32), ("cp", .ptrU32), ("kk", .ptrU32),
+    ("out", .ptrU32)]
+  locals := (["i","ans","csp","tsp","ksp","g","kp","mark","tag","go","inner",
+    "u","w","uu","ww","x","fl","id","val","ok"].map (·, CType.u32))
+  body := seqs [
+    .assign "i" (k 0),
+    .while_ (ltE (v "i") (v "nvars"))
+      (seqs [.store (v "sub") (v "i") (shlE (v "i") (k 2)), .assign "i" (addE (v "i") (k 1))]),
+    .assign "ans" (k 0), .assign "csp" (k 0), .assign "tsp" (k 0), .assign "ksp" (k 1),
+    .store (v "cp") (k 0) (v "root"), .store (v "cp") (k 1) (k 0), .store (v "cp") (k 2) (k 0),
+    .assign "csp" (k 1), .assign "go" (k 1),
+    .while_ (eqE (v "go") (k 1))
+      (.ite (eqE (v "csp") (k 0)) (.assign "go" (k 0))
+        (seqs [
+          .assign "csp" (subE (v "csp") (k 1)),
+          .load "g" (v "cp") (mulE (v "csp") (k 3)),
+          .load "kp" (v "cp") (addE (mulE (v "csp") (k 3)) (k 1)),
+          .load "mark" (v "cp") (addE (mulE (v "csp") (k 3)) (k 2)),
+          .while_ (ltE (v "mark") (v "tsp"))
+            (seqs [.assign "tsp" (subE (v "tsp") (k 1)), .load "id" (v "tr") (v "tsp"),
+              .store (v "sub") (v "id") (shlE (v "id") (k 2))]),
+          .assign "inner" (k 1),
+          .while_ (eqE (v "inner") (k 1))
+            (seqs [.load "tag" (v "goal") (v "g"),
+              .ite (eqE (v "tag") (k 0)) succeed
+              (.ite (eqE (v "tag") (k 1))
+                (seqs [
+                  .load "u" (v "goal") (addE (v "g") (k 1)),
+                  .load "w" (v "goal") (addE (v "g") (k 2)),
+                  walkInto "uu" (v "u"), walkInto "ww" (v "w"),
+                  .ite (eqE (v "uu") (v "ww")) (.assign "ok" (k 1))
+                    (.ite (eqE (bandE (v "uu") (k 3)) (k 0))
+                      (seqs [.assign "id" (shrE (v "uu") (k 2)), .store (v "sub") (v "id") (v "ww"),
+                        .store (v "tr") (v "tsp") (v "id"), .assign "tsp" (addE (v "tsp") (k 1)),
+                        .assign "ok" (k 1)])
+                      (.ite (eqE (bandE (v "ww") (k 3)) (k 0))
+                        (seqs [.assign "id" (shrE (v "ww") (k 2)), .store (v "sub") (v "id") (v "uu"),
+                          .store (v "tr") (v "tsp") (v "id"), .assign "tsp" (addE (v "tsp") (k 1)),
+                          .assign "ok" (k 1)])
+                        (.assign "ok" (k 0)))),
+                  .ite (eqE (v "ok") (k 1)) succeed (.assign "inner" (k 0))])
+                (.ite (eqE (v "tag") (k 2))
+                  (seqs [.load "w" (v "goal") (addE (v "g") (k 2)),
+                    .store (v "kk") (mulE (v "ksp") (k 2)) (v "w"),
+                    .store (v "kk") (addE (mulE (v "ksp") (k 2)) (k 1)) (v "kp"),
+                    .assign "kp" (v "ksp"), .assign "ksp" (addE (v "ksp") (k 1)),
+                    .load "g" (v "goal") (addE (v "g") (k 1))])
+                  (seqs [.load "w" (v "goal") (addE (v "g") (k 2)),
+                    .store (v "cp") (mulE (v "csp") (k 3)) (v "w"),
+                    .store (v "cp") (addE (mulE (v "csp") (k 3)) (k 1)) (v "kp"),
+                    .store (v "cp") (addE (mulE (v "csp") (k 3)) (k 2)) (v "tsp"),
+                    .assign "csp" (addE (v "csp") (k 1)),
+                    .load "g" (v "goal") (addE (v "g") (k 1))])))])])),
+    .return_ (some (v "ans"))]
+
 def main : IO Unit := do
   -- walk1(t, sub): tag-0 var walks via sub; atoms/bound stay.
   check "walk1" KernelWalk.walk1
@@ -154,3 +248,21 @@ def main : IO Unit := do
     [([37,37],[[0,0,0,0,0,0]]), ([37,41],[[0,0,0,0,0,0]]), ([20,37],[[0,0,0,0,0,20]])]
   -- microKanren `fresh`: counter[0]=5 -> returns enc_var 5 = 20, counter bumped to 6.
   check "fresh" freshFn [([], [[5]]), ([], [[0]])]
+  -- microKanren search. Terms: enc_var 0 = 0; enc_atom 5 = 21, 6 = 25.
+  -- (q == 5) || (q == 6)  -> two answers [21, 25]
+  check "solve: disj" solve
+    [([0, 1, 4], [[3,3,6, 1,0,21, 1,0,25], [0], [0,0,0,0], List.replicate 12 0, [0,0,0,0,0,0], [0,0,0,0]])]
+  -- (q == 5) && (q == 6)  -> no answer
+  check "solve: conj-fail" solve
+    [([0, 1, 4], [[2,3,6, 1,0,21, 1,0,25], [0], [0,0,0,0], List.replicate 12 0, [0,0,0,0,0,0], [0,0,0,0]])]
+  -- (q == 5) && (q == 5)  -> one answer [21]
+  check "solve: conj-ok" solve
+    [([0, 1, 4], [[2,3,6, 1,0,21, 1,0,21], [0], [0,0,0,0], List.replicate 12 0, [0,0,0,0,0,0], [0,0,0,0]])]
+  -- Show the actual answers produced (decode enc_atom a = (a<<2)|1 -> a).
+  match evalFuncS32 4096 solve [.val (.w 0), .val (.w 1), .val (.w 4),
+      .buf [3,3,6, 1,0,21, 1,0,25], .buf [0], .buf [0,0,0,0], .buf (List.replicate 12 0),
+      .buf [0,0,0,0,0,0], .buf [0,0,0,0]] with
+  | some (rv, bufs) =>
+      let out := (bufs.getLast!).map (fun x => match x with | .w n => (n >>> 2) | _ => 0)
+      IO.println s!"solve (q==5)||(q==6): count={match rv with | .w n => n | _ => 0}, decoded answers (first {match rv with | .w n => n | _ => 0}) = {out}"
+  | none => IO.println "none"
