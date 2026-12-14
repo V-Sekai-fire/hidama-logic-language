@@ -13,5 +13,8 @@ uint32_t enc_atom(uint32_t a);
 uint32_t walk1(uint32_t t, uint32_t *restrict sub);
 uint32_t walk(uint32_t t0, uint32_t *restrict sub);
 uint32_t ext(uint32_t var, uint32_t val, uint32_t *restrict sub);
+uint32_t enc_pair(uint32_t idx);
+uint32_t pair_car(uint32_t p, uint32_t *restrict heap);
+uint32_t pair_cdr(uint32_t p, uint32_t *restrict heap);
 
 #endif

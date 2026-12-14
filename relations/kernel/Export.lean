@@ -6,7 +6,7 @@ import KernelUnify
     printer -- no slangc. lake env lean --run Export.lean [out-dir] -/
 def main (args : List String) : IO Unit := do
   let dir := args.headD "."
-  let funcs := [Kernel.popcount, KernelTerm.tagFn, KernelTerm.payloadFn, KernelTerm.encVarFn, KernelTerm.encAtomFn, KernelWalk.walk1, KernelWalk.walk, KernelUnify.ext]
+  let funcs := [Kernel.popcount, KernelTerm.tagFn, KernelTerm.payloadFn, KernelTerm.encVarFn, KernelTerm.encAtomFn, KernelWalk.walk1, KernelWalk.walk, KernelUnify.ext, KernelUnify.encPairFn, KernelUnify.carFn, KernelUnify.cdrFn]
   let (h, c) := TrustLean.emitFile "kernel" "V-Sekai-fire/trust-lean 39a6c26" funcs
   IO.FS.writeFile (dir ++ "/kernel.h") h
   IO.FS.writeFile (dir ++ "/kernel.c") c

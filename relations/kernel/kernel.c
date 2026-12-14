@@ -93,3 +93,27 @@ uint32_t ext(uint32_t var, uint32_t val, uint32_t *restrict sub) {
 		return 1u;
 	}
 }
+
+uint32_t enc_pair(uint32_t idx) {
+	{
+		return ((idx << 2u) | 2u);
+	}
+}
+
+uint32_t pair_car(uint32_t p, uint32_t *restrict heap) {
+	uint32_t x = 0u;
+	(void)x;
+	{
+		x = heap[(p >> 2u)];
+		return x;
+	}
+}
+
+uint32_t pair_cdr(uint32_t p, uint32_t *restrict heap) {
+	uint32_t x = 0u;
+	(void)x;
+	{
+		x = heap[((p >> 2u) + 1u)];
+		return x;
+	}
+}
