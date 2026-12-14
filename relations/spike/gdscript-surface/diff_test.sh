@@ -24,4 +24,13 @@ printf '\nfunc solve(q):\n\tchar_class(65, q)\n' >> /tmp/_s.gds
 "$B/gdrel_to_json" --gd /tmp/_s.gds /tmp/_sg.json && "$B/gdrel_to_json" /tmp/_s.gdrel /tmp/_ss.json &&
 	cmp -s /tmp/_sg.json /tmp/_ss.json && echo "ok: shrubbery.gdrel == std/shrubbery.gdrel (class->char_class)" || { echo "FAIL: shrubbery"; exit 1; }
 
+# Flow-layer round-trip: each example emitted to valid GDScript by --to-gd and read back by --gd gives the same
+# graph (hello/khr_state/khr_loops/khr_bitwise/khr_switch_loop are the flow layer; the rest are relational).
+for name in hello khr_state khr_loops khr_bitwise khr_switch_loop concat interleave path_tabled; do
+	"$B/gdrel_to_json" --to-gd "$root/examples/$name.gdrel" /tmp/_f.gd &&
+		"$B/gdrel_to_json" --gd /tmp/_f.gd /tmp/_frt.json &&
+		"$B/gdrel_to_json" "$root/examples/$name.gdrel" /tmp/_fo.json &&
+		cmp -s /tmp/_frt.json /tmp/_fo.json && echo "ok: $name --to-gd|--gd round-trips" || { echo "FAIL: $name round-trip"; exit 1; }
+done
+
 exit $((fails>0))
