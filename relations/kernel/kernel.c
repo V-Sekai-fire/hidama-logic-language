@@ -152,3 +152,62 @@ uint32_t occurs(uint32_t vid, uint32_t t0, uint32_t *restrict oc, uint32_t *rest
 		return 0u;
 	}
 }
+
+uint32_t unify1(uint32_t u0, uint32_t w0, uint32_t *restrict sub) {
+	uint32_t uu = 0u;
+	(void)uu;
+	uint32_t ww = 0u;
+	(void)ww;
+	uint32_t x = 0u;
+	(void)x;
+	uint32_t go = 0u;
+	(void)go;
+	{
+		uu = u0;
+		go = 1u;
+		while (go == 1u) {
+			if ((uu & 3u) == 0u) {
+				x = sub[(uu >> 2u)];
+				if (x == uu) {
+					go = 0u;
+				} else {
+					uu = x;
+				}
+			} else {
+				go = 0u;
+			}
+		}
+		ww = w0;
+		go = 1u;
+		while (go == 1u) {
+			if ((ww & 3u) == 0u) {
+				x = sub[(ww >> 2u)];
+				if (x == ww) {
+					go = 0u;
+				} else {
+					ww = x;
+				}
+			} else {
+				go = 0u;
+			}
+		}
+		if (uu == ww) {
+			return 1u;
+		} else {
+			;
+		}
+		if ((uu & 3u) == 0u) {
+			sub[(uu >> 2u)] = ww;
+			return 1u;
+		} else {
+			;
+		}
+		if ((ww & 3u) == 0u) {
+			sub[(ww >> 2u)] = uu;
+			return 1u;
+		} else {
+			;
+		}
+		return 0u;
+	}
+}
