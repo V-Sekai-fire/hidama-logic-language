@@ -11,7 +11,7 @@ miniKanren library -- no godot-sandbox dependency, vsrel reads it itself.
 | --- | --- | --- |
 | `type/match` | `type_match(a, b)` | unification (was `=~`) |
 | `flow/case` | `flow_case([arm, ...])` | choice between alternatives (was `any`); an arm is a goal or an array of goals |
-| `match/fresh` | `match_fresh(func(vars): body)` | fresh logic variables (was `given`) |
+| `match/fresh` | `given(func(vars): body)` | fresh logic variables |
 | `type/tuple` | `type_tuple(a, d)` | a pair; `[1, 2, 3]` is a ground list (a `type_tuple` chain ending in `[]`) |
 | `event/apply` | a relation call by its name, `concat(...)` | apply a relation |
 
@@ -31,8 +31,9 @@ answers; that is the spike's contract and the differential test for the reader.
 
 ## What this is not, yet
 
-- The reader is the work. Per the repo rule (Python/C++ blocklisted; `compiler/vsrel.cpp` is to be replaced, not
-  extended), it is written in C or Lean, producing the P-tree the translator already consumes.
+- The reader now exists: `compiler/vsrel.cpp` `--gd` mode (C++ allowed by the operator), a front-end producing the
+  P-tree the translator consumes. `diff_test.sh` proves concat.gd and interleave.gd give the byte-identical graph of
+  their shrubbery originals.
 - Dropping the old shrubbery form is a migration, not a delete: `std/shrubbery.vsrel` is the self-hosting lexer
   and the growth frontier (`vsrel_feed`) is built on the shrubbery surface, so both migrate before the old form
   is removed, or CI's lexer-parity gate and the frontier break.
