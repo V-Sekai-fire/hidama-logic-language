@@ -1724,6 +1724,9 @@ struct GdReader {
 			}
 			eat(GTok::RP, "')'");
 			eat(GTok::COLON, "':' after the lambda parameters");
+			if (cur().k == GTok::ID && cur().t == "return") {
+				i++;
+			}
 			grp->kids.push_back(parens);
 			grp->kids.push_back(goal_block());
 			eat(GTok::RP, "')' closing given");
@@ -2047,19 +2050,33 @@ void one_term(const LocalVector<P> &ks, int &i, String &r) {
 		return;
 	}
 	if (x->k == Node::BRACKETS) {
-		r += "[";
+		// A ground list [a, b, c] is a GDScript array. A cons with a rest tail [a, & d] has no array literal in
+		// GDScript (a known head, a variable tail), so it is pair(a, d) -- valid GDScript and the same graph.
+		int rest = -1;
 		for (size_t e = 0; e < x->kids.size(); e++) {
 			const auto &gk = x->kids[e]->kids;
 			if (!gk.is_empty() && gk[0]->k == Node::OP && gk[0]->t == "&") {
-				int j = 1;
-				String t;
-				one_term(gk, j, t);
-				r += (e ? ", " : "") + String("& ") + t;
-			} else {
-				r += (e ? ", " : "") + term(gk, 0, (int)gk.size());
+				rest = (int)e;
 			}
 		}
-		r += "]";
+		if (rest < 0) {
+			r += "[";
+			for (size_t e = 0; e < x->kids.size(); e++) {
+				r += (e ? ", " : "") + term(x->kids[e]->kids, 0, (int)x->kids[e]->kids.size());
+			}
+			r += "]";
+		} else {
+			String tail;
+			{
+				const auto &gk = x->kids[rest]->kids;
+				int j = 1;
+				one_term(gk, j, tail);
+			}
+			for (int e = rest - 1; e >= 0; e--) {
+				tail = "pair(" + term(x->kids[e]->kids, 0, (int)x->kids[e]->kids.size()) + ", " + tail + ")";
+			}
+			r += tail;
+		}
 		i += 1;
 		return;
 	}
@@ -2097,7 +2114,7 @@ String goal(const P &g) {
 		for (size_t v = 0; v < ks[1]->kids.size(); v++) {
 			vars += (v ? ", " : "") + ks[1]->kids[v]->kids[0]->t;
 		}
-		return "given(func(" + vars + "): " + arm(ks[2]) + ")";
+		return "given(func(" + vars + "): return " + arm(ks[2]) + ")";
 	}
 	if (ks[0]->k == Node::ID && ks.size() == 2 && ks[1]->k == Node::PARENS) {
 		String r = ks[0]->t + "(";
