@@ -5,6 +5,15 @@ was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## Type-system unboxing: measured and declined (not a round)
+
+The type-system plan (`notes/type-system.md`) proposed holding a statically-typed scalar argument inline in a
+tabled call key instead of as a boxed `term`, to shrink the key (#3). `spike/type-unbox/measure.sh`
+(2026-12-14, native runtime, CI-pinned Slang prelude) measured the ceiling: one scalar argument threaded
+through a tabled `path`'s key costs 19 heap words over three answers, ~1.1% of the 1,673-word total, and a
+term-heavy relation gains nothing. Declined: the hints stay optional and enforced-where-concrete, but a
+concrete slot keeps the `term` representation; no kernel encoding change. The frontier round is not opened.
+
 ## Round 11: shared ground terms, answers checked against the stored terms
 
 A new level, from garrison-sandbox-fire's `tools/aoi/check.sh`: its 3D geometry
