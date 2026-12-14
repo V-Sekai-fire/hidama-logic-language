@@ -56,11 +56,15 @@ obligation, in the discipline of the unify and goal-algebra soundness theorems (
 
 - **Measured.** Keys are the heap constant (`complexity.md` #3, about 66 words a token). The kernel stores a
   number as two u32 words and unifies by word-compare (`kernel/PROGRESS.md`); `CType.isScalar32` is `u32|bool`,
-  so the kernel has no wide or float type to begin with.
-- **Not measured.** The key and heap drop from holding a typed scalar argument inline. A spike must build a
-  tabled relation with scalar arguments both ways and read `--stats`; the round keeps the change only if the
-  frontier rises, with a planted boxed-encoding lane that must regress the count at each precision.
-- **Required, in order.** (1) proved-kernel stage 2 (the MicroC port that removes `slangc`), since the encoding
-  is a kernel change; (2) the checker and the enforced hints in the compiler; (3) the inline encoding and its
-  representation-independence theorem; (4) the measured frontier round. Steps 2 and 1 are independent; 3 waits
-  on 1.
+  so the kernel has no wide or float type to begin with. And, from `spike/type-unbox/measure.sh` (2026-12-14,
+  the native runtime built with the CI-pinned Slang prelude): one scalar argument threaded through a tabled
+  `path`'s call key costs **19 heap words over three answers**, against a 1,673-word total — about **1.1%**. The
+  key is dominated by its term structure; the scalar is noise, and a term-heavy relation (`concat`, `path`, the
+  lexer and grouping) gains nothing at all, since its arguments stay `term` regardless.
+- **Decided: declined.** The unboxing round is **not worth its cost**. It would tax the language with the
+  no-implicit-mixing rule and change the proved kernel's representation, for about 1% on a scalar-argument
+  relation and zero on every term-heavy one. The hints stay **optional** (documentation, the KHR-reused
+  vocabulary, precision-relative widths) and **enforced where concrete** (the `vkrc` default-deny purity and the
+  compiler's confinement checker), but a concrete slot keeps the boxed `term` representation; no inline encoding,
+  no kernel change. Reopen only if a measured case shows a scalar-argument-dominated tabled relation whose key
+  the term structure does not dominate.
