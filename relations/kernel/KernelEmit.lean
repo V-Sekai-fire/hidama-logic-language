@@ -126,6 +126,17 @@ def check (name : String) (f : MicroCFunc) (cases : List (List UInt32 × List (L
     if !good then ok := false; IO.println s!"    FAIL {sc}: {msg}"
   IO.println s!"    {if ok then "OK" else "FAIL"}: JIT matches evalFuncS32 on {cases.length} cases"
 
+/-- Lift goal bytecode back to a microKanren goal string: the inverse of the encoding.
+    Terms: tag 0 = variable `_id`, tag 1 = atom (literal). -/
+def termStr (t : UInt32) : String :=
+  if t &&& 3 == 0 then s!"_{t >>> 2}" else if t &&& 3 == 1 then s!"{t >>> 2}" else s!"#{t}"
+partial def goalStr (g : Array UInt32) (p : Nat) : String :=
+  match g[p]! with
+  | 0 => "succeed"
+  | 1 => s!"({termStr g[p+1]!} == {termStr g[p+2]!})"
+  | 2 => s!"({goalStr g g[p+1]!.toNat} && {goalStr g g[p+2]!.toNat})"
+  | _ => s!"({goalStr g g[p+1]!.toNat} || {goalStr g g[p+2]!.toNat})"
+
 def main : IO Unit := do
   -- walk1(t, sub): tag-0 var walks via sub; atoms/bound stay.
   check "walk1" KernelWalk.walk1
@@ -161,3 +172,6 @@ def main : IO Unit := do
       let out := (bufs.getLast!).map (fun x => match x with | .w n => (n >>> 2) | _ => 0)
       IO.println s!"solve (q==5)||(q==6): count={match rv with | .w n => n | _ => 0}, decoded answers (first {match rv with | .w n => n | _ => 0}) = {out}"
   | none => IO.println "none"
+  IO.println "-- decompile the goal bytecode (the program embedded in the executable) back to microKanren:"
+  IO.println s!"   [3,3,6,1,0,21,1,0,25] = {goalStr #[3,3,6,1,0,21,1,0,25] 0}"
+  IO.println s!"   [2,3,6,1,0,21,1,0,25] = {goalStr #[2,3,6,1,0,21,1,0,25] 0}"
