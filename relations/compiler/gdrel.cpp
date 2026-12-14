@@ -1802,24 +1802,61 @@ void one_term(const LocalVector<P> &ks, int &i, String &r) {
 		return;
 	}
 	if (x->k == Node::ID) {
-		// a qualified operation name is ID (op /) ID ... in the shrubbery tree; reassemble math/eq
-		String name = x->t;
+		// ref "path" -> ref("path")
+		if (x->t == "ref" && i + 1 < (int)ks.size() && ks[i + 1]->k == Node::STR) {
+			r += "ref(\"" + ks[i + 1]->t + "\")";
+			i += 2;
+			return;
+		}
+		// pointer <type> "path"  (a get) -> pointer_get("type", "path")
+		if (x->t == "pointer" && i + 2 < (int)ks.size() && ks[i + 1]->k == Node::ID && ks[i + 2]->k == Node::STR) {
+			r += "pointer_get(\"" + ks[i + 1]->t + "\", \"" + ks[i + 2]->t + "\")";
+			i += 3;
+			return;
+		}
+		// a qualified operation name is ID (op /) ID ... in the shrubbery tree; math/eq -> math_eq (valid GDScript)
+		String base = x->t;
 		i += 1;
 		while (i + 1 < (int)ks.size() && ks[i]->k == Node::OP && ks[i]->t == "/" && ks[i + 1]->k == Node::ID) {
-			name += "/" + ks[i + 1]->t;
+			base += "_" + ks[i + 1]->t;
 			i += 2;
 		}
 		if (i < (int)ks.size() && ks[i]->k == Node::PARENS) {
-			r += name + "(";
 			const P &pr = ks[i];
-			for (size_t a = 0; a < pr->kids.size(); a++) {
-				r += (a ? ", " : "") + term(pr->kids[a]->kids, 0, (int)pr->kids[a]->kids.size());
+			bool named = false;
+			for (const P &a : pr->kids) {
+				if (a->kids.size() >= 2 && a->kids[1]->k == Node::BLOCK) {
+					named = true;
+				}
 			}
-			r += ")";
+			if (named) {
+				// named sockets name(socket: e, 0: e, ...) -> a Dictionary: math_switch({"socket": e, "0": e})
+				base += "({";
+				for (size_t a = 0; a < pr->kids.size(); a++) {
+					const auto &ag = pr->kids[a]->kids;
+					base += (a ? ", " : "") + String("\"") + ag[0]->t + "\": " + term(ag[1]->kids[0]->kids, 0, (int)ag[1]->kids[0]->kids.size());
+				}
+				base += "})";
+			} else {
+				base += "(";
+				for (size_t a = 0; a < pr->kids.size(); a++) {
+					base += (a ? ", " : "") + term(pr->kids[a]->kids, 0, (int)pr->kids[a]->kids.size());
+				}
+				base += ")";
+			}
 			i += 1;
-			return;
 		}
-		r += name;
+		// trailing .socket reads: .0 -> [0] (an output index), .name -> .name
+		while (i + 1 < (int)ks.size() && ks[i]->k == Node::OP && ks[i]->t == ".") {
+			const P &sock = ks[i + 1];
+			if (sock->k == Node::NUM) {
+				base += "[" + sock->t + "]";
+			} else {
+				base += "." + sock->t;
+			}
+			i += 2;
+		}
+		r += base;
 		return;
 	}
 	if (x->k == Node::NUM) {
@@ -1923,10 +1960,14 @@ void stmt(const P &g, const String &ind, String &r) {
 		}
 		return;
 	}
-	// x := e  -> x = e
+	// x := e  -> x = e ; pointer <type> "path" := e  -> pointer_set("type", "path", e)
 	for (int i = 0; i < (int)ks.size(); i++) {
 		if (ks[i]->k == Node::OP && ks[i]->t == ":=") {
-			r += ind + term(ks, 0, i) + " = " + term(ks, i + 1, (int)ks.size()) + "\n";
+			if (ks[0]->k == Node::ID && ks[0]->t == "pointer" && i >= 3 && ks[1]->k == Node::ID && ks[2]->k == Node::STR) {
+				r += ind + "pointer_set(\"" + ks[1]->t + "\", \"" + ks[2]->t + "\", " + term(ks, i + 1, (int)ks.size()) + ")\n";
+			} else {
+				r += ind + term(ks, 0, i) + " = " + term(ks, i + 1, (int)ks.size()) + "\n";
+			}
 			return;
 		}
 	}
@@ -1934,8 +1975,22 @@ void stmt(const P &g, const String &ind, String &r) {
 		int a = alts_index();
 		r += ind + "if " + term(ks, 1, a) + ":\n";
 		stmts(ks[a]->kids[0], ind + "\t", r);
-		r += ind + "else:\n";
-		stmts(ks[a]->kids[1], ind + "\t", r);
+		if (ks[a]->kids.size() > 1) {
+			r += ind + "else:\n";
+			stmts(ks[a]->kids[1], ind + "\t", r);
+		}
+		return;
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "sequence") {
+		// sequence | A | B -> run A then B in order (sequential statements)
+		int a = alts_index();
+		for (const P &b : ks[a]->kids) {
+			stmts(b, ind, r);
+		}
+		return;
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "delay") {
+		r += ind + "delay(" + term(ks, 1, (int)ks.size()) + ")\n";
 		return;
 	}
 	if (ks[0]->k == Node::ID && ks[0]->t == "while") {
@@ -1990,13 +2045,20 @@ String document(const LocalVector<P> &doc) {
 	String r;
 	for (const P &g : doc) {
 		const auto &ks = g->kids;
+		if (ks[0]->k == Node::ID && ks[0]->t == "let" && ks.size() >= 4 && ks[2]->k == Node::OP && ks[2]->t == "=") {
+			// let name = e (a shared node) -> var name = e
+			r += "var " + ks[1]->t + " = " + term(ks, 3, (int)ks.size()) + "\n\n";
+			continue;
+		}
 		if (ks[0]->k == Node::ID && ks[0]->t == "on") {
-			// on start/tick -> a GDScript handler func, its block as statements
+			// on start/tick/select -> a GDScript handler func, its block as statements
 			String handler = "_ready";
 			int blk = -1;
-			for (int i = 0; i < (int)ks.size(); i++) {
+			for (int i = 1; i < (int)ks.size(); i++) {
 				if (ks[i]->k == Node::ID && ks[i]->t == "tick") {
 					handler = "_process";
+				} else if (ks[i]->k == Node::ID && ks[i]->t == "select" && i + 1 < (int)ks.size() && ks[i + 1]->k == Node::NUM) {
+					handler = "_on_select_" + ks[i + 1]->t;
 				}
 				if (ks[i]->k == Node::BLOCK) {
 					blk = i;
