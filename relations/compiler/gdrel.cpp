@@ -1961,6 +1961,23 @@ void stmt(const P &g, const String &ind, String &r) {
 		}
 		return;
 	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "given") {
+		int b = block_index();
+		String vars;
+		for (size_t v = 0; v < ks[1]->kids.size(); v++) {
+			vars += (v ? ", " : "") + ks[1]->kids[v]->kids[0]->t;
+		}
+		r += ind + "given(func(" + vars + "):\n";
+		stmts(ks[b], ind + "\t", r);
+		r += ind + ")\n";
+		return;
+	}
+	for (int i = 0; i < (int)ks.size(); i++) {
+		if (ks[i]->k == Node::OP && (ks[i]->t == "=~" || ks[i]->t == "==")) {
+			r += ind + "type_match(" + term(ks, 0, i) + ", " + term(ks, i + 1, (int)ks.size()) + ")\n";
+			return;
+		}
+	}
 	// a bare call/goal statement (log(...), name(...), delay seconds, pointer ... := ...)
 	r += ind + goal(g) + "\n";
 }
