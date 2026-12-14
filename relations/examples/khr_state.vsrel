@@ -1,6 +1,8 @@
-// Plain KHR_interactivity: a custom variable, arithmetic and a branch with both arms.
+// Plain KHR_interactivity: a custom variable, arithmetic and a branch with both arms. The `: int` hint names
+// v's KHR type (a 4-octet int); its starting value is range-checked against that type, and the graph is the
+// same as the unhinted `var v = 40`.
 on start:
-  var v = 40
+  var v: int = 40
   v := add(v, 2)
   branch lt(v, 41)
   | log("small {v}")

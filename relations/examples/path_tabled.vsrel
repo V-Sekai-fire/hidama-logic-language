@@ -1,5 +1,7 @@
 // Tabling: left recursion over the cycle a -> b -> c -> a; with every relation tabled it ends with three answers.
-relation edge(x, y):
+// The optional `: Node` hints name a custom type for the graph's vertices: documentation only (every logic
+// variable unifies as a term), so the hinted and unhinted programs compile to the same graph.
+relation edge(x: Node, y: Node):
   any
   | x =~ #'a
     y =~ #'b
@@ -8,12 +10,12 @@ relation edge(x, y):
   | x =~ #'c
     y =~ #'a
 
-relation path(x, y):
+relation path(x: Node, y: Node):
   any
   | edge(x, y)
   | given (z):
       path(x, z)
       edge(z, y)
 
-solve (q):
+solve (q: Node):
   path(#'a, q)

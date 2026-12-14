@@ -10,6 +10,26 @@ vsrel's own forms, which are not operations: `var name = literal` declares a var
 that several sockets read; `ref "/nodes/5"`, `float3(-1.0, 1.0, 1.0)` and `-2` are inline values; `e.socket` reads
 one output of a multi-output operation.
 
+## Type hints
+
+A relation parameter, a `solve` query variable and a `var` may carry an optional type hint, `name: type`. The
+types are KHR_interactivity's own, so a hint reuses the type the graph already declares rather than a parallel
+set. In octet (byte) networking terms each KHR type's wire width is its bit length: `bool` 1, `int` 4, `float`
+4, `float2` 8, `float3` 12, `float4` 16, `float2x2` 16, `float3x3` 36, `float4x4` 64; `term` is the unsized
+unification type and `ref` a reference. An uppercase name (`Node`, `Packet`, `EntityId`) is a custom type.
+
+On a relation parameter or a query variable the hint is non-binding documentation: every logic variable
+unifies as a term, so the hint names the intended wire shape and is erased, and the hinted and unhinted
+programs compile to the same graph. It is still checked, so a misspelt type (`flaot3`) is an error, not a
+silent custom type (a custom type must be uppercase).
+
+A `var` is a KHR variable, so its hint is the variable's KHR type. A number or boolean literal starts a
+`bool`, an `int` or a `float`, and an int's starting value is range-checked against the 32-bit KHR int
+(`var n: int = 3000000000` is an error). A `float2`..`float4x4`, a `ref`, `term` or a custom type needs a
+value a var literal cannot write, so it stays a hint on a parameter. A var without a hint keeps inferring its
+type from the literal (`var n = 0` is an `int`, `var x = 1.5` a `float`, `var b = true` a `bool`).
+
+
 | Operation | vsrel |
 |---|---|
 | `math/E` | `E()` |

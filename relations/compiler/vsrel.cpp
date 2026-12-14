@@ -360,6 +360,79 @@ enum Ty { INT = 0,
 	FLOAT = 1,
 	BOOL = 2,
 	TERM = 3 }; // the term type is last, and present only when used
+
+// A type hint reuses KHR_interactivity's own types, whose octet (byte) wire widths distinguish their bit
+// length: bool 1, int 4, float 4, float2 8, float3 12, float4 16, float2x2 16, float3x3 36, float4x4 64;
+// term is the unsized unification type and ref a reference. An uppercase name (Node, Packet, EntityId) is a
+// custom type. The hint on a logic variable (a relation parameter or a solve query variable) is non-binding
+// documentation; on a var it is the KHR variable's type, and an int's starting value is range-checked.
+struct KhrType {
+	const char *name;
+	Ty store; // the KHR storage class
+	int octets; // the wire width, 0 when unsized (term, ref)
+	bool scalar; // a var can start it from a number or boolean literal
+};
+const KhrType kKhrTypes[] = {
+	{ "bool", BOOL, 1, true },
+	{ "int", INT, 4, true },
+	{ "float", FLOAT, 4, true },
+	{ "float2", FLOAT, 8, false },
+	{ "float3", FLOAT, 12, false },
+	{ "float4", FLOAT, 16, false },
+	{ "float2x2", FLOAT, 16, false },
+	{ "float3x3", FLOAT, 36, false },
+	{ "float4x4", FLOAT, 64, false },
+	{ "ref", TERM, 0, false },
+	{ "term", TERM, 0, false },
+};
+struct TypeHint {
+	const KhrType *khr = nullptr; // the reused KHR type, when the name is one
+	bool custom = false; // an uppercase named type: documentation only
+	bool ok = false; // the name is a type
+};
+String khr_type_list() {
+	String s;
+	for (const KhrType &t : kKhrTypes) {
+		s += (s.is_empty() ? String() : String(" ")) + t.name;
+	}
+	return s;
+}
+TypeHint type_by_name(const String &p_n) {
+	TypeHint h;
+	for (const KhrType &t : kKhrTypes) {
+		if (p_n == t.name) {
+			h = { &t, false, true };
+			return h;
+		}
+	}
+	if (p_n[0] >= 'A' && p_n[0] <= 'Z') {
+		h = { nullptr, true, true }; // a named custom type: documentation, erased like term
+	}
+	return h;
+}
+// A parameter or query variable is `name` or, with an optional type hint, `name: type`. Returns the
+// name and, in *p_hint, the hinted type (ok false when absent). An unknown type name fails here.
+String named_with_hint(const P &p_g, const char *p_what, TypeHint *p_hint) {
+	*p_hint = TypeHint{};
+	if (!p_g->kids.is_empty() && p_g->kids[0]->k == Node::ID) {
+		if (p_g->kids.size() == 1) {
+			return p_g->kids[0]->t;
+		}
+		if (p_g->kids.size() == 2 && p_g->kids[1]->k == Node::BLOCK && p_g->kids[1]->kids.size() == 1 &&
+				p_g->kids[1]->kids[0]->k == Node::GROUP && p_g->kids[1]->kids[0]->kids.size() == 1 &&
+				p_g->kids[1]->kids[0]->kids[0]->k == Node::ID) {
+			const P &tn = p_g->kids[1]->kids[0]->kids[0];
+			TypeHint h = type_by_name(tn->t);
+			if (!h.ok) {
+				fail(tn->line, tn->col, "unknown type '" + tn->t + "'; the types are " + khr_type_list() + ", or an uppercase custom type");
+			}
+			*p_hint = h;
+			return p_g->kids[0]->t;
+		}
+	}
+	fail(p_g->line, p_g->col, String(p_what) + " is one name, optionally `name: type`");
+}
+
 struct Src {
 	String json;
 }; // a value-socket source: {"node": n, "socket": s} or an inline value
@@ -852,15 +925,15 @@ struct Translator {
 				ri.event = next_event++;
 				ri.tabled = tabled;
 				for (auto &p : it[k + 2]->kids) {
-					if (p->kids.size() != 1 || p->kids[0]->k != Node::ID) {
-						fail(p->line, p->col, "a parameter is one name");
-					}
-					if (has(ri.params, p->kids[0]->t)) {
+					TypeHint hint;
+					String pname = named_with_hint(p, "a parameter", &hint);
+					(void)hint; // the width documents intent; a relation argument unifies as a term
+					if (has(ri.params, pname)) {
 						fail(p->line, p->col, "parameter names in a relation must be distinct");
 					}
-					ri.params.push_back(p->kids[0]->t);
-					if (scheme_reserved(p->kids[0]->t)) {
-						fail(p->line, p->col, "parameter " + p->kids[0]->t + " is a Scheme keyword, reserved");
+					ri.params.push_back(pname);
+					if (scheme_reserved(pname)) {
+						fail(p->line, p->col, "parameter " + pname + " is a Scheme keyword, reserved");
 					}
 				}
 				if (rels.has(it[k + 1]->t)) {
@@ -940,13 +1013,13 @@ struct Translator {
 						fail(head->line, head->col, "solve [count] (vars): goals");
 					}
 					for (auto &v : it[a]->kids) {
-						if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
-							fail(v->line, v->col, "a query variable is one name");
-						}
-						if (has(qv, v->kids[0]->t)) {
+						TypeHint hint;
+						String vn = named_with_hint(v, "a query variable", &hint);
+						(void)hint; // the width documents intent; a query variable unifies as a term
+						if (has(qv, vn)) {
 							fail(v->line, v->col, "query variable names in solve must be distinct");
 						}
-						qv.push_back(v->kids[0]->t);
+						qv.push_back(vn);
 						scopes.back()[qv.back()] =
 								node_src(gb.node(gb.decl("match/fresh", term_decl("match/fresh", ""))));
 					}
@@ -963,21 +1036,82 @@ struct Translator {
 				blk->kids.clear();
 				for (auto &gg : body->kids) {
 					auto &v = gg->kids;
-					if (v.size() == 4 && v[0]->k == Node::ID && v[0]->t == "var" && v[1]->k == Node::ID &&
-							v[2]->k == Node::OP && v[2]->t == "=") {
-						const P &val = v[3];
-						Ty t = val->k == Node::NUM ? (val->t.find_char('.') == -1 ? INT : FLOAT) : BOOL;
-						if (val->k != Node::NUM && !(val->k == Node::ID && (val->t == "true" || val->t == "false"))) {
+					bool is_var = !v.is_empty() && v[0]->k == Node::ID && v[0]->t == "var";
+					P vname = nullptr, val = nullptr, htok = nullptr;
+					TypeHint hint;
+					if (is_var && v.size() == 4 && v[1]->k == Node::ID && v[2]->k == Node::OP && v[2]->t == "=") {
+						vname = v[1];
+						val = v[3];
+					} else if (is_var && v.size() == 3 && v[1]->k == Node::ID && v[2]->k == Node::BLOCK &&
+							v[2]->kids.size() == 1 && v[2]->kids[0]->k == Node::GROUP) {
+						// var name: type = literal (the optional type hint sets the declared type and width)
+						auto &b = v[2]->kids[0]->kids;
+						if (b.size() == 3 && b[0]->k == Node::ID && b[1]->k == Node::OP && b[1]->t == "=") {
+							htok = b[0];
+							hint = type_by_name(htok->t);
+							if (!hint.ok) {
+								fail(htok->line, htok->col, "unknown type '" + htok->t + "'; the types are " + khr_type_list() + ", or an uppercase custom type");
+							}
+							vname = v[1];
+							val = b[2];
+						}
+					}
+					if (is_var && vname) {
+						const bool is_num = val->k == Node::NUM;
+						const bool is_bool = val->k == Node::ID && (val->t == "true" || val->t == "false");
+						const bool lit_float = is_num && val->t.find_char('.') != -1;
+						if (!is_num && !is_bool) {
 							fail(val->line, val->col, "a var starts as a number or boolean");
 						}
-						if (khr_vars.has(v[1]->t)) {
-							fail(gg->line, gg->col, "var " + v[1]->t + " is declared twice");
+						Ty t;
+						String vstr = val->t;
+						if (htok) {
+							// A var is a KHR variable, so its hint is a KHR type a number or boolean literal can
+							// start: bool, int or float. A float2..float4x4, ref, term or custom type needs a
+							// value a var literal cannot write, so it stays a hint on a parameter.
+							if (hint.custom) {
+								fail(htok->line, htok->col, "a var cannot hold the custom type '" + htok->t + "'; a var is a KHR bool, int or float");
+							} else if (!hint.khr->scalar) {
+								fail(htok->line, htok->col, "a var starts from a number or boolean, so its type is bool, int or float; '" + htok->t + "' fits only as a hint on a parameter");
+							} else if (hint.khr->store == BOOL) {
+								if (!is_bool) {
+									fail(val->line, val->col, "a bool var starts true or false");
+								}
+								t = BOOL;
+							} else if (hint.khr->store == FLOAT) {
+								if (!is_num) {
+									fail(val->line, val->col, "a float var starts as a number");
+								}
+								t = FLOAT;
+								if (vstr.find_char('.') == -1) {
+									vstr += ".0";
+								}
+							} else { // int: a KHR int is 32-bit signed
+								if (!is_num || lit_float) {
+									fail(val->line, val->col, "an int var starts as a whole number");
+								}
+								const long long value = val->t.to_int();
+								const long long lo = -(1LL << 31);
+								const long long hi = (1LL << 31) - 1;
+								if (value < lo || value > hi) {
+									fail(val->line, val->col, itos(value) + " does not fit a KHR int (its range is " + itos(lo) + ".." + itos(hi) + ")");
+								}
+								t = INT;
+							}
+						} else {
+							t = is_num ? (lit_float ? FLOAT : INT) : BOOL;
+							if (t == FLOAT && vstr.find_char('.') == -1) {
+								vstr += ".0";
+							}
 						}
-						if (rels.has(v[1]->t) || custom_events.has(v[1]->t) || top_lets.has(v[1]->t)) {
-							fail(gg->line, gg->col, "var " + v[1]->t + " has the name of a relation, an event or a let: one name, one meaning");
+						if (khr_vars.has(vname->t)) {
+							fail(gg->line, gg->col, "var " + vname->t + " is declared twice");
 						}
-						khr_vars[v[1]->t] = (int)gb.variables.size();
-						gb.variables.push_back("{\"name\":" + q(v[1]->t) + ",\"type\":" + itos(t) + ",\"value\":[" + val->t + "]}");
+						if (rels.has(vname->t) || custom_events.has(vname->t) || top_lets.has(vname->t)) {
+							fail(gg->line, gg->col, "var " + vname->t + " has the name of a relation, an event or a let: one name, one meaning");
+						}
+						khr_vars[vname->t] = (int)gb.variables.size();
+						gb.variables.push_back("{\"name\":" + q(vname->t) + ",\"type\":" + itos(t) + ",\"value\":[" + vstr + "]}");
 					} else {
 						blk->kids.push_back(gg);
 					}
