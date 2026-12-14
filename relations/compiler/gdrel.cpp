@@ -2074,7 +2074,22 @@ int main(int p_argc, char **p_argv) {
 	}
 	String json;
 	VkrErrorText error;
-	if (!gdrel_to_json(String(bytes.ptr(), (int)bytes.size()), json, error, bake ? &baked : nullptr)) {
+	// A .gdrel source is read in the surface it is written in: the GDScript-shaped surface when a top-level
+	// `func` opens a definition, the shrubbery surface otherwise. So a gdrel program compiles by itself, whichever
+	// surface it uses, while the two coexist during the migration off shrubbery.
+	const String src(bytes.ptr(), (int)bytes.size());
+	bool gd_surface = false;
+	for (int c = 0; c < src.length(); c++) {
+		if (c == 0 || src[c - 1] == '\n') {
+			if (src.matches_at(c, "func ") || src.matches_at(c, "func\t")) {
+				gd_surface = true;
+				break;
+			}
+		}
+	}
+	bool ok = gd_surface ? gd_to_json(src, json, error, bake ? &baked : nullptr)
+						 : gdrel_to_json(src, json, error, bake ? &baked : nullptr);
+	if (!ok) {
 		fprintf(stderr, "%s:%s\n", p_argv[1], error.text);
 		return 1;
 	}
