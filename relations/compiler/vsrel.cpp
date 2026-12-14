@@ -361,27 +361,30 @@ enum Ty { INT = 0,
 	BOOL = 2,
 	TERM = 3 }; // the term type is last, and present only when used
 
-// A type hint reuses KHR_interactivity's own types, whose octet (byte) wire widths distinguish their bit
-// length: bool 1, int 4, float 4, float2 8, float3 12, float4 16, float2x2 16, float3x3 36, float4x4 64;
-// term is the unsized unification type and ref a reference. An uppercase name (Node, Packet, EntityId) is a
-// custom type. The hint on a logic variable (a relation parameter or a solve query variable) is non-binding
-// documentation; on a var it is the KHR variable's type, and an int's starting value is range-checked.
+// A type hint reuses KHR_interactivity's own types. A numeric type's octet (byte) wire width, and so its bit
+// length, depends on the engine's precision, the way Godot's real_t follows its single/double build: at
+// single a scalar is 4 octets, at double 8. The `scalars` below is the single-precision count (its lanes:
+// 1 for int/float, 2..16 for the vectors); at double it doubles. This runtime stores a TI/TF term as a
+// 64-bit payload (vkr_runtime.cpp bits(): two words), so it is a double-precision engine. bool is one octet
+// at either precision; term is the unsized unification type and ref a reference. An uppercase name (Node,
+// Packet, EntityId) is a custom type. The hint on a logic variable (a relation parameter or a solve query
+// variable) is non-binding documentation; on a var it is the KHR variable's type, an int range-checked.
 struct KhrType {
 	const char *name;
 	Ty store; // the KHR storage class
-	int octets; // the wire width, 0 when unsized (term, ref)
+	int scalars; // scalar lanes; octets = scalars * (precision == double ? 8 : 4), 0 when unsized
 	bool scalar; // a var can start it from a number or boolean literal
 };
 const KhrType kKhrTypes[] = {
-	{ "bool", BOOL, 1, true },
-	{ "int", INT, 4, true },
-	{ "float", FLOAT, 4, true },
-	{ "float2", FLOAT, 8, false },
-	{ "float3", FLOAT, 12, false },
-	{ "float4", FLOAT, 16, false },
-	{ "float2x2", FLOAT, 16, false },
-	{ "float3x3", FLOAT, 36, false },
-	{ "float4x4", FLOAT, 64, false },
+	{ "bool", BOOL, 0, true }, // one octet at either precision
+	{ "int", INT, 1, true },
+	{ "float", FLOAT, 1, true },
+	{ "float2", FLOAT, 2, false },
+	{ "float3", FLOAT, 3, false },
+	{ "float4", FLOAT, 4, false },
+	{ "float2x2", FLOAT, 4, false },
+	{ "float3x3", FLOAT, 9, false },
+	{ "float4x4", FLOAT, 16, false },
 	{ "ref", TERM, 0, false },
 	{ "term", TERM, 0, false },
 };
