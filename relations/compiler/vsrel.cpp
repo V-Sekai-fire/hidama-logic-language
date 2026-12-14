@@ -1387,6 +1387,7 @@ struct GTok {
 		NUM,
 		STR,
 		SYM,
+		AMP,
 		LP,
 		RP,
 		LB,
@@ -1455,6 +1456,12 @@ struct GdReader {
 			}
 			if (c == ']') {
 				push(GTok::RB, "]", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '&') {
+				push(GTok::AMP, "&", l, cc);
 				j++;
 				col++;
 				continue;
@@ -1583,6 +1590,10 @@ struct GdReader {
 			P br = node(Node::BRACKETS, g);
 			while (cur().k != GTok::RB) {
 				P el = node(Node::GROUP, cur());
+				if (cur().k == GTok::AMP) {
+					el->kids.push_back(node(Node::OP, cur(), "&"));
+					i++;
+				}
 				term(el->kids);
 				br->kids.push_back(el);
 				if (cur().k == GTok::COMMA) {
@@ -1754,6 +1765,157 @@ struct GdReader {
 };
 } // namespace gd
 
+// ---- shrubbery P-tree -> GDScript-shaped surface text (--to-gd), the reader's inverse ----
+// A faithful printer so std/shrubbery.vsrel and the examples convert mechanically. It walks the P-tree and
+// prints the new surface; gd_to_json reads it back to the same P-tree, so the round-trip is graph-identical
+// (verified on the examples). Output is compact: the reader ignores layout, the graph is the contract.
+namespace togd {
+String term(const LocalVector<P> &ks, int from, int to);
+void one_term(const LocalVector<P> &ks, int &i, String &r) {
+	P x = ks[i];
+	if (x->k == Node::OP && x->t == "#'") {
+		r += "#'" + ks[i + 1]->t;
+		i += 2;
+		return;
+	}
+	if (x->k == Node::ID) {
+		// a qualified operation name is ID (op /) ID ... in the shrubbery tree; reassemble math/eq
+		String name = x->t;
+		i += 1;
+		while (i + 1 < (int)ks.size() && ks[i]->k == Node::OP && ks[i]->t == "/" && ks[i + 1]->k == Node::ID) {
+			name += "/" + ks[i + 1]->t;
+			i += 2;
+		}
+		if (i < (int)ks.size() && ks[i]->k == Node::PARENS) {
+			r += name + "(";
+			const P &pr = ks[i];
+			for (size_t a = 0; a < pr->kids.size(); a++) {
+				r += (a ? ", " : "") + term(pr->kids[a]->kids, 0, (int)pr->kids[a]->kids.size());
+			}
+			r += ")";
+			i += 1;
+			return;
+		}
+		r += name;
+		return;
+	}
+	if (x->k == Node::NUM) {
+		r += x->t;
+		i += 1;
+		return;
+	}
+	if (x->k == Node::STR) {
+		r += "\"" + x->t + "\"";
+		i += 1;
+		return;
+	}
+	if (x->k == Node::BRACKETS) {
+		r += "[";
+		for (size_t e = 0; e < x->kids.size(); e++) {
+			const auto &gk = x->kids[e]->kids;
+			if (!gk.is_empty() && gk[0]->k == Node::OP && gk[0]->t == "&") {
+				int j = 1;
+				String t;
+				one_term(gk, j, t);
+				r += (e ? ", " : "") + String("& ") + t;
+			} else {
+				r += (e ? ", " : "") + term(gk, 0, (int)gk.size());
+			}
+		}
+		r += "]";
+		i += 1;
+		return;
+	}
+	fail(x->line, x->col, "to-gd: cannot print this term");
+}
+String term(const LocalVector<P> &ks, int from, int to) {
+	String r;
+	int i = from;
+	while (i < to) {
+		one_term(ks, i, r);
+	}
+	return r;
+}
+String arm(const P &block);
+String goal(const P &g) {
+	const auto &ks = g->kids;
+	int eq = -1;
+	for (size_t k = 0; k < ks.size(); k++) {
+		if (ks[k]->k == Node::OP && ks[k]->t == "=~") {
+			eq = (int)k;
+		}
+	}
+	if (eq >= 0) {
+		return "type_match(" + term(ks, 0, eq) + ", " + term(ks, eq + 1, (int)ks.size()) + ")";
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "any" && ks.size() == 2 && ks[1]->k == Node::ALTS) {
+		String r = "any([";
+		for (size_t a = 0; a < ks[1]->kids.size(); a++) {
+			r += (a ? ", " : "") + arm(ks[1]->kids[a]);
+		}
+		return r + "])";
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "given" && ks.size() == 3 && ks[1]->k == Node::PARENS && ks[2]->k == Node::BLOCK) {
+		String vars;
+		for (size_t v = 0; v < ks[1]->kids.size(); v++) {
+			vars += (v ? ", " : "") + ks[1]->kids[v]->kids[0]->t;
+		}
+		return "given(func(" + vars + "): " + arm(ks[2]) + ")";
+	}
+	if (ks[0]->k == Node::ID && ks.size() == 2 && ks[1]->k == Node::PARENS) {
+		String r = ks[0]->t + "(";
+		const P &pr = ks[1];
+		for (size_t a = 0; a < pr->kids.size(); a++) {
+			r += (a ? ", " : "") + term(pr->kids[a]->kids, 0, (int)pr->kids[a]->kids.size());
+		}
+		return r + ")";
+	}
+	fail(g->line, g->col, "to-gd: cannot print this goal");
+}
+String arm(const P &block) {
+	if (block->kids.size() == 1) {
+		return goal(block->kids[0]);
+	}
+	String r = "[";
+	for (size_t i = 0; i < block->kids.size(); i++) {
+		r += (i ? ", " : "") + goal(block->kids[i]);
+	}
+	return r + "]";
+}
+String document(const LocalVector<P> &doc) {
+	String r;
+	for (const P &g : doc) {
+		const auto &ks = g->kids;
+		if (ks[0]->k == Node::ID && ks[0]->t == "relation") {
+			String params;
+			for (size_t pi = 0; pi < ks[2]->kids.size(); pi++) {
+				params += (pi ? ", " : "") + ks[2]->kids[pi]->kids[0]->t;
+			}
+			r += "func " + ks[1]->t + "(" + params + "):\n\treturn " + arm(ks[3]) + "\n\n";
+		} else if (ks[0]->k == Node::ID && ks[0]->t == "solve") {
+			int a = 1;
+			if (a < (int)ks.size() && ks[a]->k == Node::NUM) {
+				a++;
+			} // (count surface TODO; shrubbery.vsrel has none)
+			String params;
+			for (size_t pi = 0; pi < ks[a]->kids.size(); pi++) {
+				params += (pi ? ", " : "") + ks[a]->kids[pi]->kids[0]->t;
+			}
+			r += "func solve(" + params + "):\n\t" + arm(ks[a + 1]) + "\n\n";
+		}
+	}
+	return r;
+}
+} // namespace togd
+
+bool to_gd(const String &p_source, String &r_text, VkrErrorText &r_error) {
+	VKR_TRY(r_error);
+	Reader rd(p_source);
+	r_text = togd::document(rd.document());
+	VKR_END_TRY();
+	return true;
+}
+
 bool gd_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
 	VKR_TRY(r_error);
 	gd::GdReader r(p_source);
@@ -1845,6 +2007,20 @@ int main(int p_argc, char **p_argv) {
 		String text;
 		VkrErrorText error;
 		if (!sexp_text(String(p_argv[1]) == "--shrubbery", String(bytes.ptr(), (int)bytes.size()), text, error, String(p_argv[1]) == "--tokens")) {
+			fprintf(stderr, "%s:%s\n", p_argv[2], error.text);
+			return 1;
+		}
+		return write_file(p_argv[3], text.get_data(), text.length()) ? 0 : 2;
+	}
+	if (p_argc == 4 && String(p_argv[1]) == "--to-gd") {
+		LocalVector<char> gb;
+		if (!read_file(p_argv[2], gb)) {
+			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			return 2;
+		}
+		String text;
+		VkrErrorText error;
+		if (!to_gd(String(gb.ptr(), (int)gb.size()), text, error)) {
 			fprintf(stderr, "%s:%s\n", p_argv[2], error.text);
 			return 1;
 		}

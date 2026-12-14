@@ -1,0 +1,123 @@
+func within(c, lo, hi, b):
+	return given(func(x): [type_match(x, le(lo, c)), any([[type_match(x, false), type_match(b, false)], [type_match(x, true), type_match(b, le(c, hi))]])])
+
+func has(xs, c, b):
+	return any([[type_match(xs, []), type_match(b, false)], given(func(x, r, e): [type_match([x, & r], xs), type_match(e, math/eq(x, c)), any([[type_match(e, true), type_match(b, true)], [type_match(e, false), has(r, c, b)]])])])
+
+func class(c, k):
+	return given(func(b): [has([32, 13], c, b), any([[type_match(b, true), type_match(k, 0)], [type_match(b, false), class1(c, k)]])])
+
+func class1(c, k):
+	return given(func(b): [type_match(b, math/eq(c, 10)), any([[type_match(b, true), type_match(k, 1)], [type_match(b, false), class2(c, k)]])])
+
+func class2(c, k):
+	return given(func(b): [type_match(b, math/eq(c, 9)), any([[type_match(b, true), type_match(k, 2)], [type_match(b, false), class3(c, k)]])])
+
+func class3(c, k):
+	return given(func(u, l): [within(c, 65, 90, u), within(c, 97, 122, l), any([[type_match(u, true), type_match(k, 3)], [type_match(u, false), any([[type_match(l, true), type_match(k, 3)], [type_match(l, false), class4(c, k)]])]])])
+
+func class4(c, k):
+	return given(func(b): [type_match(b, math/eq(c, 95)), any([[type_match(b, true), type_match(k, 3)], [type_match(b, false), class5(c, k)]])])
+
+func class5(c, k):
+	return given(func(b): [within(c, 48, 57, b), any([[type_match(b, true), type_match(k, 4)], [type_match(b, false), class6(c, k)]])])
+
+func class6(c, k):
+	return given(func(b): [type_match(b, math/eq(c, 34)), any([[type_match(b, true), type_match(k, 5)], [type_match(b, false), class7(c, k)]])])
+
+func class7(c, k):
+	return given(func(b): [has([40, 91, 123], c, b), any([[type_match(b, true), type_match(k, 6)], [type_match(b, false), class8(c, k)]])])
+
+func class8(c, k):
+	return given(func(b): [has([41, 93, 125], c, b), any([[type_match(b, true), type_match(k, 7)], [type_match(b, false), class9(c, k)]])])
+
+func class9(c, k):
+	return given(func(b): [type_match(b, math/eq(c, 44)), any([[type_match(b, true), type_match(k, 8)], [type_match(b, false), class10(c, k)]])])
+
+func class10(c, k):
+	return given(func(b): [has([33, 35, 36, 37, 38, 42, 43, 45, 46, 47, 60, 61, 62, 63, 64, 94, 126, 58, 124, 39], c, b), any([[type_match(b, true), type_match(k, 9)], [type_match(b, false), type_match(k, 10)]])])
+
+func lex_feed(tree, s, s2, evs):
+	return given(func(k, rest): [type_match([k, & rest], tree), any([[type_match(k, #'pair), given(func(l, r, s1, el, er): [type_match([l, r], rest), lex_feed(l, s, s1, el), lex_feed(r, s1, s2, er), type_match(evs, [el, er])])], [type_match(k, #'c), given(func(c, cls): [type_match([c], rest), class(c, cls), lex_char(s, c, cls, s2, evs)])], [type_match(k, #'eof), lex_end(s, evs), type_match(s2, [#'done])]])])
+
+func lex_char(s, c, cls, s2, ev):
+	return given(func(mode, line, col, bol, after, first, n): [type_match([mode, line, col, bol, after, first, n], s), any([[type_match(mode, #'idle), lex_idle(line, col, bol, after, c, cls, s2, ev)], [type_match(mode, #'word), given(func(takes): [within(cls, 3, 4, takes), lex_run(takes, #'id, s, c, cls, s2, ev)])], [type_match(mode, #'num), given(func(digit): [type_match(digit, math/eq(cls, 4)), any([[type_match(digit, true), lex_run(true, #'num, s, c, cls, s2, ev)], [type_match(digit, false), given(func(dot): [type_match(dot, math/eq(c, 46)), lex_run(dot, #'num, s, c, cls, s2, ev)])]])])], [type_match(mode, #'str), lex_str(line, col, after, c, s2, ev)], [type_match(mode, #'esc), type_match(ev, [[c]]), type_match(s2, [#'str, line, add(col, 1), false, after, 0, 0])], [type_match(mode, #'op), lex_op(line, col, bol, after, first, n, c, cls, s2, ev)], [type_match(mode, #'slash), lex_slash(line, col, bol, after, first, n, c, cls, s2, ev)], [type_match(mode, #'minus), lex_minus(line, col, bol, after, c, cls, s2, ev)], [type_match(mode, #'comment), given(func(newline): [type_match(newline, math/eq(cls, 1)), any([[type_match(newline, true), lex_idle(line, col, bol, after, c, cls, s2, ev)], [type_match(newline, false), type_match(ev, []), type_match(s2, [#'comment, line, add(col, 1), bol, after, 0, 0])]])])]])])
+
+func lex_idle(line, col, bol, after, c, cls, s2, ev):
+	return any([[type_match(cls, 0), type_match(ev, []), type_match(s2, [#'idle, line, add(col, 1), bol, after, 0, 0])], [type_match(cls, 1), type_match(ev, []), type_match(s2, [#'idle, add(line, 1), 1, true, after, 0, 0])], [type_match(cls, 3), type_match(ev, [[#'start, line, col, bol], [c]]), type_match(s2, [#'word, line, add(col, 1), false, after, 0, 0])], [type_match(cls, 4), type_match(ev, [[#'start, line, col, bol], [c]]), type_match(s2, [#'num, line, add(col, 1), false, after, 0, 0])], [type_match(cls, 5), type_match(ev, [[#'start, line, col, bol]]), type_match(s2, [#'str, line, add(col, 1), false, after, 0, 0])], [type_match(cls, 6), type_match(ev, [[#'start, line, col, bol], [c], [#'done, #'open]]), type_match(s2, [#'idle, line, add(col, 1), false, false, 0, 0])], [type_match(cls, 7), type_match(ev, [[#'start, line, col, bol], [c], [#'done, #'close]]), type_match(s2, [#'idle, line, add(col, 1), false, true, 0, 0])], [type_match(cls, 8), type_match(ev, [[#'start, line, col, bol], [c], [#'done, #'comma]]), type_match(s2, [#'idle, line, add(col, 1), false, false, 0, 0])], [type_match(cls, 9), given(func(slash): [type_match(slash, math/eq(c, 47)), any([[type_match(slash, true), type_match(ev, []), type_match(s2, [#'slash, line, add(col, 1), bol, after, 0, 0])], [type_match(slash, false), given(func(minus): [type_match(minus, math/eq(c, 45)), any([[type_match(minus, true), type_match(ev, []), type_match(s2, [#'minus, line, add(col, 1), bol, after, 0, 0])], [type_match(minus, false), type_match(ev, [[#'start, line, col, bol], [c]]), type_match(s2, [#'op, line, add(col, 1), false, after, c, 1])]])])]])])]])
+
+func lex_run(takes, kind, s, c, cls, s2, ev):
+	return given(func(mode, line, col, bol, after, first, n): [type_match([mode, line, col, bol, after, first, n], s), any([[type_match(takes, true), type_match(ev, [[c]]), type_match(s2, [mode, line, add(col, 1), bol, after, first, n])], [type_match(takes, false), given(func(e2): [type_match(ev, [[#'done, kind], & e2]), lex_idle(line, col, bol, true, c, cls, s2, e2)])]])])
+
+func lex_str(line, col, after, c, s2, ev):
+	return given(func(quote): [type_match(quote, math/eq(c, 34)), any([[type_match(quote, true), type_match(ev, [[#'done, #'str]]), type_match(s2, [#'idle, line, add(col, 1), false, true, 0, 0])], [type_match(quote, false), given(func(newline, escape): [type_match(newline, math/eq(c, 10)), type_match(newline, false), type_match(escape, math/eq(c, 92)), any([[type_match(escape, true), type_match(ev, []), type_match(s2, [#'esc, line, add(col, 1), false, after, 0, 0])], [type_match(escape, false), type_match(ev, [[c]]), type_match(s2, [#'str, line, add(col, 1), false, after, 0, 0])]])])]])])
+
+func lex_op(line, col, bol, after, first, n, c, cls, s2, ev):
+	return given(func(opch): [type_match(opch, math/eq(cls, 9)), any([[type_match(opch, false), given(func(kind, e2): [op_kind(first, n, kind), type_match(ev, [[#'done, kind], & e2]), lex_idle(line, col, bol, false, c, cls, s2, e2)])], [type_match(opch, true), given(func(slash): [type_match(slash, math/eq(c, 47)), any([[type_match(slash, true), type_match(ev, []), type_match(s2, [#'slash, line, add(col, 1), bol, after, first, n])], [type_match(slash, false), type_match(ev, [[c]]), type_match(s2, [#'op, line, add(col, 1), bol, after, first, 2])]])])]])])
+
+func lex_slash(line, col, bol, after, first, n, c, cls, s2, ev):
+	return given(func(comment, none): [type_match(comment, math/eq(c, 47)), type_match(none, math/eq(n, 0)), any([[type_match(comment, true), any([[type_match(none, true), type_match(ev, []), type_match(s2, [#'comment, line, add(col, 1), bol, after, 0, 0])], [type_match(none, false), given(func(kind): [op_kind(first, n, kind), type_match(ev, [[#'done, kind]]), type_match(s2, [#'comment, line, add(col, 1), bol, false, 0, 0])])]])], [type_match(comment, false), given(func(e2): any([[type_match(none, true), type_match(ev, [[#'start, line, sub(col, 1), bol], [47], & e2]), lex_op(line, col, false, after, 47, 1, c, cls, s2, e2)], [type_match(none, false), type_match(ev, [[47], & e2]), lex_op(line, col, bol, after, first, 2, c, cls, s2, e2)]]))]])])
+
+func lex_minus(line, col, bol, after, c, cls, s2, ev):
+	return given(func(digit, e2): [type_match(digit, math/eq(cls, 4)), type_match(ev, [[#'start, line, sub(col, 1), bol], [45], & e2]), any([[type_match(digit, true), any([[type_match(after, false), lex_char([#'num, line, col, false, after, 0, 0], c, cls, s2, e2)], [type_match(after, true), lex_op(line, col, false, after, 45, 1, c, cls, s2, e2)]])], [type_match(digit, false), lex_op(line, col, false, after, 45, 1, c, cls, s2, e2)]])])
+
+func op_kind(first, n, kind):
+	return any([[type_match(n, 2), type_match(kind, #'op)], [type_match(n, 1), given(func(colon): [type_match(colon, math/eq(first, 58)), any([[type_match(colon, true), type_match(kind, #'colon)], [type_match(colon, false), given(func(bar): [type_match(bar, math/eq(first, 124)), any([[type_match(bar, true), type_match(kind, #'bar)], [type_match(bar, false), type_match(kind, #'op)]])])]])])]])
+
+func lex_end(s, ev):
+	return given(func(mode, line, col, bol, after, first, n, last): [type_match([mode, line, col, bol, after, first, n], s), type_match(last, [[#'start, line, 1, true], [#'done, #'end]]), any([[type_match(mode, #'idle), type_match(ev, last)], [type_match(mode, #'comment), type_match(ev, last)], [type_match(mode, #'word), type_match(ev, [[#'done, #'id], & last])], [type_match(mode, #'num), type_match(ev, [[#'done, #'num], & last])], [type_match(mode, #'op), given(func(kind): [op_kind(first, n, kind), type_match(ev, [[#'done, kind], & last])])], [type_match(mode, #'minus), type_match(ev, [[#'start, line, sub(col, 1), bol], [45], [#'done, #'op], & last])], [type_match(mode, #'slash), given(func(none): [type_match(none, math/eq(n, 0)), any([[type_match(none, true), type_match(ev, [[#'start, line, sub(col, 1), bol], [47], [#'done, #'op], & last])], [type_match(none, false), type_match(ev, [[47], [#'done, #'op], & last])]])])]])])
+
+func group_feed(tree, st, st2, evs):
+	return given(func(k, rest): [type_match([k, & rest], tree), any([[type_match(k, #'pair), given(func(l, r, s1, el, er): [type_match([l, r], rest), group_feed(l, st, s1, el), group_feed(r, s1, st2, er), type_match(evs, [el, er])])], given(func(w): [role(k, w), group_step(st, tree, w, st2, evs)])])])
+
+func role(k, w):
+	return any([[type_match(k, #'end), type_match(w, #'stop)], [type_match(k, #'close), type_match(w, #'stop)], [type_match(k, #'comma), type_match(w, #'comma)], [type_match(k, #'bar), type_match(w, #'bar)], [type_match(k, #'colon), type_match(w, #'colon)], [type_match(k, #'open), type_match(w, #'open)], [type_match(k, #'id), type_match(w, #'term)], [type_match(k, #'num), type_match(w, #'term)], [type_match(k, #'str), type_match(w, #'term)], [type_match(k, #'op), type_match(w, #'term)]])
+
+func group_step(st, t, w, st2, ev):
+	return given(func(f, below, kind, fs): [type_match([f, & below], st), type_match([kind, & fs], f), any([[type_match(kind, #'start), start_step(fs, below, t, w, st2, ev)], [type_match(kind, #'seq), seq_step(fs, below, t, w, st2, ev)], [type_match(kind, #'group), group_frame_step(fs, below, t, w, st2, ev)], [type_match(kind, #'pgroup), given(func(k, x, l, c, b): [type_match([k, x, l, c, b], t), group_step([[#'group, c, true, true, false], & below], t, w, st2, ev)])], [type_match(kind, #'cblock), given(func(e2): [type_match(ev, [[], & e2]), group_step(below, t, w, st2, e2)])], [type_match(kind, #'alts), alts_step(fs, below, t, w, st2, ev)]])])
+
+func start_step(fs, below, t, w, st2, ev):
+	return given(func(tag, in_pair, outer, k, x, l, c, b): [type_match([tag, in_pair, outer], fs), type_match([k, x, l, c, b], t), start_check(tag, w, b, c, outer), group_step([[#'seq, tag, c, in_pair, false], & below], t, w, st2, ev)])
+
+func start_check(tag, w, b, c, outer):
+	return any([type_match(tag, #'multi), type_match(tag, #'parens), type_match(tag, #'brackets), type_match(tag, #'braces), [type_match(tag, #'block), given(func(stop): [type_match(stop, math/eq(w, #'stop)), type_match(stop, false), any([type_match(b, false), [type_match(b, true), type_match(true, math/lt(outer, c))]])])]])
+
+func seq_step(fs, below, t, w, st2, ev):
+	return given(func(tag, col, in_pair, started, k, x, l, c, b): [type_match([tag, col, in_pair, started], fs), type_match([k, x, l, c, b], t), any([[type_match(w, #'stop), seq_end(tag, below, t, w, st2, ev)], [type_match(w, #'comma), type_match(in_pair, true), type_match(st2, [[#'seq, & fs], & below]), type_match(ev, [])], [type_match(w, #'bar), given(func(p): [seq_place(started, b, c, col, in_pair, p), seq_end(tag, below, t, w, st2, ev)])], [type_match(w, #'colon), seq_go(fs, below, t, w, c, b, st2, ev)], [type_match(w, #'open), seq_go(fs, below, t, w, c, b, st2, ev)], [type_match(w, #'term), seq_go(fs, below, t, w, c, b, st2, ev)]])])
+
+func seq_place(started, b, c, col, in_pair, p):
+	return any([[type_match(started, false), type_match(p, #'go)], [type_match(started, true), any([[type_match(b, false), type_match(p, #'go)], [type_match(b, true), given(func(left, right): [type_match(left, math/lt(c, col)), type_match(right, math/lt(col, c)), any([[type_match(left, true), type_match(p, #'end)], [type_match(left, false), any([[type_match(right, false), type_match(p, #'go)], [type_match(right, true), type_match(in_pair, true), type_match(p, #'go)]])]])])]])]])
+
+func seq_go(fs, below, t, w, c, b, st2, ev):
+	return given(func(tag, col, in_pair, started, p): [type_match([tag, col, in_pair, started], fs), seq_place(started, b, c, col, in_pair, p), any([[type_match(p, #'end), seq_end(tag, below, t, w, st2, ev)], [type_match(p, #'go), given(func(e2): [type_match(ev, [[#'group], & e2]), group_step([[#'group, c, in_pair, true, false], [#'seq, tag, col, in_pair, true], & below], t, w, st2, e2)])]])])
+
+func seq_end(tag, below, t, w, st2, ev):
+	return given(func(k, x, r): [type_match([k, x, & r], t), any([[type_match(tag, #'block), given(func(e2): [type_match(ev, [[], & e2]), group_step(below, t, w, st2, e2)])], [type_match(tag, #'multi), type_match(k, #'end), type_match(ev, [[]]), type_match(st2, below)], [type_match(tag, #'parens), type_match(k, #'close), type_match(x, [41]), type_match(ev, [[]]), type_match(st2, below)], [type_match(tag, #'brackets), type_match(k, #'close), type_match(x, [93]), type_match(ev, [[]]), type_match(st2, below)], [type_match(tag, #'braces), type_match(k, #'close), type_match(x, [125]), type_match(ev, [[]]), type_match(st2, below)]])])
+
+func group_frame_step(fs, below, t, w, st2, ev):
+	return given(func(gcol, in_pair, first, done, k, x, l, c, b): [type_match([gcol, in_pair, first, done], fs), type_match([k, x, l, c, b], t), any([[type_match(done, true), group_end(first, below, t, w, st2, ev)], [type_match(done, false), any([[type_match(w, #'stop), group_end(first, below, t, w, st2, ev)], [type_match(w, #'comma), group_end(first, below, t, w, st2, ev)], [type_match(w, #'bar), given(func(same): [type_match(same, math/eq(c, gcol)), any([[type_match(b, false), group_alts(gcol, in_pair, below, t, w, c, st2, ev)], [type_match(b, true), any([[type_match(same, true), group_alts(gcol, in_pair, below, t, w, c, st2, ev)], [type_match(same, false), group_end(first, below, t, w, st2, ev)]])]])])], [type_match(w, #'colon), group_line(gcol, in_pair, first, below, t, w, b, st2, ev)], [type_match(w, #'open), group_line(gcol, in_pair, first, below, t, w, b, st2, ev)], [type_match(w, #'term), group_line(gcol, in_pair, first, below, t, w, b, st2, ev)]])]])])
+
+func group_end(first, below, t, w, st2, ev):
+	return given(func(e2): [type_match(first, false), type_match(ev, [[], & e2]), group_step(below, t, w, st2, e2)])
+
+func group_alts(gcol, in_pair, below, t, w, c, st2, ev):
+	return given(func(e2): [type_match(ev, [[#'alts], & e2]), group_step([[#'alts, c], [#'group, gcol, in_pair, false, true], & below], t, w, st2, e2)])
+
+func group_line(gcol, in_pair, first, below, t, w, b, st2, ev):
+	return any([[type_match(first, true), group_item(gcol, in_pair, below, t, w, st2, ev)], [type_match(first, false), any([[type_match(b, false), group_item(gcol, in_pair, below, t, w, st2, ev)], [type_match(b, true), group_end(first, below, t, w, st2, ev)]])]])
+
+func group_item(gcol, in_pair, below, t, w, st2, ev):
+	return given(func(k, x, l, c, b, g2): [type_match([k, x, l, c, b], t), type_match(g2, [#'group, gcol, in_pair, false, false]), any([[type_match(w, #'term), type_match(ev, [[k, x]]), type_match(st2, [g2, & below])], [type_match(w, #'open), given(func(tag): [pair_of(x, tag), type_match(ev, [[tag]]), type_match(st2, [[#'start, tag, true, 0], g2, & below])])], [type_match(w, #'colon), any([[type_match(in_pair, true), type_match(ev, [[#'block], [#'group]]), type_match(st2, [[#'pgroup], [#'cblock], g2, & below])], [type_match(in_pair, false), type_match(ev, [[#'block]]), type_match(st2, [[#'start, #'block, false, gcol], g2, & below])]])]])])
+
+func pair_of(x, tag):
+	return any([[type_match(x, [40]), type_match(tag, #'parens)], [type_match(x, [91]), type_match(tag, #'brackets)], [type_match(x, [123]), type_match(tag, #'braces)]])
+
+func alts_step(fs, below, t, w, st2, ev):
+	return given(func(barcol, k, x, l, c, b): [type_match([barcol], fs), type_match([k, x, l, c, b], t), any([[type_match(w, #'bar), given(func(same): [type_match(same, math/eq(c, barcol)), any([[type_match(b, false), alts_block(fs, below, c, st2, ev)], [type_match(b, true), any([[type_match(same, true), alts_block(fs, below, c, st2, ev)], [type_match(same, false), alts_end(below, t, w, st2, ev)]])]])])], [type_match(w, #'stop), alts_end(below, t, w, st2, ev)], [type_match(w, #'comma), alts_end(below, t, w, st2, ev)], [type_match(w, #'colon), alts_end(below, t, w, st2, ev)], [type_match(w, #'open), alts_end(below, t, w, st2, ev)], [type_match(w, #'term), alts_end(below, t, w, st2, ev)]])])
+
+func alts_block(fs, below, c, st2, ev):
+	return [type_match(ev, [[#'block]]), type_match(st2, [[#'start, #'block, false, c], [#'alts, & fs], & below])]
+
+func alts_end(below, t, w, st2, ev):
+	return given(func(e2): [type_match(ev, [[], & e2]), group_step(below, t, w, st2, e2)])
+
