@@ -70,7 +70,7 @@ def feed (t : Tools) (rel : String) (items : Array String) (state : String) (pie
   let mut lo := 0
   while lo < items.size do
     let hi := min items.size (lo + piece)
-    let goal := s!"  given (st, evs):\n    {rel}({balanced items lo hi}, {state}, st, evs)\n    q =~ [st, evs]\n"
+    let goal := s!"  given (st, evs):\n    {rel}({balanced items lo hi}, {state}, st, evs)\n    q == [st, evs]\n"
     let (line, _, _, _) ← runGoal t "" goal
     match readSx line with
     | .list #[st, evs] =>

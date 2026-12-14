@@ -22,7 +22,7 @@
 
 // Whether `>> b` is written with its mask as one literal: in #'opt mode for a literal from 1 to 31; never in
 // #'faithful; either in #'read (so a backwards run accepts both forms).
-relation masked(mode, b, flag):
+func masked(mode, b, flag):
   conde
   | mode == #'faithful
     flag == false
@@ -45,7 +45,7 @@ relation masked(mode, b, flag):
     nonlit(b)
     flag == false
 
-relation nonlit(e):
+func nonlit(e):
   conde
   | fresh (b):
       [#'bool, b] == e
@@ -57,7 +57,7 @@ relation nonlit(e):
       [#'un, op, a] == e
 
 // The names: MicroC's binary operators and KHR's math operations.
-relation binop(op, name):
+func binop(op, name):
   conde
   | op == #'add
     name == #'add
@@ -74,7 +74,7 @@ relation binop(op, name):
   | op == #'shl
     name == #'lsl
 
-relation unop(op, name):
+func unop(op, name):
   conde
   | op == #'lnot
     name == #'not
@@ -83,7 +83,7 @@ relation unop(op, name):
 
 // A MicroC expression whose value is a boolean, and one whose value is an integer (a variable counts as an
 // integer, as in the Lean reader).
-relation boolish(e):
+func boolish(e):
   conde
   | fresh (b):
       [#'bool, b] == e
@@ -98,7 +98,7 @@ relation boolish(e):
   | fresh (a):
       [#'un, #'lnot, a] == e
 
-relation intish(e):
+func intish(e):
   conde
   | fresh (n):
       [#'lit, n] == e
@@ -124,7 +124,7 @@ relation intish(e):
       [#'un, #'neg, a] == e
 
 // `and`/`or` and their operands: both boolean is `&&`/`||`, an integer on either side is `&`/`|`.
-relation andor(op, name, a, b):
+func andor(op, name, a, b):
   conde
   | name == #'and
     boolish(a)
@@ -149,7 +149,7 @@ relation andor(op, name, a, b):
     intish(b)
     op == #'bor
 
-relation expr(m, v, mode):
+func expr(m, v, mode):
   conde
   | fresh (n):
       [#'lit, n] == m
@@ -191,7 +191,7 @@ relation expr(m, v, mode):
       unop(op, name)
       expr(a, va, mode)
 
-relation stmt(m, v, mode):
+func stmt(m, v, mode):
   conde
   | fresh (x, e, ve):
       [#'assign, x, e] == m
@@ -222,7 +222,7 @@ relation stmt(m, v, mode):
       [#'return, ve] == v
       expr(e, ve, mode)
 
-relation stmts(ms, vs, mode):
+func stmts(ms, vs, mode):
   conde
   | ms == []
     vs == []
@@ -233,7 +233,7 @@ relation stmts(ms, vs, mode):
       stmts(mr, vr, mode)
 
 // Parameters [x, type] and gdrel `var`s: scalars become vars; a buffer (#'ptr_u32) has no var.
-relation decls(ds, vars):
+func decls(ds, vars):
   conde
   | ds == []
     vars == []
@@ -250,7 +250,7 @@ relation decls(ds, vars):
         decls(dr, vr)
 
 // Locals: scalars only (a buffer is always a parameter), so a backwards run cannot invent one.
-relation localdecls(ds, vars):
+func localdecls(ds, vars):
   conde
   | ds == []
     vars == []
@@ -267,10 +267,10 @@ relation localdecls(ds, vars):
 // A function and its `on start:` block. The signature (name, return type, parameters with buffers) rides along as
 // the block's header, as the `// microc:` line does in gdrel source.
 // The faithful mode; func_mode takes the mode.
-relation func(m, v):
+func func(m, v):
   func_mode(m, v, #'faithful)
 
-relation func_mode(m, v, mode):
+func func_mode(m, v, mode):
   fresh (name, ret, params, locals, body, pvars, lvars, vars, vbody):
     [#'func, name, ret, params, locals, body] == m
     [#'on_start, [name, ret, params], vars, vbody] == v
@@ -279,7 +279,7 @@ relation func_mode(m, v, mode):
     localdecls(locals, lvars)
     stmts(body, vbody, mode)
 
-relation appendd(l, s, out):
+func appendd(l, s, out):
   conde
   | l == []
     s == out

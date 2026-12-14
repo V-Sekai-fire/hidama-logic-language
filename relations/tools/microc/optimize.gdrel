@@ -5,7 +5,7 @@
 // Each step computes whether a rule applies as a boolean first, so exactly one branch answers.
 
 // b is whether n is a number from 0 to 2^31 - 1.
-relation small(n, b):
+func small(n, b):
   conde
   | math/lt(n, 0) == true
     b == false
@@ -17,7 +17,7 @@ relation small(n, b):
       b == false
 
 // The fold of op on x and y: [#'some, r] when this mode folds it, else #'none.
-relation fold(op, x, y, out):
+func fold(op, x, y, out):
   fresh (r, ok):
     conde
     | op == #'add
@@ -59,14 +59,14 @@ relation fold(op, x, y, out):
     | nofold(op)
       out == #'none
 
-relation nofold(op):
+func nofold(op):
   conde
   | op == #'eq
   | op == #'lt
   | op == #'land
   | op == #'lor
 
-relation fold_if(x, y, r, ok, out):
+func fold_if(x, y, r, ok, out):
   fresh (bx, by, br):
     small(x, bx)
     small(y, by)
@@ -87,7 +87,7 @@ relation fold_if(x, y, r, ok, out):
       out == #'none
 
 // The identity a binary node reduces to, if any: [#'some, e] or #'none (a and b already optimized).
-relation ident(op, a, b, out):
+func ident(op, a, b, out):
   conde
   | fresh (z):
       [#'lit, 0] == b
@@ -110,7 +110,7 @@ relation ident(op, a, b, out):
     left_ident(op, a, out)
 
 // b is a literal that is no identity for op: only `0 + e` and `1 * e` remain (the literal on the left).
-relation lit_ident(op, n, t):
+func lit_ident(op, n, t):
   conde
   | math/eq(n, 0) == true
     member_op(op, [#'add, #'sub, #'bor, #'bxor, #'shl, #'shr], t)
@@ -135,7 +135,7 @@ relation lit_ident(op, n, t):
     math/eq(n, 4294967295) == false
     t == false
 
-relation left_ident(op, a, out):
+func left_ident(op, a, out):
   conde
   | fresh (n):
       [#'lit, n] == a
@@ -158,7 +158,7 @@ relation left_ident(op, a, out):
   | nonlit(a)
     out == #'none
 
-relation member_op(op, ops, t):
+func member_op(op, ops, t):
   conde
   | ops == []
     t == false
@@ -171,13 +171,13 @@ relation member_op(op, ops, t):
         member_op(op, rest, t)
 
 // op and h are different operator names (every pair listed by the operators there are).
-relation not_op(op, h):
+func not_op(op, h):
   fresh (i, j):
     op_index(op, i)
     op_index(h, j)
     math/eq(i, j) == false
 
-relation op_index(op, i):
+func op_index(op, i):
   conde
   | op == #'add
     i == 1
@@ -204,7 +204,7 @@ relation op_index(op, i):
   | op == #'shr
     i == 12
 
-relation opt_e(e, out):
+func opt_e(e, out):
   conde
   | fresh (n):
       [#'lit, n] == e
@@ -225,7 +225,7 @@ relation opt_e(e, out):
       opt_e(b, ob)
       opt_bin(op, oa, ob, out)
 
-relation opt_bin(op, a, b, out):
+func opt_bin(op, a, b, out):
   conde
   | fresh (x, y, f):
       [#'lit, x] == a
@@ -244,7 +244,7 @@ relation opt_bin(op, a, b, out):
       nonlit(b)
       after_fold(op, a, b, out)
 
-relation after_fold(op, a, b, out):
+func after_fold(op, a, b, out):
   fresh (i):
     ident(op, a, b, i)
     conde
@@ -256,7 +256,7 @@ relation after_fold(op, a, b, out):
     | i == #'none
       out == [#'bin, op, a, b]
 
-relation opt_s(s, out):
+func opt_s(s, out):
   conde
   | fresh (x, e, oe):
       [#'assign, x, e] == s
@@ -287,7 +287,7 @@ relation opt_s(s, out):
       opt_e(e, oe)
       out == [#'ret, oe]
 
-relation opt_ss(ss, out):
+func opt_ss(ss, out):
   conde
   | ss == []
     out == []
@@ -297,7 +297,7 @@ relation opt_ss(ss, out):
       opt_ss(rest, orest)
       out == [os, & orest]
 
-relation optimize(f, out):
+func optimize(f, out):
   fresh (name, ret, params, locals, body, ob):
     [#'func, name, ret, params, locals, body] == f
     opt_ss(body, ob)

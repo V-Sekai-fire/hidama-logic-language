@@ -1,29 +1,29 @@
 // Interleaving: relation calls are delayed, so two choices alternate their answers (microKanren's mplus).
-relation low(x):
+func low(x):
   any
-  | x =~ 1
+  | x == 1
   | low2(x)
 
-relation low2(x):
+func low2(x):
   any
-  | x =~ 2
+  | x == 2
   | low3(x)
 
-relation low3(x):
-  x =~ 3
+func low3(x):
+  x == 3
 
-relation high(x):
+func high(x):
   any
-  | x =~ 10
+  | x == 10
   | high2(x)
 
-relation high2(x):
+func high2(x):
   any
-  | x =~ 20
+  | x == 20
   | high3(x)
 
-relation high3(x):
-  x =~ 30
+func high3(x):
+  x == 30
 
 solve (q):
   any

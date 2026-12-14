@@ -2,16 +2,16 @@
 // call key now carries a boxed int term; the heap_words difference from term_key.gdrel at the same three
 // answers is the boxed cost of one scalar key argument (double precision: an int term is a tag word and two
 // payload words). Unboxing would replace that with the two inline words, so the difference bounds the saving.
-relation edge(x, y):
+func edge(x, y):
   any
-  | x =~ #'a
-    y =~ #'b
-  | x =~ #'b
-    y =~ #'c
-  | x =~ #'c
-    y =~ #'a
+  | x == #'a
+    y == #'b
+  | x == #'b
+    y == #'c
+  | x == #'c
+    y == #'a
 
-relation path(t, x, y):
+func path(t, x, y):
   any
   | edge(x, y)
   | given (z):

@@ -2,16 +2,16 @@
 // term arguments (the symbols). The companion scalar_key.gdrel threads one int argument through the same
 // search; the heap difference between the two is what carrying that int through the table costs, and so the
 // ceiling on what holding it unboxed could save (notes/type-system.md).
-relation edge(x, y):
+func edge(x, y):
   any
-  | x =~ #'a
-    y =~ #'b
-  | x =~ #'b
-    y =~ #'c
-  | x =~ #'c
-    y =~ #'a
+  | x == #'a
+    y == #'b
+  | x == #'b
+    y == #'c
+  | x == #'c
+    y == #'a
 
-relation path(x, y):
+func path(x, y):
   any
   | edge(x, y)
   | given (z):

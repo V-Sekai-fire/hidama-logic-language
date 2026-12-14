@@ -795,7 +795,7 @@ struct Translator {
 		const bool keyword = word(it, 0, "flow/branch") || word(it, 0, "flow/while") || word(it, 0, "flow/switch");
 		if (!keyword) {
 			for (size_t k = 1; k + 1 < it.size(); k++) {
-				if (it[k]->k == Node::OP && it[k]->t == "=~") {
+				if (it[k]->k == Node::OP && (it[k]->t == "=~" || it[k]->t == "==")) {
 					String a = expr(it, 0, k), b = expr(it, k + 1, it.size());
 					int eq = graph_builder->node(graph_builder->decl("type/match",
 														 ours + ",\"inputValueSockets\":{\"a\":{\"type\":3},\"b\":{\"type\":3}},"
@@ -879,7 +879,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a =~ b, any, given, let, sequence, branch, log(...), name(...), v := e, delay seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a == b, any, given, let, sequence, branch, log(...), name(...), v := e, delay seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
@@ -1035,7 +1035,7 @@ struct Translator {
 		}
 		int eq = -1;
 		for (int i = 0; i < (int)p_g->kids.size(); i++) {
-			if (p_g->kids[i]->k == Node::OP && p_g->kids[i]->t == "=~") {
+			if (p_g->kids[i]->k == Node::OP && (p_g->kids[i]->t == "=~" || p_g->kids[i]->t == "==")) {
 				eq = i;
 			}
 		}
@@ -1125,7 +1125,7 @@ struct Translator {
 			if (it[0]->k == Node::ID && it[0]->t == "tabled") {
 				fail(it[0]->line, it[0]->col, "every relation is tabled; write relation, not tabled relation");
 			}
-			if (k < it.size() && it[k]->k == Node::ID && it[k]->t == "relation" && !tabled) {
+			if (k < it.size() && it[k]->k == Node::ID && (it[k]->t == "relation" || it[k]->t == "func") && !tabled) {
 				if (it.size() != k + 4 || it[k + 1]->k != Node::ID || it[k + 2]->k != Node::PARENS ||
 						it[k + 3]->k != Node::BLOCK) {
 					fail(g->line, g->col, "relation name(params): goals");
@@ -1178,7 +1178,7 @@ struct Translator {
 			auto &it = g->kids;
 			size_t k = 0;
 			const P &head = it[k];
-			if (head->k == Node::ID && head->t == "relation") {
+			if (head->k == Node::ID && (head->t == "relation" || head->t == "func")) {
 				const RelInfo &ri = rels[it[k + 1]->t];
 				GraphB &gb = all;
 				begin_scope();
@@ -2079,12 +2079,10 @@ int main(int p_argc, char **p_argv) {
 	// surface it uses, while the two coexist during the migration off shrubbery.
 	const String src(bytes.ptr(), (int)bytes.size());
 	bool gd_surface = false;
-	for (int c = 0; c < src.length(); c++) {
-		if (c == 0 || src[c - 1] == '\n') {
-			if (src.matches_at(c, "func ") || src.matches_at(c, "func\t")) {
-				gd_surface = true;
-				break;
-			}
+	for (int c = 0; c + 1 < src.length(); c++) {
+		if (src[c] == '\n' && src[c + 1] == '\t') { // tab indentation is the GDScript-nesting surface; shrubbery uses spaces
+			gd_surface = true;
+			break;
 		}
 	}
 	bool ok = gd_surface ? gd_to_json(src, json, error, bake ? &baked : nullptr)

@@ -1,12 +1,12 @@
 // Two recursive relations: tabled, each has one answer, so run 4 ends after 5 and 6.
-relation fives(x):
+func fives(x):
   any
-  | x =~ 5
+  | x == 5
   | fives(x)
 
-relation sixes(x):
+func sixes(x):
   any
-  | x =~ 6
+  | x == 6
   | sixes(x)
 
 solve 4 (q):

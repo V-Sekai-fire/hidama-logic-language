@@ -11,7 +11,7 @@
 // Flows are continuations: a chain runs until a node has no next one (a loop body then returns to its while); a
 // branch's arms meet at the first node they share, where the code after the branch begins.
 
-relation g_src(src, e):
+func g_src(src, e):
   conde
   | fresh (m):
       [#'node, m] == src
@@ -24,7 +24,7 @@ relation g_src(src, e):
       [#'bool, b] == e
 
 // A value node: a variable read ([#'tvar, x] for a temporary), or a math operation and its operands.
-relation g_expr(n, e):
+func g_expr(n, e):
   fresh (op, cfg, vals, out, tr, fa, body, done):
     node(n, op, cfg, vals, out, tr, fa, body, done)
     conde
@@ -49,7 +49,7 @@ relation g_expr(n, e):
         [#'call, name, [a]] == e
 
 // The node after n in its chain: out, a while's completed, or a branch's join.
-relation g_succ(n, m):
+func g_succ(n, m):
   fresh (op, cfg, vals, out, tr, fa, body, done):
     node(n, op, cfg, vals, out, tr, fa, body, done)
     conde
@@ -67,7 +67,7 @@ relation g_succ(n, m):
       m == out
 
 // The nodes of a chain from n, in order.
-relation g_walk(n, ns):
+func g_walk(n, ns):
   conde
   | n == -1
     ns == []
@@ -77,7 +77,7 @@ relation g_walk(n, ns):
       g_succ(n, m)
       g_walk(m, rest)
 
-relation member_n(x, l, b):
+func member_n(x, l, b):
   conde
   | l == []
     b == false
@@ -90,7 +90,7 @@ relation member_n(x, l, b):
         member_n(x, t, b)
 
 // The first node of l that ts holds, or -1.
-relation first_in(l, ts, j):
+func first_in(l, ts, j):
   conde
   | l == []
     j == -1
@@ -103,14 +103,14 @@ relation first_in(l, ts, j):
       | b == false
         first_in(t, ts, j)
 
-relation g_join(tr, fa, j):
+func g_join(tr, fa, j):
   fresh (ts, fs):
     g_walk(tr, ts)
     g_walk(fa, fs)
     first_in(fs, ts, j)
 
 // The statements from n up to (not including) stop, raw: a write of a temporary is [#'settemp, x, e].
-relation g_chain(n, stop, ss):
+func g_chain(n, stop, ss):
   conde
   | n == -1
     ss == []
@@ -124,7 +124,7 @@ relation g_chain(n, stop, ss):
       g_node(op, cfg, vals, out, tr, fa, body, done, stop, ss)
 
 // A variable/set's value: a pointer read gives [#'pget, x, buf, index], anything else [#'set, x, e].
-relation g_set(x, src, s):
+func g_set(x, src, s):
   conde
   | fresh (m, op, cfg, vals, out, tr, fa, body, done, buf, si, i):
       [#'node, m] == src
@@ -138,7 +138,7 @@ relation g_set(x, src, s):
       g_src(src, e)
       [#'set, x, e] == s
 
-relation g_node(op, cfg, vals, out, tr, fa, body, done, stop, ss):
+func g_node(op, cfg, vals, out, tr, fa, body, done, stop, ss):
   conde
   | [#'event, #'onStart] == op
     g_chain(out, stop, ss)
@@ -191,7 +191,7 @@ relation g_node(op, cfg, vals, out, tr, fa, body, done, stop, ss):
       g_chain(j, stop, rest)
 
 // A temporary's write folded into the read or write right after it that indexes by it.
-relation g_fold(in, out):
+func g_fold(in, out):
   conde
   | in == []
     out == []
@@ -215,13 +215,13 @@ relation g_fold(in, out):
       | [#'return, a] == s
       g_fold(rest, o2)
 
-relation g_block(n, stop, b):
+func g_block(n, stop, b):
   fresh (raw):
     g_chain(n, stop, raw)
     g_fold(raw, b)
 
 // The gdrel term of the program the facts describe.
-relation g_read(b):
+func g_read(b):
   fresh (header, vars, start, body):
     program(header, vars, start)
     g_block(start, -1, body)

@@ -72,15 +72,15 @@ def ind (n : Nat) (l : String) : String := String.ofList (List.replicate n ' ') 
 
 def unindent (l : String) : String := String.ofList (l.toList.dropWhile (· == ' '))
 
-/-- Unification and choice, no relations: `size` goals over the query and three fresh variables. -/
+/-- Unification and choice, no relations: `size` goals over the query and three given variables. -/
 def genUnify (size : Nat) : G (List String) := do
   let vars := #["q", "r", "a", "b", "c"]
   let goals ← times size fun _ => do
     if ← chance 30 then
       let l ← term vars 2; let r ← term vars 2; let l2 ← term vars 2; let r2 ← term vars 2
-      return [ind 4 "conde", ind 4 s!"| {l} == {r}", ind 4 s!"| {l2} == {r2}"]
+      return [ind 4 "any", ind 4 s!"| {l} == {r}", ind 4 s!"| {l2} == {r2}"]
     else return [ind 4 s!"{← term vars 2} == {← term vars 2}"]
-  return ["run 0 (q, r):", ind 2 "fresh (a, b, c):"] ++ goals.flatten
+  return ["solve 0 (q, r):", ind 2 "given (a, b, c):"] ++ goals.flatten
 
 def listLit (n : Nat) : G String := do
   let xs ← times n fun _ => atom #[]
@@ -89,9 +89,9 @@ def listLit (n : Nat) : G String := do
 /-- appendo and membero over lists of `size` items, queried in one of five modes. -/
 def genLists (size : Nat) : G (List String) := do
   let rels := [
-    "relation appendo(l, s, out):", "  conde", "  | l == []", "    s == out", "  | fresh (a, d, res):",
+    "func appendo(l, s, out):", "  any", "  | l == []", "    s == out", "  | given (a, d, res):",
     "      [a, & d] == l", "      pair(a, res) == out", "      appendo(d, s, res)", "",
-    "relation membero(x, l):", "  fresh (a, d):", "    [a, & d] == l", "    conde", "    | x == a",
+    "func membero(x, l):", "  given (a, d):", "    [a, & d] == l", "    any", "    | x == a",
     "    | membero(x, d)", ""]
   let l ← listLit size
   let k ← below (size + 1)
@@ -101,21 +101,21 @@ def genLists (size : Nat) : G (List String) := do
     | 0 => pure [ind 2 s!"appendo(x, y, {l})"]
     | 1 => pure [ind 2 s!"appendo({l1}, {l2}, x)"]
     | 2 => pure [ind 2 s!"membero(x, {l})"]
-    | 3 => pure [ind 2 "fresh (z):", ind 4 s!"appendo(x, z, {l})", ind 4 "membero(y, z)"]
+    | 3 => pure [ind 2 "given (z):", ind 4 s!"appendo(x, z, {l})", ind 4 "membero(y, z)"]
     | _ => pure [ind 2 s!"appendo(x, [y], {l})"]
-  return rels ++ ["run 0 (x, y):"] ++ query
+  return rels ++ ["solve 0 (x, y):"] ++ query
 
 /-- Left-recursive reachability over a random graph of `size` nodes, two edges each: tabling's fixpoint. -/
 def genGraph (size : Nat) : G (List String) := do
   let edges ← times size fun i => times 2 fun _ => do return (i, ← below size)
   let facts := edges.flatten.map fun (i, j) => [ind 2 s!"| x == {i}", ind 4 s!"y == {j}"]
-  let rels := ["relation edge(x, y):", "  conde"] ++ facts.flatten ++ ["",
-    "relation path(x, y):", "  conde", "  | edge(x, y)", "  | fresh (z):", "      path(x, z)", "      edge(z, y)", ""]
+  let rels := ["func edge(x, y):", "  any"] ++ facts.flatten ++ ["",
+    "func path(x, y):", "  any", "  | edge(x, y)", "  | given (z):", "      path(x, z)", "      edge(z, y)", ""]
   let query ← match ← below 3 with
     | 0 => pure [ind 2 s!"path({← below size}, x)"]
     | 1 => pure [ind 2 s!"path(x, {← below size})"]
     | _ => pure [ind 2 "path(x, y)"]
-  return rels ++ ["run 0 (x, y):"] ++ query
+  return rels ++ ["solve 0 (x, y):"] ++ query
 
 /-- A count-down of `size` steps that folds integer and float arithmetic into its answer. -/
 def genArith (size : Nat) : G (List String) := do
@@ -124,12 +124,12 @@ def genArith (size : Nat) : G (List String) := do
   let c ← pick #["3", "5", "1"]
   let f1 ← pick #["1.5", "0.5", "2.0", "1.0"]
   let f2 ← pick #["0.25", "1.0", "0.0"]
-  return ["relation count(n, acc, f, out):", "  conde", "  | n == 0", "    out == [acc, f]",
-    "  | fresh (m, a2, f2, c):", "      c == lt(0, n)", "      c == true", "      m == sub(n, 1)",
+  return ["func count(n, acc, f, out):", "  any", "  | n == 0", "    out == [acc, f]",
+    "  | given (m, a2, f2, c):", "      c == lt(0, n)", "      c == true", "      m == sub(n, 1)",
     s!"      a2 == sub(add(mul(acc, {a}), rem(n, {b})), div(n, {c}))", s!"      f2 == sub(mul(f, {f1}), {f2})", "      count(m, a2, f2, out)", "",
-    "run 0 (q):", ind 2 s!"count({size}, {← below 4}, {← pick #["0.5", "1.0", "0.0"]}, q)"]
+    "solve 0 (q):", ind 2 s!"count({size}, {← below 4}, {← pick #["0.5", "1.0", "0.0"]}, q)"]
 
-/-- Random relations: recursion, choice, fresh variables, arithmetic and comparison, nested `size` deep. -/
+/-- Random relations: recursion, choice, given variables, arithmetic and comparison, nested `size` deep. -/
 def mixedGoal (rels : Array (String × Nat)) : Nat → Nat → Array String → G (List String)
   | 0, i, scope => leaf rels i scope
   | d + 1, i, scope => do
@@ -141,11 +141,11 @@ def mixedGoal (rels : Array (String × Nat)) : Nat → Nat → Array String → 
         return match first with
           | f :: fs => [ind i ("| " ++ unindent f)] ++ fs ++ rest
           | [] => []
-      return [ind i "conde"] ++ alts.flatten
+      return [ind i "any"] ++ alts.flatten
     else if c < 35 then
       let v := s!"v{i}{d}"
       let body ← mixedGoal rels d (i + 2) (scope.push v)
-      return [ind i s!"fresh ({v}):"] ++ body
+      return [ind i s!"given ({v}):"] ++ body
     else leaf rels i scope
 where
   leaf (rels : Array (String × Nat)) (i : Nat) (scope : Array String) : G (List String) := do
@@ -171,9 +171,9 @@ def genMixed (size : Nat) : G (List String) := do
       return match g with
         | f :: fs => [ind 2 ("| " ++ unindent f)] ++ fs
         | [] => []
-    return [s!"relation {nm}({", ".intercalate ps.toList}):", "  conde"] ++ alts.flatten ++ [""]
+    return [s!"func {nm}({", ".intercalate ps.toList}):", "  any"] ++ alts.flatten ++ [""]
   let q ← mixedGoal rels size 2 #["q", "r"]
-  return defs.flatten ++ [s!"run {(← below 6) + 1} (q, r):"] ++ q
+  return defs.flatten ++ [s!"solve {(← below 6) + 1} (q, r):"] ++ q
 
 def program (fam : Family) (size seed : Nat) : String :=
   let g := match fam with

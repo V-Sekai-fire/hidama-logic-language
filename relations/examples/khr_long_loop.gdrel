@@ -6,7 +6,7 @@ on start:
   var j = 0
   var total = 0
   given (k):
-    k =~ 7
+    k == 7
     while lt(i, 4):
       j := 0
       while lt(j, 50000):

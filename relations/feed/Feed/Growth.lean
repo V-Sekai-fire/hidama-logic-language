@@ -25,26 +25,26 @@ def runSizes : IO (List Nat) := do
 
 /-- The planted defect: one item a call, down a list. -/
 def planted : String := "
-relation lex_list(cs, s, s2, evs):
+func lex_list(cs, s, s2, evs):
   any
-  | cs =~ []
-    s2 =~ s
-    evs =~ []
+  | cs == []
+    s2 == s
+    evs == []
   | given (c, r, s1, ev, more):
-      [c, & r] =~ cs
+      [c, & r] == cs
       lex_feed(c, s, s1, ev)
-      evs =~ [ev, & more]
+      evs == [ev, & more]
       lex_list(r, s1, s2, more)
 
-relation group_list(ts, st, st2, evs):
+func group_list(ts, st, st2, evs):
   any
-  | ts =~ []
-    st2 =~ st
-    evs =~ []
+  | ts == []
+    st2 == st
+    evs == []
   | given (t, r, s1, ev, more):
-      [t, & r] =~ ts
+      [t, & r] == ts
       group_feed(t, st, s1, ev)
-      evs =~ [ev, & more]
+      evs == [ev, & more]
       group_list(r, s1, st2, more)
 "
 
@@ -95,7 +95,7 @@ def gen (level : String) (seed n : Nat) : String := Id.run do
       let (s1, k) := pick s #["1", "2", "3", "4"]
       let k := k.toNat!
       s := s1
-      out := out ++ "relation r(a, b):\n"
+      out := out ++ "func r(a, b):\n"
       for i in [0:k] do
         out := out ++ String.join (List.replicate (i + 1) "  ") ++ "fresh (x):\n"
       out := out ++ String.join (List.replicate (k + 1) "  ") ++ "x == a\n"
