@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-// Default-deny purity. A relation may reach only the operations std/interactivity.vsrel declares pure (its
+// Default-deny purity. A relation may reach only the operations std/interactivity.gdrel declares pure (its
 // `operation` lines, from the same std_interactivity.inc the reader embeds) plus the relational primitives the
 // frozen core lowers goals to and pure control flow. Anything else -- a write, a read of mutable state, a sent
 // event, an animation, a delay, or any new or renamed operation -- is barred without being named, so the gap
@@ -38,7 +38,7 @@ static bool relation_allows(const std::string &p_op) {
 			"type/match", "match/fresh", "type/tuple", "event/apply", "event/receive",
 			"flow/case", "flow/branch", "flow/switch", "flow/while", "flow/sequence"
 		};
-		const std::string std_src(reinterpret_cast<const char *>(interactivity_vsrel), interactivity_vsrel_len);
+		const std::string std_src(reinterpret_cast<const char *>(interactivity_gdrel), interactivity_gdrel_len);
 		for (size_t i = 0; i < std_src.size();) {
 			size_t e = std_src.find('\n', i);
 			if (e == std::string::npos) {

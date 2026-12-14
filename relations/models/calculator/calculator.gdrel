@@ -1,4 +1,4 @@
-// Calculator.gltf's KHR_interactivity graph, converted by tools/gltf_to_vsrel.py.
+// Calculator.gltf's KHR_interactivity graph, converted by tools/gltf_to_gdrel.py.
 let n0 = node_4_error
 let n1 = node_4_acc
 let n2 = node_4_entry

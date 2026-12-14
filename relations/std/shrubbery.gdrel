@@ -1,5 +1,5 @@
-// Shrubbery notation in vsrel: lex_feed reads a source's characters into its tokens as compiler/vsrel.cpp's lexer
-// reads them (vsrel_to_json --tokens prints those), and group_feed groups the tokens into the shrubbery tree
+// Shrubbery notation in gdrel: lex_feed reads a source's characters into its tokens as compiler/gdrel.cpp's lexer
+// reads them (gdrel_to_json --tokens prints those), and group_feed groups the tokens into the shrubbery tree
 // (--shrubbery). A token is [kind, characters, line, column, first on its line], kind one of #'id, #'num, #'str,
 // #'op, #'open, #'close, #'comma, #'colon, #'bar and #'end. Each relation gives one answer: every choice is between
 // cases that exclude each other. A tab, an unterminated string or a character no token starts with gives none.
@@ -408,7 +408,7 @@ relation lex_end(s, ev):
 // pieces and carry the stack from one run to the next (the runtime tables every call: a relation that carried the
 // rest of the tokens would copy it at each). Each token gives a list of events: [tag] opens a node, [kind,
 // characters] is a leaf (kind #'id, #'num, #'str or #'op), [] closes the last node opened. In order they are the tree
-// vsrel_to_json --shrubbery prints: (multi group ...) (open before the first token), a group (group item ...), an item a leaf, (parens group ...),
+// gdrel_to_json --shrubbery prints: (multi group ...) (open before the first token), a group (group item ...), an item a leaf, (parens group ...),
 // (brackets group ...), (braces group ...), (block group ...) or (alts block ...).
 //
 // The stack's frames, innermost first:

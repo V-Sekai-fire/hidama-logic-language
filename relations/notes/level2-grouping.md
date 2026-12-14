@@ -1,7 +1,7 @@
 # Parked: the grouping families at level 2
 
-Status: parked (operator, 2026-12-13). Level 2 of the growth frontier (`vsrel_feed growth` with
-`VSREL_GROWTH_SIZES=512,1024,2048,4096`) is 32/64 on main: the four lex families complete 4,096 items, the four
+Status: parked (operator, 2026-12-13). Level 2 of the growth frontier (`gdrel_feed growth` with
+`GDREL_GROWTH_SIZES=512,1024,2048,4096`) is 32/64 on main: the four lex families complete 4,096 items, the four
 grouping families (`flat`, `nested`, `blocks`, `alts`) do not. Rounds 5 to 8 in CHANGELOG.md hold the runs.
 
 ## What was measured
@@ -47,5 +47,5 @@ Reclaim what the search no longer reaches.
 
 ## Resume condition
 
-Resumes when the operator unparks it, or when a vsrel program stops with `!memory` at a size its driver cannot cut
+Resumes when the operator unparks it, or when a gdrel program stops with `!memory` at a size its driver cannot cut
 into pieces. Keys as ids come first (the cheaper player); the collector follows if they fall short.

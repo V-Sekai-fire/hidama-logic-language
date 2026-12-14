@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """diagrams_page.py <dir> <sources> [<models>]: write <dir>/index.html, the page that shows every .lot that
-vsrel_diagrams --all drew, each below the .vsrel program it was drawn from (<sources>/<name>.vsrel, or
-<models>/*/<name>.vsrel; copied into <dir>).
+gdrel_diagrams --all drew, each below the .gdrel program it was drawn from (<sources>/<name>.gdrel, or
+<models>/*/<name>.gdrel; copied into <dir>).
 
 Each diagram is a figure: the program's source; the diagram, its .lot in lotzoom.js (copied into <dir>): Deep
 Zoom's controls from OpenSeadragon (drag, pinch, double click, keyboard, zoom buttons; the mouse wheel scrolls the page) and ThorVG's webcanvas
@@ -9,7 +9,7 @@ Zoom's controls from OpenSeadragon (drag, pinch, double click, keyboard, zoom bu
 2.2.2), with a button that pauses, plays or replays it, and its
 last frame under reduced motion; then the same as text, for a reader who cannot see it: the run (the text alternative
 the .lot carries in meta.d: its final variables and glTF properties and its log) and the nodes (<dir>/<name>.nodes.json
-from vsrel_diagrams: each node's configuration, inputs and outputs, linked along the wires); and links to the .vsrel
+from gdrel_diagrams: each node's configuration, inputs and outputs, linked along the wires); and links to the .gdrel
 and the .lot (video/lottie+json). A program of a glTF model (<models>/<name>/) has no diagram: only its source, its run
 and its nodes.
 """
@@ -52,7 +52,7 @@ def node_list(index, listing):
 def figure(index, path, sources):
     data = json.loads(path.read_text(encoding="utf-8"))
     name = html.escape(path.name)
-    found = [folder / (path.stem + ".vsrel") for folder in sources]
+    found = [folder / (path.stem + ".gdrel") for folder in sources]
     program = next((p for p in found if p.is_file()), found[0])
     source_name = html.escape(program.name)
     source = html.escape(program.read_text(encoding="utf-8")) if program.is_file() else ""
@@ -92,7 +92,7 @@ def main():
     files = sorted(folder.glob("*.lot"))
     if not files:
         sys.exit(f"diagrams_page.py: no .lot files in {folder}")
-    title = "vsrel_diagrams: the portable KHR_interactivity graphs of relations/examples"
+    title = "gdrel_diagrams: the portable KHR_interactivity graphs of relations/examples"
     figures = "\n".join(figure(i, f, sources) for i, f in enumerate(files))
     shutil.copyfile(Path(__file__).with_name("lotzoom.js"), folder / "lotzoom.js")
     page = f"""<!doctype html>
@@ -113,7 +113,7 @@ a{{color:#256f25}}
 </style>
 <main>
 <h1>{title}</h1>
-<p>Each figure shows a vsrel program, its KHR_interactivity graph playing its run once as a diagram you can pause, zoom and pan, and that run and graph as text.</p>
+<p>Each figure shows a gdrel program, its KHR_interactivity graph playing its run once as a diagram you can pause, zoom and pan, and that run and graph as text.</p>
 {figures}
 </main>
 <script src="{OPENSEADRAGON}"></script>

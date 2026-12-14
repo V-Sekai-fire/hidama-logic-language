@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""same_behavior.py <vsrel_diagrams> <model.gltf> <program.vsrel> [count]: check that a vsrel program behaves as the
+"""same_behavior.py <gdrel_diagrams> <model.gltf> <program.gdrel> [count]: check that a gdrel program behaves as the
 KHR_interactivity graph a glTF model carries. Both runs start, then select the same random sequence of the model's
 selectable nodes (KHR_node_selectability), count sequences of 1 to 14 selections (default 100, seeded, so every run
-checks the same ones), each 0.02 to 1 s after the one before, so some come while an earlier selection's delays run. Each run ends with the glTF properties it wrote, which vsrel_diagrams lists in the drawing's
+checks the same ones), each 0.02 to 1 s after the one before, so some come while an earlier selection's delays run. Each run ends with the glTF properties it wrote, which gdrel_diagrams lists in the drawing's
 text alternative; the program reads the model's own properties (--model). The runs must end with the same values
 for every property the program writes, the model's graph leaving one alone counting as the model's own value; a
 program may do less than the model's graph, not something else. Exits 1 on the first sequence where they differ.
@@ -25,7 +25,7 @@ def written(tool, args):
 
 
 def model_value(document, path):
-    """A glTF property's value in the model, written as vsrel_diagrams writes values; the glTF default (a scale of
+    """A glTF property's value in the model, written as gdrel_diagrams writes values; the glTF default (a scale of
     ones, otherwise zeros) when the model leaves it out."""
     at = document
     for key in path.strip("/").split("/"):
@@ -45,7 +45,7 @@ def model_value(document, path):
 
 def main():
     if len(sys.argv) not in (4, 5):
-        sys.exit("usage: same_behavior.py <vsrel_diagrams> <model.gltf> <program.vsrel> [count]")
+        sys.exit("usage: same_behavior.py <gdrel_diagrams> <model.gltf> <program.gdrel> [count]")
     tool, model, program = sys.argv[1:4]
     count = int(sys.argv[4]) if len(sys.argv) == 5 else 100
     document = json.loads(Path(model).read_text(encoding="utf-8"))

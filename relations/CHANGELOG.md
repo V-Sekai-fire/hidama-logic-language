@@ -1,7 +1,7 @@
-# Changelog: the growth frontier of vsrel
+# Changelog: the growth frontier of gdrel
 
 Each round of frontier learning (the frontier-learning skill): what was tried, whether frontier success rose, and what
-was kept. The frontier is `vsrel_feed growth` (feed/Feed/Growth.lean): levels are input families of the shrubbery
+was kept. The frontier is `gdrel_feed growth` (feed/Feed/Growth.lean): levels are input families of the shrubbery
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
@@ -83,7 +83,7 @@ feed unchanged. The player, in the kernel (Search.lean):
 Results (native, this desk): `examples/khr_long_loop` (200,000 iterations, a logic variable bound before the loop)
 32,224 heap words, total 1,199,980 (4 × (3,846 × 78 + 7) by hand); main ran out of heap on it. A 256,000-iteration
 loop: 10,365 words where main ran out; 26 steps an iteration where main took 106. Every example and its `.expected`, and the FlatZinc problems, unchanged against main;
-`vsrel_feed cost` lex and group at levels 2, 4 and 8: the same steps and heap as main (they bail at their first
+`gdrel_feed cost` lex and group at levels 2, 4 and 8: the same steps and heap as main (they bail at their first
 tabled call), time 4-9% lower. Kept.
 
 Planted, both caught: a depth-first search that never collects (`VKR_PLANT_NO_GC`) runs out of heap on
@@ -120,14 +120,14 @@ lex's heap an item about 5% down with every check unchanged.
 
 Result: P1 and P3 kept, P2 not. Level 2: P3 32/64 (all four lex families 8/8 at 4,096; the grouping families 0/8,
 about twice the heap an item they need); level 1 64/64 for P1, P2 and P3 (P1's first level-1 run was spoiled by a
-cost command sharing its build directory's `feed/src.vsrel`; rerun clean). Every planted lane 0/8. Examples,
+cost command sharing its build directory's `feed/src.gdrel`; rerun clean). Every planted lane 0/8. Examples,
 FlatZinc, cycle_b and the MicroC check unchanged; garrison tools/aoi one case more complete (9 lines with incomplete
 runs, from 10). What grouping needs at 4,096: about half its heap a token; the rest of the constant is the arena
 (nothing reclaimed) and keys that grow with the input (#3).
 ## Round 7: level 2 (sizes 512 to 4,096), and ground terms shared; written before the frontier run
 
 Level 1 (sizes to 1,024) is mastered (round 6: 64/64). Level 2: the same levels, seeds, players and planted lanes at
-sizes 512, 1,024, 2,048 and 4,096 (`VSREL_GROWTH_SIZES`, new in `feed/Feed/Growth.lean`). Base: main (eb64116).
+sizes 512, 1,024, 2,048 and 4,096 (`GDREL_GROWTH_SIZES`, new in `feed/Feed/Growth.lean`). Base: main (eb64116).
 Kept when level 2's frontier success rises over the base, measured on this desk the same day, and level 1 stays 64/64.
 
 - **P1** a term with no variable anywhere in its structure is shared by `copy_term`, not copied (terms are not
@@ -179,10 +179,10 @@ forcing that node's left child, instead of allocating two new nodes and dropping
 cycle_b's heap). Cases: `mplus` over an `imm` (with its swap) or a `cons`, the same after a resumed wait
 (`fMPLUSB`), and `bind` over an `imm` or a `cons` (the `cons` node becomes the `mplus` of the head's goal stream and
 the rewritten `bind`). The master and wait copies keep allocating (they share children; the spike's open item).
-Order, stated: the change was found by measuring issue #38's own program (garrison's tools/braid/cycle_b.vsrel)
+Order, stated: the change was found by measuring issue #38's own program (garrison's tools/braid/cycle_b.gdrel)
 before this round was written; that measurement is reported below, not counted as the frontier.
 
-Success, fixed now, the same definition as rounds 2 to 4 (`vsrel_feed growth`, eight seeds a level, sizes 128 to
+Success, fixed now, the same definition as rounds 2 to 4 (`gdrel_feed growth`, eight seeds a level, sizes 128 to
 1024): every size gives the C++ reader's answer, and the step, heap and wall-time exponents are at most 1.2.
 Frontier success is the passing seeds of the 64. Base: main (77c0b75; its kernel is 5b6a4cc's), built with the same compilers on this desk
 and run now (the record's 32/64 is from another desk). Kept when the candidate's frontier success is higher than
@@ -203,7 +203,7 @@ to 33. What fills the heap now, measured on an aoi 3D case that still runs out: 
 interned terms, so tables hold terms without copying them.
 
 The same branch adds KHR's bitwise operations to the kernel's `arith` (`and`, `or`, `xor` on int and bool, `lsl`,
-`asr`; vkrc routes them; examples/khr_bitwise.vsrel against values computed in C), so a logical shift right can be
+`asr`; vkrc routes them; examples/khr_bitwise.gdrel against values computed in C), so a logical shift right can be
 written from them: `and(asr(x, s), xor(lsl(asr(2147483648, s), 1), 4294967295))`, equal to `x >> s` on 6.4 million
 cases and both int readings.
 

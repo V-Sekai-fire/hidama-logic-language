@@ -218,7 +218,7 @@ reference graph. The reference graphs are not yet defined.
 ## Appendix: Text Form (Informative)
 
 A program **MAY** be written as text in shrubbery notation (Racket Rhombus), one construct per
-interactivity node or group of nodes. Text files use the extension `.vsrel`; the media type, if
+interactivity node or group of nodes. Text files use the extension `.gdrel`; the media type, if
 registered, would be `text/vnd.vsekai.interactivity-relations`.
 
 ```

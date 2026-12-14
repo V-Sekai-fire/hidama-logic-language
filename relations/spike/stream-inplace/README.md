@@ -8,7 +8,7 @@ same answers in the same order, and can a check tell when that is unsafe?
 
 Measured on the native runtime (`kanren_search.cpp` at 19fc767, every
 `alloc_0` counted by its caller), V-Sekai-fire/garrison-sandbox-fire's
-`tools/braid/cycle_b.vsrel`, which runs out of the 24M-word heap at 89 of its 90
+`tools/braid/cycle_b.gdrel`, which runs out of the 24M-word heap at 89 of its 90
 answers:
 
 | Allocated by | Nodes | Share of the heap |

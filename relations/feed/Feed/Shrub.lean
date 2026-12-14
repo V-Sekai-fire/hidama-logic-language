@@ -4,7 +4,7 @@ import Feed.Run
 # Tokens and shrubbery trees from the feeds' events
 
 `lex_feed`'s events are `[start, line, col, bol]`, a character `[c]` and `[done, kind]`; the tokens print as
-`vsrel_to_json --tokens` does. `group_feed`'s are `[tag]` (open), `[]` (close) and a leaf `[kind, characters]`; the
+`gdrel_to_json --tokens` does. `group_feed`'s are `[tag]` (open), `[]` (close) and a leaf `[kind, characters]`; the
 tree prints as `--shrubbery` does, the document's node open from the start.
 -/
 namespace Feed
@@ -31,10 +31,10 @@ def tokensText (evs : Array Sx) : String := Id.run do
     | _ => pure ()
   return "(" ++ " ".intercalate toks.toList ++ ")"
 
-/-- `vsrel_to_json --tokens` output as `group_feed`'s items. -/
+/-- `gdrel_to_json --tokens` output as `group_feed`'s items. -/
 def tokenItems (tokens : String) : Array String :=
   match readSx tokens with
-  | .list ts => ts.map Sx.vsrel
+  | .list ts => ts.map Sx.gdrel
   | _ => #[]
 
 def quote (s : String) : String :=
@@ -67,8 +67,8 @@ def treeText (evs : Array Sx) : String := Id.run do
 def cppText (t : Tools) (flag src : String) : IO String := do
   let out := t.build ++ "/feed/cpp.sexp"
   IO.FS.createDirAll (t.build ++ "/feed")
-  let o ← run (t.build ++ "/vsrel_to_json") #[flag, src, out]
-  if o.exitCode != 0 then throw <| IO.userError s!"vsrel_to_json {flag}: {o.stderr}"
+  let o ← run (t.build ++ "/gdrel_to_json") #[flag, src, out]
+  if o.exitCode != 0 then throw <| IO.userError s!"gdrel_to_json {flag}: {o.stderr}"
   IO.FS.readFile out
 
 def lexSource (t : Tools) (src : String) (piece : Nat) : IO String := do

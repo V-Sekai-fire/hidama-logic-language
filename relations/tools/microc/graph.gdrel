@@ -1,5 +1,5 @@
-// The KHR_interactivity graph vsrel_to_json writes for an `on start:` block, read back into microc.vsrel's vsrel
-// term (the inverse of print_vsrel.vsrel through the compiler). The driver gives the graph as facts:
+// The KHR_interactivity graph gdrel_to_json writes for an `on start:` block, read back into microc.gdrel's gdrel
+// term (the inverse of print_gdrel.gdrel through the compiler). The driver gives the graph as facts:
 //
 //   node(n, op, cfg, vals, out, tr, fa, body, done)   one a node: op [category, name]; cfg [#'var, x] or
 //       [#'temp, x] (a variable named __ixN) for variable/get and set, [#'path, buf] or [#'return] for pointers,
@@ -220,7 +220,7 @@ relation g_block(n, stop, b):
     g_chain(n, stop, raw)
     g_fold(raw, b)
 
-// The vsrel term of the program the facts describe.
+// The gdrel term of the program the facts describe.
 relation g_read(b):
   fresh (header, vars, start, body):
     program(header, vars, start)

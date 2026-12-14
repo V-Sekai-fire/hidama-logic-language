@@ -1,6 +1,6 @@
 name: pages
 
-# Draws relations/examples with vsrel_diagrams --all (each baked from its .expected answers, which the drawn run must
+# Draws relations/examples with gdrel_diagrams --all (each baked from its .expected answers, which the drawn run must
 # log exactly), and each relations/models program with its glTF model; checks that each model's program behaves as the model's own graph; and writes the page that shows them, then
 # publishes them to GitHub Pages from main. A pull request builds and checks
 # them without publishing.
@@ -35,23 +35,23 @@ jobs:
 
       - name: Draw the examples and the models' programs, and the page
         run: |
-          g++ -std=c++17 -O2 -Wall -Irelations/compiler relations/tools/vsrel_diagrams.cpp -o vsrel_diagrams
+          g++ -std=c++17 -O2 -Wall -Irelations/compiler relations/tools/gdrel_diagrams.cpp -o gdrel_diagrams
           cd relations
-          ../vsrel_diagrams --all
+          ../gdrel_diagrams --all
           python3 tools/diagrams_page.py diagrams examples models
           # A model's program is shown as text only: its drawing is not published.
-          for program in models/*/*.vsrel; do
-            rm -f "diagrams/$(basename "$program" .vsrel).lot"
+          for program in models/*/*.gdrel; do
+            rm -f "diagrams/$(basename "$program" .gdrel).lot"
           done
 
       - name: Check that each model's program is its graph converted, and behaves as the model's own graph
         run: |
           cd relations
-          for program in models/*/*.vsrel; do
+          for program in models/*/*.gdrel; do
             for model in "$(dirname "$program")"/*.gltf; do
-              python3 tools/gltf_to_vsrel.py "$model" "$RUNNER_TEMP/converted.vsrel"
-              cmp "$RUNNER_TEMP/converted.vsrel" "$program"
-              python3 tools/same_behavior.py ../vsrel_diagrams "$model" "$program" 100
+              python3 tools/gltf_to_gdrel.py "$model" "$RUNNER_TEMP/converted.gdrel"
+              cmp "$RUNNER_TEMP/converted.gdrel" "$program"
+              python3 tools/same_behavior.py ../gdrel_diagrams "$model" "$program" 100
             done
           done
 

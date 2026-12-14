@@ -16,10 +16,10 @@ namespace Feed
 def limit : Float := 1.2
 def sizes : List Nat := [128, 256, 512, 1024]
 
-/-- The sizes of a run: `sizes`, or the comma-separated list in `VSREL_GROWTH_SIZES` (a frontier's next level, such as
+/-- The sizes of a run: `sizes`, or the comma-separated list in `GDREL_GROWTH_SIZES` (a frontier's next level, such as
     512,1024,2048,4096). -/
 def runSizes : IO (List Nat) := do
-  match ← IO.getEnv "VSREL_GROWTH_SIZES" with
+  match ← IO.getEnv "GDREL_GROWTH_SIZES" with
   | some s => pure ((s.splitOn ",").filterMap (·.trimAscii.toString.toNat?))
   | none => pure sizes
 
@@ -123,7 +123,7 @@ def slope (ns ys : List Float) : Float :=
 /-- One problem: (success, step exponent, heap exponent); a wrong or missing answer at any size fails it. -/
 def problem (t : Tools) (stage level : String) (list : Bool) (seed : Nat) : IO (Bool × Float × Float × Float) := do
   IO.FS.createDirAll (t.build ++ "/feed")
-  let src := t.build ++ "/feed/src.vsrel"
+  let src := t.build ++ "/feed/src.gdrel"
   let mut ns := #[]
   let mut steps := #[]
   let mut heaps := #[]
@@ -197,7 +197,7 @@ namespace Feed
 /-- Steps and heap words of the tree player at each size of one level and seed. -/
 def cost (t : Tools) (stage level : String) (seed : Nat) : IO Unit := do
   IO.FS.createDirAll (t.build ++ "/feed")
-  let src := t.build ++ "/feed/src.vsrel"
+  let src := t.build ++ "/feed/src.gdrel"
   for n in (← runSizes) do
     IO.FS.writeFile src (gen level seed n)
     let (items, start, rel) ←

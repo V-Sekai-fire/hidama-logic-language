@@ -1,12 +1,12 @@
-# vsrel and KHR_interactivity
+# gdrel and KHR_interactivity
 
-vsrel is six primitives with tabling; its standard library provides KHR_interactivity's operations
-(std/interactivity.vsrel declares the pure ones, and the words for the rest). This lists every operation of the KHR_interactivity specification
-(extensions/2.0/Khronos/KHR_interactivity/Specification.adoc) with how vsrel writes it. A pure operation is a call by
+gdrel is six primitives with tabling; its standard library provides KHR_interactivity's operations
+(std/interactivity.gdrel declares the pure ones, and the words for the rest). This lists every operation of the KHR_interactivity specification
+(extensions/2.0/Khronos/KHR_interactivity/Specification.adoc) with how gdrel writes it. A pure operation is a call by
 its own name, its inputs in the specification's order or by socket (`name(socket: e)`); a name two categories share
-(`eq`) is written in full (`math/eq`, `ref/eq`). There are no infix operators. 13 operations have no vsrel form yet.
+(`eq`) is written in full (`math/eq`, `ref/eq`). There are no infix operators. 13 operations have no gdrel form yet.
 
-vsrel's own forms, which are not operations: `var name = literal` declares a variable; `let name = e` names a node
+gdrel's own forms, which are not operations: `var name = literal` declares a variable; `let name = e` names a node
 that several sockets read; `ref "/nodes/5"`, `float3(-1.0, 1.0, 1.0)` and `-2` are inline values; `e.socket` reads
 one output of a multi-output operation.
 
@@ -44,7 +44,7 @@ value a var literal cannot write, so it stays a hint on a parameter. A var witho
 type from the literal (`var n = 0` is an `int`, `var x = 1.5` a `float`, `var b = true` a `bool`).
 
 
-| Operation | vsrel |
+| Operation | gdrel |
 |---|---|
 | `math/E` | `E()` |
 | `math/Pi` | `Pi()` |
@@ -117,7 +117,7 @@ type from the literal (`var n = 0` is an `int`, `var x = 1.5` a `float`, `var b 
 | `math/quatToAxisAngle` | `quatToAxisAngle(a)` with `.socket` for each output |
 | `math/quatFromDirections` | `quatFromDirections(a, b)` |
 | `math/quatFromUpForward` | `quatFromUpForward(up, forward)` |
-| `math/quatFromAngles` | none: its `order` configuration has no vsrel form |
+| `math/quatFromAngles` | none: its `order` configuration has no gdrel form |
 | `math/quatSlerp` | `quatSlerp(a, b, c)` |
 | `math/combine2` | `combine2(a, b)` |
 | `math/combine3` | `combine3(a, b, c)` |

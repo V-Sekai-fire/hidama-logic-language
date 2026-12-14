@@ -45,15 +45,15 @@ def statField (err field : String) : Nat :=
 def run (cmd : String) (args : Array String) : IO IO.Process.Output :=
   IO.Process.output { cmd, args }
 
-/-- One run of `goal` (a vsrel goal binding `q`) after the library: its first answer line, steps, heap and the
+/-- One run of `goal` (a gdrel goal binding `q`) after the library: its first answer line, steps, heap and the
     runtime's wall time in microseconds. -/
 def runGoal (t : Tools) (extra goal : String) : IO (String × Nat × Nat × Nat) := do
   let dir := t.build ++ "/feed"
   IO.FS.createDirAll dir
   let base := dir ++ "/p"
-  IO.FS.writeFile (base ++ ".vsrel") (t.lib ++ extra ++ "\nsolve 1 (q):\n" ++ goal)
-  let c1 ← run (t.build ++ "/vsrel_to_json") #[base ++ ".vsrel", base ++ ".json"]
-  if c1.exitCode != 0 then throw <| IO.userError s!"vsrel_to_json: {c1.stderr}"
+  IO.FS.writeFile (base ++ ".gdrel") (t.lib ++ extra ++ "\nsolve 1 (q):\n" ++ goal)
+  let c1 ← run (t.build ++ "/gdrel_to_json") #[base ++ ".gdrel", base ++ ".json"]
+  if c1.exitCode != 0 then throw <| IO.userError s!"gdrel_to_json: {c1.stderr}"
   let c2 ← run (t.build ++ "/vkrc") #[base ++ ".json", base ++ ".vkr"]
   if c2.exitCode != 0 then throw <| IO.userError s!"vkrc: {c2.stderr}"
   let t0 ← IO.monoNanosNow
@@ -74,7 +74,7 @@ def feed (t : Tools) (rel : String) (items : Array String) (state : String) (pie
     let (line, _, _, _) ← runGoal t "" goal
     match readSx line with
     | .list #[st, evs] =>
-      state := st.vsrel
+      state := st.gdrel
       events := events ++ flat evs (hi - lo)
     | _ => throw <| IO.userError s!"{rel}: items {lo}..{hi}: {if line.isEmpty then "no answer" else line}"
     lo := hi

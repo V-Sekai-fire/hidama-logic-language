@@ -1,4 +1,4 @@
-# A sound type system for vsrel's hints, and the unboxing it buys
+# A sound type system for gdrel's hints, and the unboxing it buys
 
 The type hints are optional today: a relation parameter, a `solve` query variable and a `var` may name a type
 (`notes/khr-coverage.md`), the type reuses KHR_interactivity's own, and its octet width follows the engine's

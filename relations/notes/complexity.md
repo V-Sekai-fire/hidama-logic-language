@@ -2,9 +2,9 @@
 
 Every cost in the pipeline, what it is today, and what replaces it. n is the input's size, T the tables of a run, A a
 table's answers, |k| a call key's words, v a term's distinct variables. *Measured* entries come from bpftrace
-(`profile:hz` samples and uprobe counts on the native runtime) or the growth frontier (`vsrel_feed growth`); *read*
+(`profile:hz` samples and uprobe counts on the native runtime) or the growth frontier (`gdrel_feed growth`); *read*
 entries come from the code. Replacements use no hashing (bit tests and `popcount` only), stay deterministic, and are
-written in Lean, C or vsrel.
+written in Lean, C or gdrel.
 
 | # | where | today | replacement | target |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@ written in Lean, C or vsrel.
 | 14 | compiler `--shrubbery`, `--sexp` printing | O(n·depth) (read) | one output buffer, appended in order | O(n) |
 | 15 | vkrc `fold` | O(n log n) (read) | catenable lists (Okasaki's thesis, §7.2.1) or difference lists | O(n) |
 | 16 | vkrc JSON field lookup | O(keys) (read) | sorted keys, binary search | O(log keys) |
-| 17 | std/shrubbery.vsrel's lexer | a list down the characters: O(n²) heap and steps (measured: ×3.2 to ×4.3 a doubling) | `lex_feed`: a character at a time, a few numbers of state, fed as a balanced tree | O(n) steps and heap (measured: exponents 0.86 to 0.98) |
+| 17 | std/shrubbery.gdrel's lexer | a list down the characters: O(n²) heap and steps (measured: ×3.2 to ×4.3 a doubling) | `lex_feed`: a character at a time, a few numbers of state, fed as a balanced tree | O(n) steps and heap (measured: exponents 0.86 to 0.98) |
 | 18 | `lex_feed`, `group_feed` argument copying | O(n log n) tree copying; O(n·d) stack copying in grouping, d the nesting (read) | with #3, subtrees and frames are ids | O(n) |
 | 19 | relations/feed `balanced`, `flat` | O(n log n) (read) | build and flatten with an accumulator | O(n) |
 | 20 | relations/feed: the library compiled again every piece | O(n/P × \|library\|) (read) | compile once; the runtime gives the program its input as data, looked up through #1 | O(n + \|library\|) |

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// vsrel_interactivity.h - the compiler's part of the standard library: how vsrel writes KHR_interactivity's own
-// operations (std/interactivity.vsrel names them and declares their shapes). compiler/vsrel.cpp includes it after the
+// gdrel_interactivity.h - the compiler's part of the standard library: how gdrel writes KHR_interactivity's own
+// operations (std/interactivity.gdrel names them and declares their shapes). compiler/gdrel.cpp includes it after the
 // Translator, whose relational core is the six primitives with tabling; nothing here is about them.
 #pragma once
 
@@ -76,7 +76,7 @@ bool Translator::handler(const P &p_word, const char *p_op) {
 }
 
 void Translator::read_std() {
-	Reader reader(String((const char *)interactivity_vsrel, (int)interactivity_vsrel_len));
+	Reader reader(String((const char *)interactivity_gdrel, (int)interactivity_gdrel_len));
 	for (auto &g : reader.document()) {
 		auto &k = g->kids;
 		if ((k[0]->t == "statement" || k[0]->t == "prefix" || k[0]->t == "handler") && k.size() >= 3 && k[1]->k == Node::ID) {
@@ -114,7 +114,7 @@ void Translator::read_std() {
 			continue;
 		}
 		if (k.size() != 5 || k[0]->t != "operation" || k[2]->t != "/" || k[4]->k != Node::PARENS) {
-			fail(g->line, g->col, "std/interactivity.vsrel: operation category/name(socket, ...), literal type(n, ...), statement word op or prefix word op");
+			fail(g->line, g->col, "std/interactivity.gdrel: operation category/name(socket, ...), literal type(n, ...), statement word op or prefix word op");
 		}
 		LocalVector<String> sockets;
 		for (auto &socket : k[4]->kids) {
