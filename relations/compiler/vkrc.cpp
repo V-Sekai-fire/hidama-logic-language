@@ -9,6 +9,7 @@
 // is conjunction, flow/branch a disjunction on its condition, math/eq unification; relations are custom events of the graph,
 // reached through event/apply (configured with the relation's custom event), each call delayed as microKanren delays it.
 #include "../runtime/vkr.h"
+#include "std_interactivity.inc" // the pure-operation registry: the one source of truth for purity
 
 #include <algorithm>
 #include <array>
@@ -20,10 +21,40 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+// Default-deny purity. A relation may reach only the operations std/interactivity.vsrel declares pure (its
+// `operation` lines, from the same std_interactivity.inc the reader embeds) plus the relational primitives the
+// frozen core lowers goals to and pure control flow. Anything else -- a write, a read of mutable state, a sent
+// event, an animation, a delay, or any new or renamed operation -- is barred without being named, so the gap
+// that let event/send and pointer/set slip past a hand-kept list cannot reopen.
+static bool relation_allows(const std::string &p_op) {
+	static const std::set<std::string> allowed = [] {
+		std::set<std::string> a{
+			"type/match", "match/fresh", "type/tuple", "event/apply", "event/receive",
+			"flow/case", "flow/branch", "flow/switch", "flow/while", "flow/sequence"
+		};
+		const std::string std_src(reinterpret_cast<const char *>(interactivity_vsrel), interactivity_vsrel_len);
+		for (size_t i = 0; i < std_src.size();) {
+			size_t e = std_src.find('\n', i);
+			if (e == std::string::npos) {
+				e = std_src.size();
+			}
+			if (std_src.compare(i, 10, "operation ") == 0) {
+				const size_t b = i + 10;
+				const size_t end = std_src.find_first_of(" (", b);
+				a.insert(std_src.substr(b, (end == std::string::npos ? e : end) - b));
+			}
+			i = e + 1;
+		}
+		return a;
+	}();
+	return allowed.count(p_op) != 0;
+}
 
 // ---- a small JSON reader ----
 struct J {
@@ -938,7 +969,12 @@ struct Compiler {
 			if (op == "match/fresh") {
 				fixed[n] = { slots++ };
 			}
-			if (r_effect.empty() && (op == "debug/log" || op == "variable/set")) {
+			// Default-deny: a relation may reach only a pure operation or a relational primitive (relation_allows,
+			// from the std registry). Then tabling (memoise and re-derive) is sound -- a reused answer
+			// re-establishes only its argument bindings, never re-running the body -- and the run stays
+			// deterministic (FlowRV == native), since no observable depends on the search schedule. An effect, a
+			// read of mutable state, a sent event, an animation, a delay or an unknown operation is barred.
+			if (r_effect.empty() && !relation_allows(op)) {
 				r_effect = op;
 			}
 		}
@@ -1067,7 +1103,7 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 			// A reused answer carries its arguments' bindings only, so a tabled relation must not log or set.
 			if (!effect.empty()) {
 				fail("relation event " + std::to_string(c.rel_event[r]) + " reaches " + effect +
-						"; a relation must be pure, since every relation is tabled");
+						"; a relation reaches no effect (no state change, output or event), since every relation is tabled and the run must be deterministic");
 			}
 			p.rels[r].params |= 0x80000000u;
 		}
