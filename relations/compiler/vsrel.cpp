@@ -1375,6 +1375,349 @@ struct Translator {
 #include "vsrel_interactivity.h"
 } // namespace
 
+// ---- GDScript-shaped surface front-end (--gd) ----
+// A reader for the GDScript subset surface (notes: spike/gdscript-surface/MAPPING.md): func headers, lambdas,
+// arrays, calls, with the six primitives as stored functions in vsrel's own names -- any (flow/case), given
+// (match/fresh), pair (type/tuple), type_match (type/match), and a relation call (event/apply). It produces the
+// SAME P-tree the shrubbery Reader does, so the Translator, the type enforcement and the kernel are unchanged.
+// Conjunction is an array of goals; `[...]` is a conjunction in goal position and a list in term position.
+namespace gd {
+struct GTok {
+	enum K { ID,
+		NUM,
+		LP,
+		RP,
+		LB,
+		RB,
+		COMMA,
+		COLON,
+		END } k;
+	String t;
+	int line, col;
+};
+struct GdReader {
+	LocalVector<GTok> ts;
+	int i = 0;
+	explicit GdReader(const String &p_s) { lex(p_s); }
+	void lex(const String &s) {
+		int line = 1, col = 1;
+		auto push = [&](GTok::K k, const String &t, int l, int c) { ts.push_back({ k, t, l, c }); };
+		for (int j = 0; j < s.length();) {
+			char c = s[j];
+			if (c == '\n') {
+				j++;
+				line++;
+				col = 1;
+				continue;
+			}
+			if (c == ' ' || c == '\t' || c == '\r') {
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '#') {
+				while (j < s.length() && s[j] != '\n') {
+					j++;
+				}
+				continue;
+			}
+			int l = line, cc = col;
+			if (c == '(') {
+				push(GTok::LP, "(", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == ')') {
+				push(GTok::RP, ")", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '[') {
+				push(GTok::LB, "[", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == ']') {
+				push(GTok::RB, "]", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == ',') {
+				push(GTok::COMMA, ",", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == ':') {
+				push(GTok::COLON, ":", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '-' || (c >= '0' && c <= '9')) {
+				int k = j + 1;
+				while (k < s.length() && ((s[k] >= '0' && s[k] <= '9') || s[k] == '.')) {
+					k++;
+				}
+				push(GTok::NUM, s.substr(j, k - j), l, cc);
+				col += k - j;
+				j = k;
+				continue;
+			}
+			if (isalpha((unsigned char)c) || c == '_') {
+				int k = j + 1;
+				while (k < s.length() && (isalnum((unsigned char)s[k]) || s[k] == '_')) {
+					k++;
+				}
+				push(GTok::ID, s.substr(j, k - j), l, cc);
+				col += k - j;
+				j = k;
+				continue;
+			}
+			fail(l, cc, String("unexpected character '") + c + "' in the GDScript surface");
+		}
+		ts.push_back({ GTok::END, "", line, col });
+	}
+	const GTok &cur() { return ts[i]; }
+	GTok eat(GTok::K k, const char *what) {
+		if (cur().k != k) {
+			fail(cur().line, cur().col, String("expected ") + what);
+		}
+		return ts[i++];
+	}
+	static Tok at(const GTok &g) {
+		Tok t;
+		t.line = g.line;
+		t.col = g.col;
+		return t;
+	}
+	P node(Node::K k, const GTok &g, const String &t = "") { return mk(k, at(g), t); }
+
+	// A term: ident, number, [] or [t, ...] list, or pair(a, b). Appends the node(s) to r_kids.
+	void term(LocalVector<P> &r_kids) {
+		const GTok &g = cur();
+		if (g.k == GTok::ID) {
+			if (g.t == "pair") {
+				i++;
+				eat(GTok::LP, "'(' after pair");
+				P call = node(Node::GROUP, g, "pair"); // placeholder; emit as [ID pair, PARENS]
+				P idp = node(Node::ID, g, "pair");
+				P parens = node(Node::PARENS, g);
+				while (cur().k != GTok::RP) {
+					P arg = node(Node::GROUP, cur());
+					term(arg->kids);
+					parens->kids.push_back(arg);
+					if (cur().k == GTok::COMMA) {
+						i++;
+					}
+				}
+				eat(GTok::RP, "')'");
+				(void)call;
+				r_kids.push_back(idp);
+				r_kids.push_back(parens);
+				return;
+			}
+			i++;
+			r_kids.push_back(node(Node::ID, g, g.t));
+			return;
+		}
+		if (g.k == GTok::NUM) {
+			i++;
+			r_kids.push_back(node(Node::NUM, g, g.t));
+			return;
+		}
+		if (g.k == GTok::LB) {
+			i++;
+			P br = node(Node::BRACKETS, g);
+			while (cur().k != GTok::RB) {
+				P el = node(Node::GROUP, cur());
+				term(el->kids);
+				br->kids.push_back(el);
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RB, "']'");
+			r_kids.push_back(br);
+			return;
+		}
+		fail(g.line, g.col, "expected a term (name, number, [list] or pair(a, b))");
+	}
+
+	// A single goal -> one GROUP node.
+	P goal_group() {
+		const GTok &g = cur();
+		if (g.k != GTok::ID) {
+			fail(g.line, g.col, "expected a goal");
+		}
+		if (g.t == "type_match") {
+			i++;
+			eat(GTok::LP, "'(' after type_match");
+			P grp = node(Node::GROUP, g);
+			term(grp->kids);
+			eat(GTok::COMMA, "',' between type_match arguments");
+			grp->kids.push_back(node(Node::OP, g, "=~"));
+			term(grp->kids);
+			eat(GTok::RP, "')'");
+			return grp;
+		}
+		if (g.t == "any") {
+			i++;
+			eat(GTok::LP, "'(' after any");
+			eat(GTok::LB, "'[' of any's arms");
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "any"));
+			P alts = node(Node::ALTS, g);
+			while (cur().k != GTok::RB) {
+				alts->kids.push_back(goal_block());
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RB, "']'");
+			eat(GTok::RP, "')'");
+			grp->kids.push_back(alts);
+			return grp;
+		}
+		if (g.t == "given") {
+			i++;
+			eat(GTok::LP, "'(' after given");
+			if (!(cur().k == GTok::ID && cur().t == "func")) {
+				fail(cur().line, cur().col, "given takes a lambda: given(func(vars): body)");
+			}
+			i++;
+			eat(GTok::LP, "'(' of the lambda parameters");
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "given"));
+			P parens = node(Node::PARENS, g);
+			while (cur().k != GTok::RP) {
+				GTok v = eat(GTok::ID, "a fresh variable name");
+				P vg = node(Node::GROUP, v);
+				vg->kids.push_back(node(Node::ID, v, v.t));
+				parens->kids.push_back(vg);
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RP, "')'");
+			eat(GTok::COLON, "':' after the lambda parameters");
+			grp->kids.push_back(parens);
+			grp->kids.push_back(goal_block());
+			eat(GTok::RP, "')' closing given");
+			return grp;
+		}
+		// otherwise a relation call: name(args...)
+		i++;
+		eat(GTok::LP, "'(' of a relation call");
+		P grp = node(Node::GROUP, g);
+		grp->kids.push_back(node(Node::ID, g, g.t));
+		P parens = node(Node::PARENS, g);
+		while (cur().k != GTok::RP) {
+			P arg = node(Node::GROUP, cur());
+			term(arg->kids);
+			parens->kids.push_back(arg);
+			if (cur().k == GTok::COMMA) {
+				i++;
+			}
+		}
+		eat(GTok::RP, "')'");
+		grp->kids.push_back(parens);
+		return grp;
+	}
+
+	// A goal in a position that expects a block of goals: a [g, ...] conjunction, or one goal.
+	P goal_block() {
+		P blk = node(Node::BLOCK, cur());
+		if (cur().k == GTok::LB) {
+			i++;
+			while (cur().k != GTok::RB) {
+				blk->kids.push_back(goal_group());
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RB, "']'");
+		} else {
+			blk->kids.push_back(goal_group());
+		}
+		return blk;
+	}
+
+	LocalVector<P> document() {
+		LocalVector<P> doc;
+		while (cur().k != GTok::END) {
+			GTok kw = eat(GTok::ID, "'func'");
+			if (kw.t != "func") {
+				fail(kw.line, kw.col, "a top-level definition is a func");
+			}
+			GTok name = eat(GTok::ID, "a function name");
+			eat(GTok::LP, "'(' after the name");
+			LocalVector<P> params;
+			while (cur().k != GTok::RP) {
+				GTok pn = eat(GTok::ID, "a parameter name");
+				P pg = node(Node::GROUP, pn);
+				pg->kids.push_back(node(Node::ID, pn, pn.t));
+				if (cur().k == GTok::COLON) { // name: Type hint
+					i++;
+					GTok ty = eat(GTok::ID, "a type name");
+					P blk = node(Node::BLOCK, ty);
+					P tg = node(Node::GROUP, ty);
+					tg->kids.push_back(node(Node::ID, ty, ty.t));
+					blk->kids.push_back(tg);
+					pg->kids.push_back(blk);
+				}
+				params.push_back(pg);
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RP, "')'");
+			eat(GTok::COLON, "':' after the parameters");
+			if (cur().k == GTok::ID && cur().t == "return") {
+				i++;
+			}
+			P top = node(Node::GROUP, kw);
+			if (name.t == "solve") {
+				top->kids.push_back(node(Node::ID, name, "solve"));
+				P parens = node(Node::PARENS, name);
+				for (P pg : params) {
+					parens->kids.push_back(pg);
+				}
+				top->kids.push_back(parens);
+				top->kids.push_back(goal_block());
+			} else {
+				top->kids.push_back(node(Node::ID, kw, "relation"));
+				top->kids.push_back(node(Node::ID, name, name.t));
+				P parens = node(Node::PARENS, name);
+				for (P pg : params) {
+					parens->kids.push_back(pg);
+				}
+				top->kids.push_back(parens);
+				top->kids.push_back(goal_block());
+			}
+			doc.push_back(top);
+		}
+		return doc;
+	}
+};
+} // namespace gd
+
+bool gd_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
+	VKR_TRY(r_error);
+	gd::GdReader r(p_source);
+	LocalVector<P> doc = r.document();
+	Translator t;
+	t.baked = p_baked;
+	String json = t.translate(doc) + "\n";
+	VKR_END_TRY();
+	r_json = json;
+	return true;
+}
+
 bool vsrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
 	VKR_TRY(r_error);
 	Reader r(p_source);
@@ -1458,6 +1801,20 @@ int main(int p_argc, char **p_argv) {
 			return 1;
 		}
 		return write_file(p_argv[3], text.get_data(), text.length()) ? 0 : 2;
+	}
+	if (p_argc == 4 && String(p_argv[1]) == "--gd") {
+		LocalVector<char> gb;
+		if (!read_file(p_argv[2], gb)) {
+			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			return 2;
+		}
+		String json;
+		VkrErrorText error;
+		if (!gd_to_json(String(gb.ptr(), (int)gb.size()), json, error, bake ? &baked : nullptr)) {
+			fprintf(stderr, "%s:%s\n", p_argv[2], error.text);
+			return 1;
+		}
+		return write_file(p_argv[3], json.get_data(), json.length()) ? 0 : 2;
 	}
 	if (p_argc != 3) {
 		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json> | --shrubbery|--tokens <in.vsrel> <out.sexp> | --sexp <in.sexp> <out.sexp>\n");
