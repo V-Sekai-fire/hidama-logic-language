@@ -1403,6 +1403,7 @@ struct GTok {
 		SYM,
 		AMP,
 		EQ,
+		OPER,
 		LP,
 		RP,
 		LB,
@@ -1481,8 +1482,38 @@ struct GdReader {
 				col++;
 				continue;
 			}
+			if (c == '=' && j + 1 < s.length() && s[j + 1] == '=') {
+				push(GTok::OPER, "==", l, cc);
+				j += 2;
+				col += 2;
+				continue;
+			}
 			if (c == '=') {
 				push(GTok::EQ, "=", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '<' || c == '>') {
+				if (j + 1 < s.length() && s[j + 1] == '=') {
+					push(GTok::OPER, String(&c, 1) + "=", l, cc);
+					j += 2;
+					col += 2;
+				} else {
+					push(GTok::OPER, String(&c, 1), l, cc);
+					j++;
+					col++;
+				}
+				continue;
+			}
+			if (c == '+' || c == '*' || c == '%') {
+				push(GTok::OPER, String(&c, 1), l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '/' && !(j + 1 < s.length() && (isalpha((unsigned char)s[j + 1]) || s[j + 1] == '_'))) {
+				push(GTok::OPER, "/", l, cc);
 				j++;
 				col++;
 				continue;
@@ -1518,6 +1549,12 @@ struct GdReader {
 				push(GTok::STR, body, l, cc);
 				col += k + 1 - j;
 				j = k + 1;
+				continue;
+			}
+			if (c == '-' && !(j + 1 < s.length() && s[j + 1] >= '0' && s[j + 1] <= '9')) {
+				push(GTok::OPER, "-", l, cc);
+				j++;
+				col++;
 				continue;
 			}
 			if (c == '-' || (c >= '0' && c <= '9')) {
@@ -1568,6 +1605,45 @@ struct GdReader {
 
 	// A term: ident, number, [] or [t, ...] list, or pair(a, b). Appends the node(s) to r_kids.
 	// math_eq -> math/eq when the slashed form is a known operation (GDScript ids cannot hold '/').
+	static String op_name(const String &p_sym) {
+		if (p_sym == "+") {
+			return "add";
+		}
+		if (p_sym == "-") {
+			return "sub";
+		}
+		if (p_sym == "*") {
+			return "mul";
+		}
+		if (p_sym == "/") {
+			return "div";
+		}
+		if (p_sym == "%") {
+			return "rem";
+		}
+		if (p_sym == "<") {
+			return "lt";
+		}
+		if (p_sym == "<=") {
+			return "le";
+		}
+		if (p_sym == ">") {
+			return "gt";
+		}
+		if (p_sym == ">=") {
+			return "ge";
+		}
+		if (p_sym == "and") {
+			return "and";
+		}
+		if (p_sym == "or") {
+			return "or";
+		}
+		if (p_sym == "==") {
+			return "math/eq";
+		}
+		return p_sym;
+	}
 	static String op_slash(const String &p_n) {
 		static LocalVector<String> ops = [] {
 			LocalVector<String> a;
@@ -1605,6 +1681,53 @@ struct GdReader {
 
 	void term(LocalVector<P> &r_kids) {
 		const GTok &g = cur();
+		if (g.k == GTok::LP) {
+			// a parenthesised infix expression: ( A op B ), ( not A ) or ( - A ); emitted fully parenthesised
+			i++;
+			if (cur().k == GTok::ID && cur().t == "not") {
+				i++;
+				P call = node(Node::ID, g, "not");
+				P pr = node(Node::PARENS, g);
+				P a = node(Node::GROUP, cur());
+				term(a->kids);
+				pr->kids.push_back(a);
+				eat(GTok::RP, "')' after not");
+				r_kids.push_back(call);
+				r_kids.push_back(pr);
+				return;
+			}
+			if (cur().k == GTok::OPER && cur().t == "-") {
+				i++;
+				P call = node(Node::ID, g, "neg");
+				P pr = node(Node::PARENS, g);
+				P a = node(Node::GROUP, cur());
+				term(a->kids);
+				pr->kids.push_back(a);
+				eat(GTok::RP, "')' after unary -");
+				r_kids.push_back(call);
+				r_kids.push_back(pr);
+				return;
+			}
+			P a = node(Node::GROUP, cur());
+			term(a->kids);
+			const bool is_word_op = cur().k == GTok::ID && (cur().t == "and" || cur().t == "or");
+			if (cur().k != GTok::OPER && !is_word_op) {
+				fail(cur().line, cur().col, "expected an operator inside ( ... )");
+			}
+			String opname = op_name(cur().t);
+			GTok opt = cur();
+			i++;
+			P b = node(Node::GROUP, cur());
+			term(b->kids);
+			eat(GTok::RP, "')' after an infix expression");
+			P call = node(Node::ID, opt, opname);
+			P pr = node(Node::PARENS, opt);
+			pr->kids.push_back(a);
+			pr->kids.push_back(b);
+			r_kids.push_back(call);
+			r_kids.push_back(pr);
+			return;
+		}
 		if (g.k == GTok::ID) {
 			i++;
 			if (cur().k == GTok::LP) { // an operation (or pair) applied to terms: name(args)
@@ -1980,6 +2103,46 @@ struct GdReader {
 // (verified on the examples). Output is compact: the reader ignores layout, the graph is the contract.
 namespace togd {
 String term(const LocalVector<P> &ks, int from, int to);
+const char *op_symbol(const String &p_name) {
+	// KHR operations that have a Godot operator. math_eq is the qualified math/eq reassembled by one_term.
+	if (p_name == "add") {
+		return "+";
+	}
+	if (p_name == "sub") {
+		return "-";
+	}
+	if (p_name == "mul") {
+		return "*";
+	}
+	if (p_name == "div") {
+		return "/";
+	}
+	if (p_name == "rem") {
+		return "%";
+	}
+	if (p_name == "lt") {
+		return "<";
+	}
+	if (p_name == "le") {
+		return "<=";
+	}
+	if (p_name == "gt") {
+		return ">";
+	}
+	if (p_name == "ge") {
+		return ">=";
+	}
+	if (p_name == "and") {
+		return "and";
+	}
+	if (p_name == "or") {
+		return "or";
+	}
+	if (p_name == "math_eq") {
+		return "==";
+	}
+	return nullptr;
+}
 void one_term(const LocalVector<P> &ks, int &i, String &r) {
 	P x = ks[i];
 	if (x->k == Node::OP && x->t == "#'") {
@@ -2024,11 +2187,20 @@ void one_term(const LocalVector<P> &ks, int &i, String &r) {
 				}
 				base += "})";
 			} else {
-				base += "(";
-				for (size_t a = 0; a < pr->kids.size(); a++) {
-					base += (a ? ", " : "") + term(pr->kids[a]->kids, 0, (int)pr->kids[a]->kids.size());
+				const char *binop = op_symbol(base);
+				if (binop && pr->kids.size() == 2) {
+					base = "(" + term(pr->kids[0]->kids, 0, (int)pr->kids[0]->kids.size()) + " " + binop + " " + term(pr->kids[1]->kids, 0, (int)pr->kids[1]->kids.size()) + ")";
+				} else if (base == "not" && pr->kids.size() == 1) {
+					base = "(not " + term(pr->kids[0]->kids, 0, (int)pr->kids[0]->kids.size()) + ")";
+				} else if (base == "neg" && pr->kids.size() == 1) {
+					base = "(-" + term(pr->kids[0]->kids, 0, (int)pr->kids[0]->kids.size()) + ")";
+				} else {
+					base += "(";
+					for (size_t a = 0; a < pr->kids.size(); a++) {
+						base += (a ? ", " : "") + term(pr->kids[a]->kids, 0, (int)pr->kids[a]->kids.size());
+					}
+					base += ")";
 				}
-				base += ")";
 			}
 			i += 1;
 		}
