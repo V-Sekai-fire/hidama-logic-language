@@ -39,8 +39,8 @@ notes/level2-grouping.md parks the grouping families at level 2 of the growth fr
    access (tabled), `flow/switch` and `flow/branch` chains over constants (indexed facts), searches over a fixed
    space (with author hints).
 3. **The whole KHR_interactivity surface, relational.** Every operation runs forwards as KHR specifies -- with one
-   deliberate exception, `math/eq` on floats, named under the table -- and, where it has an inverse, backwards:
-   given its output and some inputs, it yields the rest.
+   known gap, `math/eq` on floats, which is structural rather than IEEE (issue #62) -- and, where it has an
+   inverse, backwards: given its output and some inputs, it yields the rest.
 
    | KHR family | Backwards |
    |---|---|
@@ -56,14 +56,3 @@ notes/level2-grouping.md parks the grouping families at level 2 of the growth fr
    | `variable/set`, `pointer/set`, `pointer/interpolate`, animation, `debug/log`, `event/send` | effects: forwards only; a backwards query sees them as recorded facts |
    | `event/onStart`, `event/onTick`, `event/receive` | entries (queries) |
 
-   **Equality is structural, and floats are canonical.** vsrel has one equality, unification, and `math/eq` is it.
-   That is deliberate, and it is not KHR's IEEE `math/eq`: IEEE equality is neither reflexive (`NaN == NaN` is
-   false) nor representation-consistent (`+0.0` and `-0.0` are one value with two bit patterns), so it cannot be
-   the equality a strictly deterministic, tabled, key-addressed search is built on -- the reason FoundationDB
-   keys on bytes over canonical encodings, not on value-level `==`. So vsrel keeps the single structural equality
-   and makes the representation canonical: a negative zero is normalised to a positive zero at construction, and
-   a NaN an operation computes is normalised to one canonical NaN where it is built, so `math/eq(0.0, -0.0)` is
-   true and a `NaN` equals itself. The scalar float literal is canonicalised today (`lit` in `compiler/vsrel.cpp`);
-   the other construction sites -- vector components, a `var`'s value, a float the kernel computes
-   (`slang/KanrenSlang/Search.lean`), a float the host builds (`float_term`) -- hold the same invariant and are
-   the follow-up.
