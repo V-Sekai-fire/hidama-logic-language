@@ -14,9 +14,23 @@ one output of a multi-output operation.
 
 A relation parameter, a `solve` query variable and a `var` may carry an optional type hint, `name: type`. The
 types are KHR_interactivity's own, so a hint reuses the type the graph already declares rather than a parallel
-set. In octet (byte) networking terms each KHR type's wire width is its bit length: `bool` 1, `int` 4, `float`
-4, `float2` 8, `float3` 12, `float4` 16, `float2x2` 16, `float3x3` 36, `float4x4` 64; `term` is the unsized
-unification type and `ref` a reference. An uppercase name (`Node`, `Packet`, `EntityId`) is a custom type.
+set. A numeric type's octet (byte) wire width, and so its bit length, follows the engine's precision the way
+Godot's `real_t` follows its single/double build: a scalar is 4 octets at single precision and 8 at double, so
+bit length is `(type, precision)`, not a property of the name. This runtime stores an `int` or a `float` term
+as a 64-bit payload (`vkr_runtime.cpp`'s `bits()` reads two words), so it is a double-precision engine.
+
+| type | single | double (this build) |
+|---|---|---|
+| `bool` | 1 | 1 |
+| `int`, `float` | 4 | 8 |
+| `float2` | 8 | 16 |
+| `float3` | 12 | 24 |
+| `float4`, `float2x2` | 16 | 32 |
+| `float3x3` | 36 | 72 |
+| `float4x4` | 64 | 128 |
+
+`term` is the unsized unification type and `ref` a reference. An uppercase name (`Node`, `Packet`, `EntityId`)
+is a custom type.
 
 On a relation parameter or a query variable the hint is non-binding documentation: every logic variable
 unifies as a term, so the hint names the intended wire shape and is erased, and the hinted and unhinted
