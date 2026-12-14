@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// vsrel.cpp - shrubbery reader and the translation to graph JSON. See vsrel.h and
+// gdrel.cpp - shrubbery reader and the translation to graph JSON. See gdrel.h and
 // extension/VSEKAI_interactivity_relations/README.md.
-#include "vsrel.h"
+#include "gdrel.h"
 
 #include "std_interactivity.inc"
 #include "vkr_core.h"
@@ -15,7 +15,7 @@ namespace {
 	vkr_fail((itos(p_line) + ":" + itos(p_col) + ": " + p_m).get_data());
 }
 
-// Scheme's syntactic keywords: a vsrel name (relation or parameter) may not be one, so the S-expression tree a
+// Scheme's syntactic keywords: a gdrel name (relation or parameter) may not be one, so the S-expression tree a
 // program lowers to stays usable as Scheme (no identifier shadows a special form). R7RS, section 7.1.
 bool scheme_reserved(const String &n) {
 	static const char *kw[] = { "define", "define-syntax", "define-values", "define-record-type", "lambda",
@@ -581,7 +581,7 @@ struct Translator {
 	// (KHR_interactivity's JSON Pointer Templates). A doubled bracket is a literal bracket.
 	String template_values(const P &p_at, const String &p_template);
 
-	// The standard library (std/interactivity.vsrel, embedded by xxd): each operation's name and input sockets, read
+	// The standard library (std/interactivity.gdrel, embedded by xxd): each operation's name and input sockets, read
 	// with the shrubbery reader from its `operation category/name(socket, ...)` groups.
 	LocalVector<Pair<String, LocalVector<String>>> std_ops;
 	RBMap<String, int> std_literals; // `literal type(n, ...)`: a type written as its numbers, and how many
@@ -693,7 +693,7 @@ struct Translator {
 		if (p_b >= p_e) {
 			fail(0, 0, "an empty expression");
 		}
-		// KHR_interactivity's values: calls, .socket, pointer reads and refs (vsrel_interactivity.h)
+		// KHR_interactivity's values: calls, .socket, pointer reads and refs (gdrel_interactivity.h)
 		if (String r = khr_expr(p_it, p_b, p_e); !r.is_empty()) {
 			return r;
 		}
@@ -808,7 +808,7 @@ struct Translator {
 				}
 			}
 		}
-		// KHR_interactivity's statements, from the standard library (vsrel_interactivity.h)
+		// KHR_interactivity's statements, from the standard library (gdrel_interactivity.h)
 		if (auto r = khr_goal(p_g); r.first != NOT_KHR) {
 			return r;
 		}
@@ -1165,7 +1165,7 @@ struct Translator {
 				tick_group = g;
 			}
 		}
-		// KHR_interactivity's handlers: on select, on tick and on name (vsrel_interactivity.h).
+		// KHR_interactivity's handlers: on select, on tick and on name (gdrel_interactivity.h).
 		LocalVector<P> handlers;
 		khr_scan(p_doc, next_event, handlers);
 		// One graph: each relation is a custom event with its event/receive, the program an event/onStart.
@@ -1386,12 +1386,12 @@ struct Translator {
 		return out + "]}}}";
 	}
 };
-#include "vsrel_interactivity.h"
+#include "gdrel_interactivity.h"
 } // namespace
 
 // ---- GDScript-shaped surface front-end (--gd) ----
 // A reader for the GDScript subset surface (notes: spike/gdscript-surface/MAPPING.md): func headers, lambdas,
-// arrays, calls, with the six primitives as stored functions in vsrel's own names -- any (flow/case), given
+// arrays, calls, with the six primitives as stored functions in gdrel's own names -- any (flow/case), given
 // (match/fresh), pair (type/tuple), type_match (type/match), and a relation call (event/apply). It produces the
 // SAME P-tree the shrubbery Reader does, so the Translator, the type enforcement and the kernel are unchanged.
 // Conjunction is an array of goals; `[...]` is a conjunction in goal position and a list in term position.
@@ -1789,7 +1789,7 @@ struct GdReader {
 } // namespace gd
 
 // ---- shrubbery P-tree -> GDScript-shaped surface text (--to-gd), the reader's inverse ----
-// A faithful printer so std/shrubbery.vsrel and the examples convert mechanically. It walks the P-tree and
+// A faithful printer so std/shrubbery.gdrel and the examples convert mechanically. It walks the P-tree and
 // prints the new surface; gd_to_json reads it back to the same P-tree, so the round-trip is graph-identical
 // (verified on the examples). Output is compact: the reader ignores layout, the graph is the contract.
 namespace togd {
@@ -1919,7 +1919,7 @@ String document(const LocalVector<P> &doc) {
 			int a = 1;
 			if (a < (int)ks.size() && ks[a]->k == Node::NUM) {
 				a++;
-			} // (count surface TODO; shrubbery.vsrel has none)
+			} // (count surface TODO; shrubbery.gdrel has none)
 			String params;
 			for (size_t pi = 0; pi < ks[a]->kids.size(); pi++) {
 				params += (pi ? ", " : "") + ks[a]->kids[pi]->kids[0]->t;
@@ -1951,7 +1951,7 @@ bool gd_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, c
 	return true;
 }
 
-bool vsrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
+bool gdrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error, const LocalVector<String> *p_baked) {
 	VKR_TRY(r_error);
 	Reader r(p_source);
 	LocalVector<P> doc = r.document();
@@ -1963,8 +1963,8 @@ bool vsrel_to_json(const String &p_source, String &r_json, VkrErrorText &r_error
 	return true;
 }
 
-#ifdef VSREL_MAIN
-// A source's tokens as std/shrubbery.vsrel's lex gives them: ((kind (code ...) line column first-on-line) ...).
+#ifdef GDREL_MAIN
+// A source's tokens as std/shrubbery.gdrel's lex gives them: ((kind (code ...) line column first-on-line) ...).
 static String tokens_text(const LocalVector<Tok> &p_tokens) {
 	static const char *const kinds[] = { "id", "num", "str", "op", "open", "close", "comma", "colon", "bar", "end" };
 	String r = "(";
@@ -2002,7 +2002,7 @@ int main(int p_argc, char **p_argv) {
 	if (p_argc == 5 && String(p_argv[1]) == "--bake") {
 		LocalVector<char> text;
 		if (!read_file(p_argv[2], text)) {
-			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			fprintf(stderr, "gdrel_to_json: cannot read %s\n", p_argv[2]);
 			return 2;
 		}
 		String line;
@@ -2024,7 +2024,7 @@ int main(int p_argc, char **p_argv) {
 	if (p_argc == 4 && (String(p_argv[1]) == "--shrubbery" || String(p_argv[1]) == "--sexp" || String(p_argv[1]) == "--tokens")) {
 		LocalVector<char> bytes;
 		if (!read_file(p_argv[2], bytes)) {
-			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			fprintf(stderr, "gdrel_to_json: cannot read %s\n", p_argv[2]);
 			return 2;
 		}
 		String text;
@@ -2038,7 +2038,7 @@ int main(int p_argc, char **p_argv) {
 	if (p_argc == 4 && String(p_argv[1]) == "--to-gd") {
 		LocalVector<char> gb;
 		if (!read_file(p_argv[2], gb)) {
-			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			fprintf(stderr, "gdrel_to_json: cannot read %s\n", p_argv[2]);
 			return 2;
 		}
 		String text;
@@ -2052,7 +2052,7 @@ int main(int p_argc, char **p_argv) {
 	if (p_argc == 4 && String(p_argv[1]) == "--gd") {
 		LocalVector<char> gb;
 		if (!read_file(p_argv[2], gb)) {
-			fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[2]);
+			fprintf(stderr, "gdrel_to_json: cannot read %s\n", p_argv[2]);
 			return 2;
 		}
 		String json;
@@ -2064,22 +2064,22 @@ int main(int p_argc, char **p_argv) {
 		return write_file(p_argv[3], json.get_data(), json.length()) ? 0 : 2;
 	}
 	if (p_argc != 3) {
-		fprintf(stderr, "usage: vsrel_to_json [--bake <answers.txt>] <in.vsrel> <out.json> | --shrubbery|--tokens <in.vsrel> <out.sexp> | --sexp <in.sexp> <out.sexp>\n");
+		fprintf(stderr, "usage: gdrel_to_json [--bake <answers.txt>] <in.gdrel> <out.json> | --shrubbery|--tokens <in.gdrel> <out.sexp> | --sexp <in.sexp> <out.sexp>\n");
 		return 2;
 	}
 	LocalVector<char> bytes;
 	if (!read_file(p_argv[1], bytes)) {
-		fprintf(stderr, "vsrel_to_json: cannot read %s\n", p_argv[1]);
+		fprintf(stderr, "gdrel_to_json: cannot read %s\n", p_argv[1]);
 		return 2;
 	}
 	String json;
 	VkrErrorText error;
-	if (!vsrel_to_json(String(bytes.ptr(), (int)bytes.size()), json, error, bake ? &baked : nullptr)) {
+	if (!gdrel_to_json(String(bytes.ptr(), (int)bytes.size()), json, error, bake ? &baked : nullptr)) {
 		fprintf(stderr, "%s:%s\n", p_argv[1], error.text);
 		return 1;
 	}
 	if (!write_file(p_argv[2], json.get_data(), json.length())) {
-		fprintf(stderr, "vsrel_to_json: cannot write %s\n", p_argv[2]);
+		fprintf(stderr, "gdrel_to_json: cannot write %s\n", p_argv[2]);
 		return 2;
 	}
 	return 0;

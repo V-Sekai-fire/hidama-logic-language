@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-!
-# The runtime's answers as S-expressions, and back to vsrel literals
+# The runtime's answers as S-expressions, and back to gdrel literals
 
 The native runtime prints an answer as an S-expression of lists, words and numbers; a feed's state goes from one run
-to the next as the vsrel literal of the state it printed.
+to the next as the gdrel literal of the state it printed.
 -/
 namespace Feed
 
@@ -37,9 +37,9 @@ def isInt (a : String) : Bool :=
   let d := if a.startsWith "-" then a.drop 1 else a
   !d.isEmpty && d.all Char.isDigit
 
-/-- A printed value as a vsrel literal: lists as `[...]`, booleans and numbers as they are, words as symbols. -/
-partial def Sx.vsrel : Sx → String
-  | .list xs => "[" ++ ", ".intercalate (xs.toList.map Sx.vsrel) ++ "]"
+/-- A printed value as a gdrel literal: lists as `[...]`, booleans and numbers as they are, words as symbols. -/
+partial def Sx.gdrel : Sx → String
+  | .list xs => "[" ++ ", ".intercalate (xs.toList.map Sx.gdrel) ++ "]"
   | .atom a => if a == "true" || a == "false" || isInt a then a else "#'" ++ a
 
 /-- Character codes as text. -/

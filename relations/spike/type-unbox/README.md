@@ -5,16 +5,16 @@ in a tabled call's key instead of as a boxed `term`, to shrink the key — the h
 #3). Before that earns a frontier round and the soundness proof it needs, this spike measures the ceiling on the
 saving: how much a single scalar argument costs in the key today.
 
-`term_key.vsrel` and `scalar_key.vsrel` run the same tabled left-recursive `path` over the a→b→c→a cycle and
-give the same three answers. `scalar_key.vsrel` threads one extra argument, the int `7`, unchanged through
+`term_key.gdrel` and `scalar_key.gdrel` run the same tabled left-recursive `path` over the a→b→c→a cycle and
+give the same three answers. `scalar_key.gdrel` threads one extra argument, the int `7`, unchanged through
 `path`, so its call key carries a boxed int term (a tag word and two payload words at double precision) that
-`term_key.vsrel` does not. The heap difference is that one scalar argument's cost in the key.
+`term_key.gdrel` does not. The heap difference is that one scalar argument's cost in the key.
 
 ## Run
 
 Build the binaries as the fzn CI job does (the LeanTrust `kernel.c` once stage 2 lands, the Slang-generated
 `kanren_search.cpp` until then — the measurement is the same either way), into a directory `B` holding
-`vsrel_to_json`, `vkrc` and `vkr_native`, then:
+`gdrel_to_json`, `vkrc` and `vkr_native`, then:
 
     bash measure.sh "$B"
 

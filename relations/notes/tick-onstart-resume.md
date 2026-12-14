@@ -1,7 +1,7 @@
 # Resume: `on tick:` — resident 64 Hz ticking guests
 
 ## Goal
-Make `.vsrel` programs able to be *ticking* (resident) guests, so the
+Make `.gdrel` programs able to be *ticking* (resident) guests, so the
 bounded transition system is authorable end-to-end:
   - `event/onStart` (rel 0) runs once (init).
   - each tick runs the *tick relation* with args `[dt, t]`.
@@ -44,11 +44,11 @@ Multiple onTick nodes run in JSON order, same values in a tick.
 
 ## Wire plan (the actual edits — small)
 
-### 1. vsrel.cpp Translator (done in commit 3f1b912: field added)
+### 1. gdrel.cpp Translator (done in commit 3f1b912: field added)
    int tick_event = -1;  // custom event index of the onTick entry, or -1
    bool has_tick = false;
 
-### 2. vsrel.cpp translate(): pre-scan + build (implemented)
+### 2. gdrel.cpp translate(): pre-scan + build (implemented)
    - top-level group `on tick:` is parsed like `on start:` (block of goals).
    - In addition to ordinary relations, the graph has two program entries:
      rel 0 = event/onStart (the init body), and a custom event `tick` with
@@ -71,8 +71,8 @@ Multiple onTick nodes run in JSON order, same values in a tick.
    custom events in JSON order). tick rel index = rel_index[tick_event].
 
 ## Verification (do these, cheap, no CI needed)
-- Build: `g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSREL_MAIN
-   relations/compiler/vsrel.cpp -o vsrel`  (vsrel uses vkr_fail macro, no throw)
+- Build: `g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DGDREL_MAIN
+   relations/compiler/gdrel.cpp -o gdrel`  (gdrel uses vkr_fail macro, no throw)
 - Build: `g++ -std=c++17 -O2 -Wall relations/compiler/vkrc.cpp -o vkrc`
 - Build native: `g++ -std=c++17 -O2 -Wall -Wno-unused-function -Wno-unused-variable
    -Wno-unused-but-set-variable -fno-exceptions -fno-rtti -I

@@ -1,8 +1,8 @@
 # A proved kernel, without slangc
 
 Today the kernel (`slang/KanrenSlang/Search.lean`) is emitted to C through LeanSlang → Slang → `slangc`
-(`slang/EmitKanren.lean`). `slangc` is a large, unproved compiler in the trusted base. vsrel's trust is empirical —
-two runtimes (`vkr_native`, FlowRV) agree, the vsrel-written reader matches the C++ reader, and the FZN answers
+(`slang/EmitKanren.lean`). `slangc` is a large, unproved compiler in the trusted base. gdrel's trust is empirical —
+two runtimes (`vkr_native`, FlowRV) agree, the gdrel-written reader matches the C++ reader, and the FZN answers
 match Gecode — not a proof (the kernel carries no theorems). The goal: make the default trust a Lean proof, and
 make the oracle checks (Gecode, dual-runtime) an optional extra lane, not the basis of trust.
 

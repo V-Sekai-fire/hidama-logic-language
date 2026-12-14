@@ -1,5 +1,5 @@
-// MicroC <-> vsrel: one relation a level, run either way (Trust-Lean's MicroC, V-Sekai-fire/trust-lean; the
-// Lean translator is TrustLean/Vsrel in the branch vsrel-microc). Terms:
+// MicroC <-> gdrel: one relation a level, run either way (Trust-Lean's MicroC, V-Sekai-fire/trust-lean; the
+// Lean translator is TrustLean/Gdrel in the branch gdrel-microc). Terms:
 //
 //   MicroC expressions  [#'lit, n]  [#'bool, b]  [#'var, x]  [#'bin, op, a, b]  [#'un, op, a]
 //     op: add sub mul eq lt land lor band bor bxor shl shr (bin), lnot neg (un)
@@ -7,18 +7,18 @@
 //                       [#'while, c, body]  [#'ret, e]          (then, else and body are lists of statements)
 //   MicroC functions    [#'func, name, ret, params, locals, body]
 //
-//   vsrel expressions   [#'lit, n]  [#'bool, b]  [#'var, x]  [#'call, name, args]   (name: KHR math/<name>)
-//   vsrel statements    [#'set, x, e]  [#'pget, x, buf, i]  [#'pset, buf, i, e]  [#'branch, c, arm, arm]
+//   gdrel expressions   [#'lit, n]  [#'bool, b]  [#'var, x]  [#'call, name, args]   (name: KHR math/<name>)
+//   gdrel statements    [#'set, x, e]  [#'pget, x, buf, i]  [#'pset, buf, i, e]  [#'branch, c, arm, arm]
 //                       [#'while, c, body]  [#'return, e]       (an empty second arm: a one-arm branch)
-//   vsrel blocks        [#'on_start, vars, body]               (vars: [x, type] in order, params first)
+//   gdrel blocks        [#'on_start, vars, body]               (vars: [x, type] in order, params first)
 //
 // `x >> s` (KHR has no logical shift right) is and(asr(x, s), xor(lsl(asr(2147483648, s), 1), 4294967295)); the
 // optimizing mode writes and(asr(x, k), 2^(32 - k) - 1) for a literal k from 1 to 31. Every relation below takes the
 // mode: #'faithful (the long form), #'opt (the mask for a literal), or #'read (either form; run backwards only).
 //
-// A vsrel term is the KHR graph vsrel_to_json writes, where a pointer's index may be any expression (only the
+// A gdrel term is the KHR graph gdrel_to_json writes, where a pointer's index may be any expression (only the
 // surface syntax needs a variable there; the printer adds __ixN). `&&` and `&` both become math/and, `||` and `|`
-// math/or; back from vsrel the operands decide: both boolean gives `&&`, otherwise `&`.
+// math/or; back from gdrel the operands decide: both boolean gives `&&`, otherwise `&`.
 
 // Whether `>> b` is written with its mask as one literal: in #'opt mode for a literal from 1 to 31; never in
 // #'faithful; either in #'read (so a backwards run accepts both forms).
@@ -232,7 +232,7 @@ relation stmts(ms, vs, mode):
       stmt(m, v, mode)
       stmts(mr, vr, mode)
 
-// Parameters [x, type] and vsrel `var`s: scalars become vars; a buffer (#'ptr_u32) has no var.
+// Parameters [x, type] and gdrel `var`s: scalars become vars; a buffer (#'ptr_u32) has no var.
 relation decls(ds, vars):
   conde
   | ds == []
@@ -265,7 +265,7 @@ relation localdecls(ds, vars):
         localdecls(dr, vr)
 
 // A function and its `on start:` block. The signature (name, return type, parameters with buffers) rides along as
-// the block's header, as the `// microc:` line does in vsrel source.
+// the block's header, as the `// microc:` line does in gdrel source.
 // The faithful mode; func_mode takes the mode.
 relation func(m, v):
   func_mode(m, v, #'faithful)

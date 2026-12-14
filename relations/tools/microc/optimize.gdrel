@@ -1,6 +1,6 @@
-// The optimizing mode's pass over a MicroC function term (microc.vsrel's terms), as TrustLean/Vsrel/Optimize.lean
+// The optimizing mode's pass over a MicroC function term (microc.gdrel's terms), as TrustLean/Gdrel/Optimize.lean
 // does it in V-Sekai-fire/trust-lean: an operation on two literals folded, identities removed. A fold applies only
-// when both literals and the result are below 2^31: there vsrel's int (32-bit) gives the same bits as uint32_t, so
+// when both literals and the result are below 2^31: there gdrel's int (32-bit) gives the same bits as uint32_t, so
 // the two implementations fold the same operations. Comparisons and `&&`/`||` are not folded (their type is bool).
 // Each step computes whether a rule applies as a boolean first, so exactly one branch answers.
 

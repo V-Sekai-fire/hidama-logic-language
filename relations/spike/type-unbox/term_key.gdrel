@@ -1,5 +1,5 @@
 // A tabled left-recursive path over the cycle a -> b -> c -> a: three answers. path's call key holds only
-// term arguments (the symbols). The companion scalar_key.vsrel threads one int argument through the same
+// term arguments (the symbols). The companion scalar_key.gdrel threads one int argument through the same
 // search; the heap difference between the two is what carrying that int through the table costs, and so the
 // ceiling on what holding it unboxed could save (notes/type-system.md).
 relation edge(x, y):

@@ -1,6 +1,6 @@
-// A vsrel term (microc.vsrel's `on_start` block) printed as vsrel source, as the Lean printer prints it
-// (TrustLean/Vsrel/Print.lean in V-Sekai-fire/trust-lean): a `// microc:` signature line, `on start:`, the `var`s,
-// one `var __ixN = 0` for each index that is not a variable, then the statements. Tokens as in print_c.vsrel, plus
+// A gdrel term (microc.gdrel's `on_start` block) printed as gdrel source, as the Lean printer prints it
+// (TrustLean/Gdrel/Print.lean in V-Sekai-fire/trust-lean): a `// microc:` signature line, `on start:`, the `var`s,
+// one `var __ixN = 0` for each index that is not a variable, then the statements. Tokens as in print_c.gdrel, plus
 // ind "  ", pipe "|", colon ":", slash "/", quote '"', walrus ":=", cmt "// ". Each relation writes a difference
 // list (o holds its tokens, followed by r); a statement takes the tokens that open its first line (pre) apart from
 // those that open its others (ind), which is how an arm's `| ` replaces its first line's indent; k0 is the next

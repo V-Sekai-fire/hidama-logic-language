@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // sexp.h - S-expressions: lists in parentheses of symbols, numbers, strings and lists, separated by whitespace. A
 // number is a token that starts with a digit, or with '-' and a digit; a string is in double quotes with \" \\ and \n
-// escapes; any other token is a symbol. vsrel writes the shrubbery tree in this form (vsrel_to_json --shrubbery), as
+// escapes; any other token is a symbol. gdrel writes the shrubbery tree in this form (gdrel_to_json --shrubbery), as
 // Rhombus does: (multi (group a (parens (group b)) (op +) (block ...) (alts (block ...) ...)) ...).
 #pragma once
 

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// vsrel_diagrams <in.vsrel> [out.lot] | vsrel_diagrams --all: draw a vsrel program's KHR_interactivity graph as an
+// gdrel_diagrams <in.gdrel> [out.lot] | gdrel_diagrams --all: draw a gdrel program's KHR_interactivity graph as an
 // animated Lottie (.lot, the IANA-registered extension) in the style of the KHR_interactivity authoring tool.
-// The compiler (relations/compiler/vsrel.cpp) turns the program into graph JSON; this draws KHR_interactivity's
+// The compiler (relations/compiler/gdrel.cpp) turns the program into graph JSON; this draws KHR_interactivity's
 // default graph, the portable one. A program that uses VSEKAI_interactivity_relations has a portable graph only
-// when baked: --bake <answers.txt> takes a run's output (as vsrel_to_json --bake does), and --all bakes each
-// examples/*.vsrel from its .expected answers into diagrams/. A program that cannot be compiled or drawn exits 1
+// when baked: --bake <answers.txt> takes a run's output (as gdrel_to_json --bake does), and --all bakes each
+// examples/*.gdrel from its .expected answers into diagrams/. A program that cannot be compiled or drawn exits 1
 // with the reason.
-#include "vsrel.cpp"
+#include "gdrel.cpp"
 
 #include <algorithm>
 #include <cctype>
@@ -390,7 +390,7 @@ struct Composition {
 		for (size_t i = 0; i < layers.size(); ++i) {
 			r += (i ? "," : "") + layers[layers.size() - 1 - i] + ",\"ind\":" + std::to_string(i + 1) + "}";
 		}
-		return r + "],\"markers\":[],\"meta\":{\"g\":\"vsrel_diagrams\",\"k\":\"KHR_interactivity\",\"d\":" + quote(p_description) + "}}";
+		return r + "],\"markers\":[],\"meta\":{\"g\":\"gdrel_diagrams\",\"k\":\"KHR_interactivity\",\"d\":" + quote(p_description) + "}}";
 	}
 };
 // The KHR_interactivity authoring tool's palette (KhronosGroup/glTF-InteractivityGraph-AuthoringTool,
@@ -1583,7 +1583,7 @@ static const JsonNode *program_graph(const JsonNode &p_root, std::string &r_why)
 	return &graphs->vals[i];
 }
 
-// A run's output, as vsrel_to_json --bake reads it: one answer per line, "--" between answers.
+// A run's output, as gdrel_to_json --bake reads it: one answer per line, "--" between answers.
 static bool read_answers(const std::string &p_path, LocalVector<String> &r_answers) {
 	FILE *f = std::fopen(p_path.c_str(), "rb");
 	if (!f) {
@@ -1621,7 +1621,7 @@ static bool read_text(const std::string &p_path, std::string &r_text) {
 static bool use_model(const std::string &p_path) {
 	std::string text;
 	if (!read_text(p_path, text)) {
-		std::fprintf(stderr, "vsrel_diagrams: cannot read %s\n", p_path.c_str());
+		std::fprintf(stderr, "gdrel_diagrams: cannot read %s\n", p_path.c_str());
 		return false;
 	}
 	model_document = json_parse(text);
@@ -1649,7 +1649,7 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 		String srcc(src.c_str());
 		String outc;
 		VkrErrorText e;
-		if (!vsrel_to_json(srcc, outc, e, p_baked)) {
+		if (!gdrel_to_json(srcc, outc, e, p_baked)) {
 			std::fprintf(stderr, "%s: %s\n", in.c_str(), e.text);
 			return false;
 		}
@@ -1687,7 +1687,7 @@ static bool render_file(const std::string &in, const std::string &out, const Loc
 }
 
 int main(int argc, char **argv) {
-	const char *usage = "usage: vsrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n[@seconds],...] [--bake <answers.txt>] <in.vsrel|in.gltf> [out.lot] | vsrel_diagrams --all\n";
+	const char *usage = "usage: gdrel_diagrams [--fonts <dir>] [--model <in.gltf>] [--select n[@seconds],...] [--bake <answers.txt>] <in.gdrel|in.gltf> [out.lot] | gdrel_diagrams --all\n";
 	std::string font_dir = "tools/fonts";
 	if (argc >= 3 && std::string_view(argv[1]) == "--fonts") {
 		font_dir = argv[2];
@@ -1705,7 +1705,7 @@ int main(int argc, char **argv) {
 		bool ok = true;
 		for (const auto &entry : std::filesystem::directory_iterator("examples")) {
 			std::string nm = entry.path().filename().string();
-			if (nm.size() <= 6 || nm.substr(nm.size() - 6) != ".vsrel") {
+			if (nm.size() <= 6 || nm.substr(nm.size() - 6) != ".gdrel") {
 				continue;
 			}
 			std::string stem = nm.substr(0, nm.size() - 6);
@@ -1713,14 +1713,14 @@ int main(int argc, char **argv) {
 			bool baked = read_answers("examples/" + stem + ".expected", answers);
 			ok &= render_file(entry.path().string(), dir + stem + ".lot", baked ? &answers : nullptr);
 		}
-		// Each vsrel program in models/<name>/ is drawn with that folder's glTF model as its document.
+		// Each gdrel program in models/<name>/ is drawn with that folder's glTF model as its document.
 		if (std::filesystem::is_directory("models")) {
 			for (const auto &folder : std::filesystem::directory_iterator("models")) {
 				std::string model, program;
 				for (const auto &entry : std::filesystem::directory_iterator(folder.path())) {
 					if (entry.path().extension() == ".gltf") {
 						model = entry.path().string();
-					} else if (entry.path().extension() == ".vsrel") {
+					} else if (entry.path().extension() == ".gdrel") {
 						program = entry.path().string();
 					}
 				}
@@ -1756,7 +1756,7 @@ int main(int argc, char **argv) {
 				end = time_end;
 			}
 			if (end == at || (*end && *end != ',')) {
-				std::fprintf(stderr, "vsrel_diagrams: --select takes node indices, each with an optional @seconds: 5,6@1.05,19\n");
+				std::fprintf(stderr, "gdrel_diagrams: --select takes node indices, each with an optional @seconds: 5,6@1.05,19\n");
 				return 2;
 			}
 			selections.push_back({ node, when });
@@ -1768,7 +1768,7 @@ int main(int argc, char **argv) {
 	}
 	if (argc >= 3 && std::string_view(argv[1]) == "--bake") {
 		if (!read_answers(argv[2], answers)) {
-			std::fprintf(stderr, "vsrel_diagrams: cannot read %s\n", argv[2]);
+			std::fprintf(stderr, "gdrel_diagrams: cannot read %s\n", argv[2]);
 			return 2;
 		}
 		baked = true;

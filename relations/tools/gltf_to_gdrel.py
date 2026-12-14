@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""gltf_to_vsrel.py <model.gltf> <out.vsrel>: a glTF model's KHR_interactivity graph (its default graph) as a vsrel
-program, the reverse of vsrel_to_json. Each event is a handler (variables are declared in on start, custom events
+"""gltf_to_gdrel.py <model.gltf> <out.gdrel>: a glTF model's KHR_interactivity graph (its default graph) as a gdrel
+program, the reverse of gdrel_to_json. Each event is a handler (variables are declared in on start, custom events
 are on name(value type, ...) handlers); each flow is a statement (variable/set, pointer/set, event/send as a call of the event, flow/branch,
 flow/sequence, flow/setDelay, debug/log); each value is a call of the operation by its name (the standard
-library, std/interactivity.vsrel, in the specification's input order) or a variable, an event's output, a
+library, std/interactivity.gdrel, in the specification's input order) or a variable, an event's output, a
 pointer read or an inline value. A value operation that more than one socket reads is a let, so the program has one node for it as the graph does. A pointer
-template parameter given as a literal is written into the pointer. Exits 1 with the reason for what has no vsrel
+template parameter given as a literal is written into the pointer. Exits 1 with the reason for what has no gdrel
 form.
 """
 import json
@@ -15,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-TABLE = re.findall(r"^operation ([a-z]+/[A-Za-z0-9]+)\(([^)]*)\)$", (HERE / "std" / "interactivity.vsrel").read_text(encoding="utf-8"), re.M)
+TABLE = re.findall(r"^operation ([a-z]+/[A-Za-z0-9]+)\(([^)]*)\)$", (HERE / "std" / "interactivity.gdrel").read_text(encoding="utf-8"), re.M)
 SOCKETS = {op: [s.strip() for s in sockets.split(",") if s.strip()] for op, sockets in TABLE}
 SHORT = {}
 for op in SOCKETS:
@@ -24,15 +24,15 @@ VECTORS = ("float2", "float3", "float4", "float2x2", "float3x3", "float4x4")
 
 
 def fail(why):
-    sys.exit(f"gltf_to_vsrel.py: {why}")
+    sys.exit(f"gltf_to_gdrel.py: {why}")
 
 
 def number(x, signature):
-    """A number as vsrel writes it: plain decimal digits (no exponent), a float with a point, a minus sign before it."""
+    """A number as gdrel writes it: plain decimal digits (no exponent), a float with a point, a minus sign before it."""
     if signature == "int":
         return str(int(x))
     if x != x or x in (float("inf"), float("-inf")):
-        fail(f"no vsrel form for the float {x}")
+        fail(f"no gdrel form for the float {x}")
     text = format(Decimal(repr(float(x))), "f")
     return text if "." in text else text + ".0"
 
@@ -80,7 +80,7 @@ class Converter:
             return f"{sig}({', '.join(number(x, 'float') for x in vals)})"
         if sig == "ref":
             return f"ref {json.dumps(vals[0])}"
-        fail(f"no vsrel form for an inline value of type {sig}")
+        fail(f"no gdrel form for an inline value of type {sig}")
 
     # Handlers in scope: entry node -> names of its outputs.
     def entry_outputs(self, i):
@@ -104,14 +104,14 @@ class Converter:
         return any(self.depends_on_entry(v["node"], seen) for v in self.nodes[i].get("values", {}).values() if "node" in v)
 
     def source(self, v):
-        """The vsrel text of a value socket's source."""
+        """The gdrel text of a value socket's source."""
         if "node" not in v:
             return self.literal(v)
         i, socket = v["node"], v.get("socket", "value")
         op = self.op(i)
         if op.startswith("event/") or op.startswith("flow/"):
             if socket not in self.entry_outputs(i):
-                fail(f"node {i} ({op}) output {socket} has no vsrel name")
+                fail(f"node {i} ({op}) output {socket} has no gdrel name")
             return socket
         text = self.lets.get(i) or self.value(i)
         return text if socket == "value" else f"{text}.{socket}"
@@ -128,7 +128,7 @@ class Converter:
             args += [f"{c}: {self.source(vals[str(c)])}" for c in self.config(i, "cases")]
             return f"math/switch({', '.join(args)})"
         if op not in SOCKETS:
-            fail(f"node {i}: {op} has no vsrel form")
+            fail(f"node {i}: {op} has no gdrel form")
         name = op.split("/")[1] if len(SHORT[op.split("/")[1]]) == 1 else op
         order = SOCKETS[op]
         if list(vals.keys()) == order[: len(vals)] and set(vals) <= set(order):
@@ -192,7 +192,7 @@ class Converter:
             elif op == "flow/branch":
                 line(f"branch {self.source(vals['condition'])}")
                 if "true" not in out:
-                    fail(f"node {i}: a branch with only a false flow has no vsrel form")
+                    fail(f"node {i}: a branch with only a false flow has no gdrel form")
                 self.flows(out["true"]["node"], depth + 1, "| ")
                 if "false" in out:
                     self.flows(out["false"]["node"], depth + 1, "| ")
@@ -203,7 +203,7 @@ class Converter:
                     self.flows(out[k]["node"], depth + 1, "| ")
                 return
             else:
-                fail(f"node {i}: {op} has no vsrel statement")
+                fail(f"node {i}: {op} has no gdrel statement")
 
     def convert(self):
         # Shared value operations: a top-level let when they read no event's output.
@@ -226,7 +226,7 @@ class Converter:
             for k, v in enumerate(self.vars):
                 sig = self.types[v["type"]]
                 if sig not in ("int", "float", "bool"):
-                    fail(f"variable {self.var_names[k]} of type {sig} has no vsrel declaration")
+                    fail(f"variable {self.var_names[k]} of type {sig} has no gdrel declaration")
                 self.emit(1, f"var {self.var_names[k]} = {self.literal({'type': v['type'], 'value': v.get('value', [0])})}")
             if starts and "out" in self.nodes[starts[0]].get("flows", {}):
                 self.flows(self.nodes[starts[0]]["flows"]["out"]["node"], 1)
@@ -251,11 +251,11 @@ class Converter:
 
 def main():
     if len(sys.argv) != 3:
-        sys.exit("usage: gltf_to_vsrel.py <model.gltf> <out.vsrel>")
+        sys.exit("usage: gltf_to_gdrel.py <model.gltf> <out.gdrel>")
     doc = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     khr = doc["extensions"]["KHR_interactivity"]
     graph = khr["graphs"][khr.get("graph", 0)]
-    head = f"// {Path(sys.argv[1]).name}'s KHR_interactivity graph, converted by tools/gltf_to_vsrel.py.\n"
+    head = f"// {Path(sys.argv[1]).name}'s KHR_interactivity graph, converted by tools/gltf_to_gdrel.py.\n"
     Path(sys.argv[2]).write_text(head + Converter(graph).convert(), encoding="utf-8")
 
 
