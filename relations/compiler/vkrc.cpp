@@ -429,7 +429,7 @@ struct Compiler {
 				p_goals = c;
 			}
 		};
-		if (op == "math/eq" || op == "type/match") {
+		if (op == "type/match") {
 			Words a = input(p_n, "a", p_goals), b = input(p_n, "b", p_goals);
 			uint32_t t = p.konst(K_BOOL, 1), f = p.konst(K_BOOL, 0);
 			Words g{ G_DISJ, G_CONJ, G_EQ };
@@ -440,6 +440,26 @@ struct Compiler {
 			g.insert(g.end(), b.begin(), b.end());
 			g.insert(g.end(), { G_EQ, T_SLOT, out, T_CONST, f });
 			emit(g);
+			return o;
+		}
+		if (op == "math/eq") {
+			// KHR's value equality, not unification: a == b iff a <= b and b <= a. math/le is IEEE, so this is
+			// IEEE on floats (+0.0 == -0.0 true, NaN == NaN false) exactly as KHR specifies, a pure forward
+			// operation that preserves the float values. type/match (=~) stays the structural unification that
+			// binds variables and keys the tables, the equality determinism and tabling need.
+			Words a = input(p_n, "a", p_goals), b = input(p_n, "b", p_goals);
+			const uint32_t s1 = slots++, s2 = slots++;
+			Words le1{ G_ARITH, A_LE };
+			le1.insert(le1.end(), a.begin(), a.end());
+			le1.insert(le1.end(), b.begin(), b.end());
+			le1.insert(le1.end(), { T_SLOT, s1 });
+			Words le2{ G_ARITH, A_LE };
+			le2.insert(le2.end(), b.begin(), b.end());
+			le2.insert(le2.end(), a.begin(), a.end());
+			le2.insert(le2.end(), { T_SLOT, s2 });
+			emit(le1);
+			emit(le2);
+			emit({ G_ARITH, A_AND, T_SLOT, s1, T_SLOT, s2, T_SLOT, out });
 			return o;
 		}
 		static const std::map<std::string, uint32_t> arith{ { "math/add", A_ADD }, { "math/sub", A_SUB },
