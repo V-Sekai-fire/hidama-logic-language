@@ -26,8 +26,11 @@ partial def cExpr (slot : String → UInt32) : MicroCExpr → List Item
       | .bshl => [.raw X64.shlEaxCl] | .bshr => [.raw X64.shrEaxCl]
       | .eqOp => [.raw X64.cmpEaxEcx, .raw X64.seteAlZx]
       | .ltOp => [.raw X64.cmpEaxEcx, .raw X64.setbAlZx]
-      | _ => [.raw (X64.movImm32 .eax 0)]   -- land/lor unsupported here
+      | .land => [.raw X64.andEaxEcx]   -- operands are 0/1 (comparisons)
+      | .lor  => [.raw X64.orEaxEcx]
     pre ++ tail
+  | .unaryOp .lnot e => cExpr slot e ++ [.raw X64.testEaxEax, .raw X64.seteAlZx]
+  | .unaryOp .neg e => cExpr slot e ++ [.raw X64.negEax]
   | _ => [.raw (X64.movImm32 .eax 0)]
 
 def baseSlot (slot : String → UInt32) : MicroCExpr → UInt32
@@ -68,7 +71,7 @@ def compileFunc (f : MicroCFunc) : List UInt8 :=
   let vars := (f.params ++ f.locals).map Prod.fst
   let slot : String → UInt32 := fun x => UInt32.ofNat (((vars.findIdx (· == x)) + 1) * 8)
   let frame := UInt32.ofNat (((vars.length * 8 + 15) / 16) * 16)
-  let spills := (f.params.zipIdx).flatMap (fun (p, i) => [Item.raw (X64.spillArg (argReg i) (slot p.1))])
+  let spills := (f.params.zipIdx).flatMap (fun (p, i) => [Item.raw (X64.loadParamToSlot (UInt32.ofNat i) (slot p.1))])
   let (body, _) := cStmt slot 0 f.body
   assemble ([.raw (X64.prologue frame)] ++ spills ++ body ++ [.raw X64.epilogue])
 
@@ -81,21 +84,33 @@ partial def u32OfBa (b : ByteArray) : List UInt32 :=
 
 def v32w : V32 → UInt32 | .w n => n | _ => 0
 
-/-- Run `f` by JIT (scalars then buffers) and by `evalFuncS32`; compare return and buffers. -/
+/-- Run `f` by JIT (argv in param order, buffer pointers at their slots) and by `evalFuncS32`;
+    compare return value and buffer contents. -/
 def runBoth (f : MicroCFunc) (scalars : List UInt32) (buffers : List (List UInt32)) :
     IO (Bool × String) := do
   let code := compileFunc f
-  let bufBAs := (buffers.map baOfU32).toArray
-  let jitRet := jitRun ⟨code.toArray⟩ scalars.toArray bufBAs
+  let sc := scalars.toArray; let bf := buffers.toArray
+  let mut argv : Array UInt32 := #[]
+  let mut bufBAs : Array ByteArray := #[]
+  let mut bufPos : Array UInt32 := #[]
+  let mut evArgs : Array Arg32 := #[]
+  let mut si := 0; let mut bi := 0
+  for (p, idx) in f.params.zipIdx do
+    if p.2 == .ptrU32 then
+      argv := argv.push 0
+      bufBAs := bufBAs.push (baOfU32 (bf[bi]!))
+      bufPos := bufPos.push (UInt32.ofNat idx)
+      evArgs := evArgs.push (.buf (bf[bi]!)); bi := bi + 1
+    else
+      argv := argv.push (sc[si]!)
+      evArgs := evArgs.push (.val (.w (sc[si]!))); si := si + 1
+  let jitRet := jitRun ⟨code.toArray⟩ argv bufBAs bufPos
   let jitBufs := bufBAs.toList.map u32OfBa
-  let args : List Arg32 := scalars.map (fun x => .val (.w x)) ++ buffers.map (.buf ·)
-  match evalFuncS32 64 f args with
+  match evalFuncS32 4096 f evArgs.toList with
   | some (rv, rbufs) =>
-    let wantRet := v32w rv
     let wantBufs := rbufs.map (·.map v32w)
-    let okRet := jitRet == wantRet.toUInt64
-    let okBufs := jitBufs == wantBufs
-    return (okRet && okBufs, s!"ret jit={jitRet} proved={wantRet}; bufs {if okBufs then "match" else s!"DIFFER jit={jitBufs} proved={wantBufs}"}")
+    let ok := jitRet == (v32w rv).toUInt64 && jitBufs == wantBufs
+    return (ok, s!"ret jit={jitRet} proved={v32w rv}; bufs {if jitBufs == wantBufs then "match" else s!"DIFFER jit={jitBufs} want={wantBufs}"}")
   | none => return (false, "evalFuncS32 = none")
 
 def check (name : String) (f : MicroCFunc) (cases : List (List UInt32 × List (List UInt32))) :
@@ -109,6 +124,18 @@ def check (name : String) (f : MicroCFunc) (cases : List (List UInt32 × List (L
     let (good, msg) ← runBoth f sc bufs
     if !good then ok := false; IO.println s!"    FAIL {sc}: {msg}"
   IO.println s!"    {if ok then "OK" else "FAIL"}: JIT matches evalFuncS32 on {cases.length} cases"
+
+/-! ## microKanren primitive `fresh`: allocate a fresh logic variable.
+    `counter[0]` is the next id; return `enc_var(id)` and bump. -/
+private def v (x : String) : MicroCExpr := .varRef x
+private def bin (op : MicroCBinOp) (l r : MicroCExpr) : MicroCExpr := .binOp op l r
+private def k (n : UInt32) : MicroCExpr := .litU32 n
+def freshFn : MicroCFunc where
+  name := "fresh"; ret := .u32
+  params := [("counter", .ptrU32)]; locals := [("i", .u32)]
+  body := .seq (.load "i" (v "counter") (k 0))
+    (.seq (.store (v "counter") (k 0) (bin .add (v "i") (k 1)))
+      (.return_ (some (bin .bshl (v "i") (k 2)))))
 
 def main : IO Unit := do
   -- walk1(t, sub): tag-0 var walks via sub; atoms/bound stay.
@@ -125,3 +152,5 @@ def main : IO Unit := do
   -- unify1(u0, w0, sub): atoms unify/clash; a var binds.
   check "unify1" KernelCore.unify1
     [([37,37],[[0,0,0,0,0,0]]), ([37,41],[[0,0,0,0,0,0]]), ([20,37],[[0,0,0,0,0,20]])]
+  -- microKanren `fresh`: counter[0]=5 -> returns enc_var 5 = 20, counter bumped to 6.
+  check "fresh" freshFn [([], [[5]]), ([], [[0]])]
