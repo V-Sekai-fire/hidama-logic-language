@@ -1,5 +1,0 @@
-// Floats are canonical, so the one structural equality is value-correct on signed zero: +0.0 and -0.0 are the
-// same term, and math/eq (which is unification) says so. Before canonicalisation this logged false, and the
-// conjunction `x =~ 0.0` then `x =~ -0.0` gave no answer; see README's "Equality is structural" note.
-solve (same):
-  same =~ math/eq(0.0, -0.0)
