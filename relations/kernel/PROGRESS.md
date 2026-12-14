@@ -40,3 +40,10 @@ proved as standalone functions, so the inline is a transliteration of proven log
 
 Then stage 2 step 4 (notes/proved-kernel.md): emit the set, point the runtime at it, delete EmitKanren/slangc,
 confirm native and FlowRV agree.
+
+## unify WIP (2026-12-14)
+
+`KernelCore.lean` holds `unify1` (single-pair unify, vars + atoms, walk inlined), not yet in the lakefile build.
+`unify1_wf` fails `decide`: a `bodyTy` seq/ite nesting issue in the inlined body. Pin it with the diagnostics
+`#eval unify1.body.returns` and `#eval decide (bodyTy (params++locals) ret false unify1.body = true)`, likely a
+nested `.ite _ _ .skip` sitting as a left `.seq` element (bodyTy wants `!s1.isSeq`). Then add pair recursion.
