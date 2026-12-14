@@ -7,6 +7,15 @@ _Static_assert(INT_MAX < UINT32_MAX, "uint32_t does not promote to int (C11 6.3.
 _Static_assert(sizeof(unsigned) == 4 && UINT_MAX == UINT32_MAX, "a u-suffixed literal below 2^32 is a 32-bit unsigned int (C11 6.4.4.1p5)");
 
 uint32_t popcount(uint32_t x) {
-uint32_t t = 0u; (void)t;
-{ t = (x - ((x >> 1u) & 1431655765u)); t = ((t & 858993459u) + ((t >> 2u) & 858993459u)); t = ((t + (t >> 4u)) & 252645135u); t = (t + (t >> 8u)); t = (t + (t >> 16u)); t = (t & 63u); return t; }
+	uint32_t t = 0u;
+	(void)t;
+	{
+		t = (x - ((x >> 1u) & 1431655765u));
+		t = ((t & 858993459u) + ((t >> 2u) & 858993459u));
+		t = ((t + (t >> 4u)) & 252645135u);
+		t = (t + (t >> 8u));
+		t = (t + (t >> 16u));
+		t = (t & 63u);
+		return t;
+	}
 }
