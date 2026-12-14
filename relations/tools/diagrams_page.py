@@ -55,7 +55,13 @@ def figure(index, path, sources):
     found = [folder / (path.stem + ".gdrel") for folder in sources]
     program = next((p for p in found if p.is_file()), found[0])
     source_name = html.escape(program.name)
-    source = html.escape(program.read_text(encoding="utf-8")) if program.is_file() else ""
+    # Prefer the form-1 gdrel rendering (diagrams/<stem>.gd, written by the pages pipeline with --to-gd): the
+    # page shows the GDScript-shaped surface; the .gdrel shrubbery stays the interchange format behind it.
+    rendered = path.parent / (path.stem + ".gd")
+    if rendered.is_file():
+        source = html.escape(rendered.read_text(encoding="utf-8"))
+    else:
+        source = html.escape(program.read_text(encoding="utf-8")) if program.is_file() else ""
     shutil.copyfile(program, path.parent / program.name) if program.is_file() else None
     description = html.escape(data.get("meta", {}).get("d", path.name))
     listing_path = path.with_suffix(".nodes.json")
