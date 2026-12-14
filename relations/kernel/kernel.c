@@ -43,3 +43,20 @@ uint32_t enc_atom(uint32_t a) {
 		return ((a << 2u) | 1u);
 	}
 }
+
+uint32_t walk1(uint32_t t, uint32_t *restrict sub) {
+	uint32_t x = 0u;
+	(void)x;
+	{
+		if ((t & 3u) == 0u) {
+			x = sub[(t >> 2u)];
+			if (x == t) {
+				return t;
+			} else {
+				return x;
+			}
+		} else {
+			return t;
+		}
+	}
+}

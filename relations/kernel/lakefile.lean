@@ -10,4 +10,4 @@ require TrustLean from git
 
 @[default_target]
 lean_lib «Kernel» where
-  roots := #[`KernelBits, `KernelTerm]
+  roots := #[`KernelBits, `KernelTerm, `KernelWalk]

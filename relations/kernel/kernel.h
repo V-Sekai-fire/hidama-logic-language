@@ -10,5 +10,6 @@ uint32_t term_tag(uint32_t t);
 uint32_t term_payload(uint32_t t);
 uint32_t enc_var(uint32_t id);
 uint32_t enc_atom(uint32_t a);
+uint32_t walk1(uint32_t t, uint32_t *restrict sub);
 
 #endif
