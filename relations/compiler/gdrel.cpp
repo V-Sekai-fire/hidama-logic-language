@@ -1402,6 +1402,7 @@ struct GTok {
 		STR,
 		SYM,
 		AMP,
+		EQ,
 		LP,
 		RP,
 		LB,
@@ -1476,6 +1477,12 @@ struct GdReader {
 			}
 			if (c == '&') {
 				push(GTok::AMP, "&", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '=') {
+				push(GTok::EQ, "=", l, cc);
 				j++;
 				col++;
 				continue;
@@ -1560,13 +1567,49 @@ struct GdReader {
 	P node(Node::K k, const GTok &g, const String &t = "") { return mk(k, at(g), t); }
 
 	// A term: ident, number, [] or [t, ...] list, or pair(a, b). Appends the node(s) to r_kids.
+	// math_eq -> math/eq when the slashed form is a known operation (GDScript ids cannot hold '/').
+	static String op_slash(const String &p_n) {
+		static LocalVector<String> ops = [] {
+			LocalVector<String> a;
+			String src((const char *)interactivity_gdrel, (int)interactivity_gdrel_len);
+			int k = 0;
+			while (k < src.length()) {
+				int e = src.find_char('\n', k);
+				if (e < 0) {
+					e = src.length();
+				}
+				if (src.matches_at(k, "operation ")) {
+					int b = k + 10, q = b;
+					while (q < e && src[q] != ' ' && src[q] != '(') {
+						q++;
+					}
+					a.push_back(src.substr(b, q - b));
+				}
+				k = e + 1;
+			}
+			return a;
+		}();
+		for (int u = 0; u < p_n.length(); u++) {
+			if (p_n[u] == '_') {
+				String cand = p_n.substr(0, u) + "/" + p_n.substr(u + 1);
+				for (const String &o : ops) {
+					if (o == cand) {
+						return cand;
+					}
+				}
+			}
+		}
+		return p_n;
+	}
+	int lvl() { return cur().col; } // a token's column is its indentation (one per space/tab)
+
 	void term(LocalVector<P> &r_kids) {
 		const GTok &g = cur();
 		if (g.k == GTok::ID) {
 			i++;
 			if (cur().k == GTok::LP) { // an operation (or pair) applied to terms: name(args)
 				i++;
-				r_kids.push_back(node(Node::ID, g, g.t));
+				r_kids.push_back(node(Node::ID, g, op_slash(g.t)));
 				P parens = node(Node::PARENS, g);
 				while (cur().k != GTok::RP) {
 					P arg = node(Node::GROUP, cur());
@@ -1723,14 +1766,148 @@ struct GdReader {
 		return blk;
 	}
 
+	P flow_block(int p_col) {
+		P blk = node(Node::BLOCK, cur());
+		while (cur().k != GTok::END && cur().col == p_col && !(cur().k == GTok::ID && cur().t == "func")) {
+			blk->kids.push_back(flow_stmt(p_col));
+		}
+		return blk;
+	}
+	P flow_stmt(int p_col) {
+		const GTok &g = cur();
+		if (g.k == GTok::ID && g.t == "var") {
+			i++;
+			GTok nm = eat(GTok::ID, "a variable name");
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "var"));
+			grp->kids.push_back(node(Node::ID, nm, nm.t));
+			if (cur().k == GTok::COLON) {
+				i++;
+				GTok ty = eat(GTok::ID, "a type name");
+				eat(GTok::EQ, "'=' after the type");
+				P blk = node(Node::BLOCK, ty);
+				P tg = node(Node::GROUP, ty);
+				tg->kids.push_back(node(Node::ID, ty, ty.t));
+				tg->kids.push_back(node(Node::OP, ty, "="));
+				term(tg->kids);
+				blk->kids.push_back(tg);
+				grp->kids.push_back(blk);
+			} else {
+				eat(GTok::EQ, "'=' in a var declaration");
+				grp->kids.push_back(node(Node::OP, nm, "="));
+				term(grp->kids);
+			}
+			return grp;
+		}
+		if (g.k == GTok::ID && g.t == "if") {
+			i++;
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "branch"));
+			term(grp->kids);
+			eat(GTok::COLON, "':' after the if condition");
+			P alts = node(Node::ALTS, g);
+			alts->kids.push_back(flow_block(cur().col));
+			if (cur().k == GTok::ID && cur().t == "else") {
+				i++;
+				eat(GTok::COLON, "':' after else");
+				alts->kids.push_back(flow_block(cur().col));
+			}
+			grp->kids.push_back(alts);
+			return grp;
+		}
+		if (g.k == GTok::ID && g.t == "while") {
+			i++;
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "while"));
+			term(grp->kids);
+			eat(GTok::COLON, "':' after the while condition");
+			grp->kids.push_back(flow_block(cur().col));
+			return grp;
+		}
+		if (g.k == GTok::ID && g.t == "match") {
+			i++;
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "switch"));
+			term(grp->kids);
+			eat(GTok::COLON, "':' after the match subject");
+			P alts = node(Node::ALTS, g);
+			int armcol = cur().col;
+			while (cur().k != GTok::END && cur().col == armcol && !(cur().k == GTok::ID && cur().t == "func")) {
+				P armg = node(Node::GROUP, cur());
+				if (cur().k == GTok::ID && cur().t == "_") {
+					armg->kids.push_back(node(Node::ID, cur(), "else"));
+					i++;
+				} else {
+					term(armg->kids);
+				}
+				eat(GTok::COLON, "':' after a match pattern");
+				armg->kids.push_back(flow_block(cur().col));
+				P arm = node(Node::BLOCK, g);
+				arm->kids.push_back(armg);
+				alts->kids.push_back(arm);
+			}
+			grp->kids.push_back(alts);
+			return grp;
+		}
+		P grp = node(Node::GROUP, g);
+		term(grp->kids);
+		if (cur().k == GTok::EQ) {
+			i++;
+			grp->kids.push_back(node(Node::OP, g, ":="));
+			term(grp->kids);
+		}
+		return grp;
+	}
+	P flow_let() {
+		GTok v = cur(); // 'var'
+		i++;
+		GTok nm = eat(GTok::ID, "a name");
+		eat(GTok::EQ, "'=' in a top-level var");
+		P grp = node(Node::GROUP, v);
+		grp->kids.push_back(node(Node::ID, v, "let"));
+		grp->kids.push_back(node(Node::ID, nm, nm.t));
+		grp->kids.push_back(node(Node::OP, nm, "="));
+		term(grp->kids);
+		return grp;
+	}
+	P flow_handler(const GTok &p_kw, const GTok &p_name) {
+		eat(GTok::LP, "'(' after the handler name");
+		while (cur().k != GTok::RP) {
+			i++;
+		} // ignore (delta) etc.
+		eat(GTok::RP, "')'");
+		eat(GTok::COLON, "':' after the handler parameters");
+		P grp = node(Node::GROUP, p_kw);
+		grp->kids.push_back(node(Node::ID, p_kw, "on"));
+		if (p_name.t == "_process") {
+			grp->kids.push_back(node(Node::ID, p_name, "tick"));
+		} else if (p_name.t.begins_with("_on_select_")) {
+			grp->kids.push_back(node(Node::ID, p_name, "select"));
+			grp->kids.push_back(node(Node::NUM, p_name, p_name.t.substr(11)));
+		} else {
+			grp->kids.push_back(node(Node::ID, p_name, "start"));
+		}
+		grp->kids.push_back(flow_block(cur().col));
+		return grp;
+	}
 	LocalVector<P> document() {
 		LocalVector<P> doc;
 		while (cur().k != GTok::END) {
+			// top-level var n = e (a shared node, from `let`)
+			if (cur().k == GTok::ID && cur().t == "var") {
+				doc.push_back(flow_let());
+				continue;
+			}
 			GTok kw = eat(GTok::ID, "'func'");
 			if (kw.t != "func") {
 				fail(kw.line, kw.col, "a top-level definition is a func");
 			}
 			GTok name = eat(GTok::ID, "a function name");
+			// a flow handler: _ready -> on start, _process -> on tick, _on_select_N -> on select N
+			if (name.t == "_ready" || name.t == "_process" || name.t.begins_with("_on_select_")) {
+				doc.push_back(flow_handler(kw, name));
+				continue;
+			}
 			if (gd_reserved(name.t)) {
 				fail(name.line, name.col, "'" + name.t + "' is a GDScript reserved word, not a relation name");
 			}
