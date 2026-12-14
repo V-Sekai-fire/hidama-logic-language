@@ -112,4 +112,20 @@ theorem solve_wf : WFFunc solve := by decide
 theorem solve_roundtrip : parseMicroCFunc (microCFuncToString solve) = some solve :=
   master_func_roundtrip solve solve_wf
 
+/-! Behaviour (optional-oracle tier: `native_decide`). The engine runs a real query. Terms:
+    enc_var 0 = 0; enc_atom 5 = 21, 6 = 25. -/
+private def ans (r : Option (Value × List (List Value))) : Option Value := r.map Prod.fst
+private def q (goal : List UInt32) : List Arg32 :=
+  [.val (.w 0), .val (.w 1), .val (.w 4), .buf goal, .buf [0], .buf [0,0,0,0],
+   .buf (List.replicate 12 0), .buf [0,0,0,0,0,0], .buf [0,0,0,0]]
+/-- `(q == 5) || (q == 6)` has two solutions. -/
+theorem solve_disj : ans (evalFunc_u32 200 solve (q [3,3,6, 1,0,21, 1,0,25])) = some (.int 2) := by
+  rw [evalFunc_u32_correct 200 solve _ solve_wf]; native_decide
+/-- `(q == 5) && (q == 6)` has none (a clash). -/
+theorem solve_conj_fail : ans (evalFunc_u32 200 solve (q [2,3,6, 1,0,21, 1,0,25])) = some (.int 0) := by
+  rw [evalFunc_u32_correct 200 solve _ solve_wf]; native_decide
+/-- `(q == 5) && (q == 5)` has one. -/
+theorem solve_conj_ok : ans (evalFunc_u32 200 solve (q [2,3,6, 1,0,21, 1,0,21])) = some (.int 1) := by
+  rw [evalFunc_u32_correct 200 solve _ solve_wf]; native_decide
+
 end KernelSolve
