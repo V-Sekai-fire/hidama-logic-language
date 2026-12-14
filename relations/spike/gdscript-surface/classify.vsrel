@@ -1,0 +1,12 @@
+func classify(c, k):
+	return any([
+		type_match(k, math/eq(c, 10)),
+		type_match(k, #'other),
+		given(func(a, d): [
+			type_match(pair(a, d), c),
+			type_match(k, [a, d]),
+		]),
+	])
+
+func solve(q):
+	classify(5, q)

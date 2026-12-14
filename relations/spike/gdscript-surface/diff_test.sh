@@ -11,4 +11,7 @@ check() { # <name.gd> <name.vsrel>
 }
 check concat.vsrel examples/concat.vsrel
 check interleave.vsrel examples/interleave.vsrel
+# classify.vsrel (new surface) vs classify.shrub.vsrel (old surface) — same graph, exercising math/eq, #symbol, pair, list
+"$B/vsrel_to_json" --gd "$here/classify.vsrel" /tmp/_gd.json && "$B/vsrel_to_json" "$here/classify.shrub.vsrel" /tmp/_sh.json &&
+	cmp -s /tmp/_gd.json /tmp/_sh.json && echo "ok: classify.vsrel == classify.shrub.vsrel" || { echo "FAIL: classify"; exit 1; }
 exit $((fails>0))
