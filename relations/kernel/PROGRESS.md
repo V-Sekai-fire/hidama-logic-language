@@ -12,25 +12,31 @@ through the proved printer (no slangc). See `../notes/proved-kernel.md` for the 
 | `walk1` | one substitution dereference | wf + roundtrip + 3 behaviour theorems (evalFunc_u32) |
 | `walk` | follow the substitution chain (loop of walk1) | wf + roundtrip + chain/unbound/atom theorems |
 | `ext` | bind a variable: store a term at its id | wf + roundtrip + the store lands and the buffer holds it |
+| `enc_pair`/`pair_car`/`pair_cdr` | compound terms on the heap | `bv_decide` tag/payload + heap-read theorems |
+| `occurs` | does a variable occur in a term tree (stack walk of pairs) | wf + roundtrip + found/absent/self theorems |
 
 `bxor` is native (`MicroCBinOp.bxor`). 64-bit ints and floats are two u32 words, unified by bitwise word-compare
 (Search.lean unify: `H(u+2)!=H(w+2) || H(u+3)!=H(w+3)`), so no wide or float types are needed; `CType.isScalar32`
 is `u32|bool` only, so a kernel function cannot even declare one. All u32 + word-indexed buffers, so FlowRV (RISC-V)
 and native agree.
 
-## Next: occurs, then unify
+## Next: unify (must inline walk/ext/occurs)
 
-`occurs` (Search.lean `occursF`) and `unify` (`unifyF`) are a step up and need new scaffolding:
+Finding (2026-12-14): `.call` is outside the proved-printer WF subset -- `bodyTy` rejects a `call` statement
+(Typed.lean: "Arrays, calls and return are outside the subset"). So `unify` cannot call `walk`/`ext`/`occurs`; it
+must **inline** them. It is therefore one large self-contained MicroC function with nested loops:
 
-- **Cross-function calls.** `occurs` and `unify` call `walk` (and `unify` calls `ext`/`occurs`). The functions so
-  far are self-contained and proved with `evalFunc_u32`; calls need the with-calls evaluator
-  (`TrustLean.MicroC.CallEval`, `evalMicroC_withCalls`) and a function environment. Switch the proof idiom to that.
-- **Two buffers + a heap term layout.** `occurs` uses its own stack `OC` and the term heap `H`, where a pair is
-  `[tag, var, car, cdr]` at `H[t..t+3]`. unify uses the term stack `S`. The MicroC functions take these as extra
-  `ptrU32` params; the concrete proofs build small heaps.
-- **Shape:** `occurs(vid, t0, s, OC, H)` loops a stack; `unify(u0, v0, s, S, H)` loops, calling walk/ext/occurs.
-  Prove behaviour on concrete terms (var occurs / does not; two atoms unify or not; a var binds; a pair recurses),
-  the same `decide`-through-the-evaluator style, under the with-calls evaluator.
+- an outer loop over a stack `S` of term pairs (sp);
+- pop `(u, w)`; inline `walk` on each (a nested while following the substitution `sub`);
+- cases: both the same variable -> continue; one a variable -> inline `occurs` (a nested stack walk) if the other
+  is a pair, then inline `ext` (a store); different tags -> fail; two atoms -> compare payloads; two pairs -> push
+  car/car and cdr/cdr onto `S`;
+- return 1 on an empty stack, 0 on a clash/occurs failure.
 
-Then stage 2 step 4 (notes/proved-kernel.md): emit the whole set, point the runtime at it, delete
-`EmitKanren`/`slangc`, and confirm the native and FlowRV runtimes still agree.
+Buffers as `ptrU32` params: `S` (term-pair stack), `sub` (substitution), `heap` (pair cells), `oc` (occurs stack).
+Prove behaviour with `evalFunc_u32` + `decide` on concrete terms (two atoms unify/clash; a variable binds; a pair
+recurses; occurs blocks a cyclic bind), the idiom used for `walk`/`occurs`. All the inlined pieces are already
+proved as standalone functions, so the inline is a transliteration of proven logic.
+
+Then stage 2 step 4 (notes/proved-kernel.md): emit the set, point the runtime at it, delete EmitKanren/slangc,
+confirm native and FlowRV agree.
