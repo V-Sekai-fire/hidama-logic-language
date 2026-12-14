@@ -1,63 +1,127 @@
 import KernelTerm
+import KernelWalk
+import KernelUnify
+import KernelCore
 import TrustLean.MicroC.FuncEval
 import Anvil
 import Capstone
-/-! Self-hosting: lower a proved MicroC leaf (body `return <left-linear expr over the one u32
-    param>`) to amd64 through lean-anvil, run it in-process (JIT), and check it against the proved
-    semantics `evalFuncS32`, with Capstone decoding the emitted bytes. -/
+/-! Self-hosting: a non-optimising MicroC -> amd64 compiler (lean-anvil), JIT-run and checked
+    against the proved semantics `evalFuncS32`, with Capstone decoding the bytes. Every variable
+    gets an 8-byte stack slot; eax is the accumulator, ecx a scratch, rdx a base pointer. -/
 open TrustLean Anvil
 
-/-- Lower an expression to amd64 with the accumulator in `eax`, the single param in `edi`
-    (SysV). Handles `varRef param`, `litU32`, and a left-linear spine of band/bor/bxor/add/sub
-    (imm32) and bshl/bshr (imm8). Returns `none` outside that subset. -/
-partial def lowerExpr (param : String) : MicroCExpr → Option (List UInt8)
-  | .varRef p => if p == param then some X64.movEaxEdi else none
-  | .litU32 n => some (X64.movImm32 .eax n)
+/-- Compile an expression, leaving its value in eax. Buffers appear only as load/store bases. -/
+partial def cExpr (slot : String → UInt32) : MicroCExpr → List Item
+  | .litU32 n => [.raw (X64.movImm32 .eax n)]
+  | .litBool b => [.raw (X64.movImm32 .eax (if b then 1 else 0))]
+  | .varRef x => [.raw (X64.loadLocal (slot x))]
   | .binOp op l r =>
-    match lowerExpr param l, r with
-    | some lc, .litU32 n =>
-      let tail : Option (List UInt8) := match op with
-        | .band => some (X64.andImm32 n) | .bor => some (X64.orImm32 n)
-        | .bxor => some (X64.xorImm32 n) | .add => some (X64.addImm32 n)
-        | .sub  => some (X64.subImm32 n) | .bshl => some (X64.shlImm8 n.toUInt8)
-        | .bshr => some (X64.shrImm8 n.toUInt8) | _ => none
-      tail.map (lc ++ ·)
-    | _, _ => none
-  | _ => none
+    let pre := cExpr slot l ++ [.raw X64.pushRax] ++ cExpr slot r
+              ++ [.raw X64.movEcxEax, .raw X64.popRax]   -- eax = l, ecx = r
+    let tail : List Item := match op with
+      | .add => [.raw X64.addEaxEcx] | .sub => [.raw X64.subEaxEcx]
+      | .mul => [.raw X64.imulEaxEcx]
+      | .band => [.raw X64.andEaxEcx] | .bor => [.raw X64.orEaxEcx]
+      | .bxor => [.raw X64.xorEaxEcx]
+      | .bshl => [.raw X64.shlEaxCl] | .bshr => [.raw X64.shrEaxCl]
+      | .eqOp => [.raw X64.cmpEaxEcx, .raw X64.seteAlZx]
+      | .ltOp => [.raw X64.cmpEaxEcx, .raw X64.setbAlZx]
+      | _ => [.raw (X64.movImm32 .eax 0)]   -- land/lor unsupported here
+    pre ++ tail
+  | _ => [.raw (X64.movImm32 .eax 0)]
 
-/-- Lower a one-u32-parameter leaf whose body is `return e;` to amd64, with a trailing `ret`. -/
-def lowerLeaf (f : MicroCFunc) : Option (List UInt8) :=
-  match f.params, f.body with
-  | [(p, .u32)], .return_ (some e) => (lowerExpr p e).map (· ++ X64.ret)
-  | _, _ => none
+def baseSlot (slot : String → UInt32) : MicroCExpr → UInt32
+  | .varRef p => slot p | _ => 0
 
-/-- The proved semantics' result for a single u32 argument. -/
-def refU32 (f : MicroCFunc) (x : UInt32) : Option UInt32 :=
-  match evalFuncS32 8 f [.val (.w x)] with
-  | some (.w n, _) => some n
-  | _ => none
+/-- Compile a statement to items, threading a fresh-label counter. -/
+partial def cStmt (slot : String → UInt32) (n : Nat) : MicroCStmt → (List Item × Nat)
+  | .skip => ([], n)
+  | .assign x e => (cExpr slot e ++ [.raw (X64.storeLocal (slot x))], n)
+  | .return_ (some e) => (cExpr slot e ++ [.raw X64.epilogue], n)
+  | .return_ none => ([.raw X64.epilogue], n)
+  | .seq a b => let (ca, n1) := cStmt slot n a; let (cb, n2) := cStmt slot n1 b; (ca ++ cb, n2)
+  | .load x b i =>
+    (cExpr slot i ++ [.raw (X64.loadPtrRdx (baseSlot slot b)), .raw X64.loadIdx,
+      .raw (X64.storeLocal (slot x))], n)
+  | .store b i v =>
+    (cExpr slot i ++ [.raw X64.pushRax] ++ cExpr slot v
+      ++ [.raw X64.movEcxEax, .raw X64.popRax, .raw (X64.loadPtrRdx (baseSlot slot b)),
+          .raw X64.storeIdx], n)
+  | .ite c t e =>
+    let lElse := n; let lEnd := n + 1
+    let (ct, n1) := cStmt slot (n + 2) t
+    let (ce, n2) := cStmt slot n1 e
+    (cExpr slot c ++ [.raw X64.testEaxEax, .jz lElse] ++ ct ++ [.jmp lEnd, .label lElse]
+      ++ ce ++ [.label lEnd], n2)
+  | .while_ c b =>
+    let lTop := n; let lEnd := n + 1
+    let (cb, n1) := cStmt slot (n + 2) b
+    ([.label lTop] ++ cExpr slot c ++ [.raw X64.testEaxEax, .jz lEnd] ++ cb
+      ++ [.jmp lTop, .label lEnd], n1)
+  | _ => ([], n)
 
-def samples : List UInt32 := [0, 1, 2, 5, 9, 37, 1000, 0x3FFFFFFF, 0xFFFFFFFF]
+def argReg : Nat → X64.R64
+  | 0 => .rdi | 1 => .rsi | 2 => .rdx | 3 => .rcx | 4 => .r8 | _ => .r9
 
-def check (name : String) (f : MicroCFunc) : IO Unit := do
-  match lowerLeaf f with
-  | none => IO.println s!"{name}: not in the lowerable subset"
-  | some body =>
-    IO.println s!"{name} -> amd64 ({body.length} bytes); Capstone:"
-    for i in Capstone.disasm .x86 Capstone.Mode.b64 ⟨body.toArray⟩ 0 do
-      IO.println s!"    {i.mnemonic} {i.ops}"
-    let mut ok := true
-    for x in samples do
-      let prog := X64.movImm32 .edi x ++ body   -- load the arg, then the leaf
-      let got := jitCall prog
-      match refU32 f x with
-      | some want => if got != want.toUInt64 then
-          ok := false; IO.println s!"    MISMATCH x={x}: jit={got} proved={want}"
-      | none => ok := false; IO.println s!"    no proved value for x={x}"
-    IO.println s!"    {if ok then "OK" else "FAIL"}: JIT matches evalFuncS32 on {samples.length} inputs"
+/-- Compile a whole function to amd64 bytes. -/
+def compileFunc (f : MicroCFunc) : List UInt8 :=
+  let vars := (f.params ++ f.locals).map Prod.fst
+  let slot : String → UInt32 := fun x => UInt32.ofNat (((vars.findIdx (· == x)) + 1) * 8)
+  let frame := UInt32.ofNat (((vars.length * 8 + 15) / 16) * 16)
+  let spills := (f.params.zipIdx).flatMap (fun (p, i) => [Item.raw (X64.spillArg (argReg i) (slot p.1))])
+  let (body, _) := cStmt slot 0 f.body
+  assemble ([.raw (X64.prologue frame)] ++ spills ++ body ++ [.raw X64.epilogue])
+
+/-! ## Checking against the proved semantics. -/
+def baOfU32 (cells : List UInt32) : ByteArray := ⟨(cells.flatMap Anvil.u32le).toArray⟩
+partial def u32OfBa (b : ByteArray) : List UInt32 :=
+  (List.range (b.size / 4)).map (fun i =>
+    (b.get! (4*i)).toUInt32 ||| ((b.get! (4*i+1)).toUInt32 <<< 8)
+    ||| ((b.get! (4*i+2)).toUInt32 <<< 16) ||| ((b.get! (4*i+3)).toUInt32 <<< 24))
+
+def v32w : V32 → UInt32 | .w n => n | _ => 0
+
+/-- Run `f` by JIT (scalars then buffers) and by `evalFuncS32`; compare return and buffers. -/
+def runBoth (f : MicroCFunc) (scalars : List UInt32) (buffers : List (List UInt32)) :
+    IO (Bool × String) := do
+  let code := compileFunc f
+  let bufBAs := (buffers.map baOfU32).toArray
+  let jitRet := jitRun ⟨code.toArray⟩ scalars.toArray bufBAs
+  let jitBufs := bufBAs.toList.map u32OfBa
+  let args : List Arg32 := scalars.map (fun x => .val (.w x)) ++ buffers.map (.buf ·)
+  match evalFuncS32 64 f args with
+  | some (rv, rbufs) =>
+    let wantRet := v32w rv
+    let wantBufs := rbufs.map (·.map v32w)
+    let okRet := jitRet == wantRet.toUInt64
+    let okBufs := jitBufs == wantBufs
+    return (okRet && okBufs, s!"ret jit={jitRet} proved={wantRet}; bufs {if okBufs then "match" else s!"DIFFER jit={jitBufs} proved={wantBufs}"}")
+  | none => return (false, "evalFuncS32 = none")
+
+def check (name : String) (f : MicroCFunc) (cases : List (List UInt32 × List (List UInt32))) :
+    IO Unit := do
+  let code := compileFunc f
+  IO.println s!"{name} -> amd64 ({code.length} bytes); Capstone:"
+  for i in Capstone.disasm .x86 Capstone.Mode.b64 ⟨code.toArray⟩ 0 do
+    IO.println s!"    {i.mnemonic} {i.ops}"
+  let mut ok := true
+  for (sc, bufs) in cases do
+    let (good, msg) ← runBoth f sc bufs
+    if !good then ok := false; IO.println s!"    FAIL {sc}: {msg}"
+  IO.println s!"    {if ok then "OK" else "FAIL"}: JIT matches evalFuncS32 on {cases.length} cases"
 
 def main : IO Unit := do
-  check "term_tag" KernelTerm.tagFn
-  check "term_payload" KernelTerm.payloadFn
-  check "enc_var" KernelTerm.encVarFn
-  check "enc_atom" KernelTerm.encAtomFn
+  -- walk1(t, sub): tag-0 var walks via sub; atoms/bound stay.
+  check "walk1" KernelWalk.walk1
+    [([20], [[0,0,0,0,0,37]]), ([20], [[0,0,0,0,0,20]]), ([37], [[0,0,0,0,0,0]])]
+  -- walk(t0, sub): follow the chain (0x400000? no — plain cells).
+  check "walk" KernelWalk.walk
+    [([0], [[8, 12, 37, 0]]), ([37], [[0,0,0,0]])]
+  -- ext(var, val, sub): bind var 5 (enc_var 5 = 20) to atom 37; writes sub[5], returns 1.
+  check "ext" KernelUnify.ext [([20, 37], [[0,0,0,0,0,0]])]
+  -- occurs(vid, t0, oc, heap)
+  check "occurs" KernelUnify.occurs
+    [([3, 10], [[0,0],[0,0,12,37]]), ([5, 10], [[0,0],[0,0,12,37]])]
+  -- unify1(u0, w0, sub): atoms unify/clash; a var binds.
+  check "unify1" KernelCore.unify1
+    [([37,37],[[0,0,0,0,0,0]]), ([37,41],[[0,0,0,0,0,0]]), ([20,37],[[0,0,0,0,0,20]])]

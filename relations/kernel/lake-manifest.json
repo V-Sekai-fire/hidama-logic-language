@@ -5,7 +5,7 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "3a72f47884e8980830db782aec2591123db12b3a",
+   "rev": "372d0aa9b323992d5fe8fc8ada74bd0eeb850170",
    "name": "«lean-anvil»",
    "manifestFile": "lake-manifest.json",
    "inputRev": "HEAD",
