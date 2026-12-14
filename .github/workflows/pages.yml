@@ -36,8 +36,15 @@ jobs:
       - name: Draw the examples and the models' programs, and the page
         run: |
           g++ -std=c++17 -O2 -Wall -Irelations/compiler relations/tools/gdrel_diagrams.cpp -o gdrel_diagrams
+          g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DGDREL_MAIN relations/compiler/gdrel.cpp -o gdrel_to_json
           cd relations
           ../gdrel_diagrams --all
+          # Render each program to the form-1 gdrel surface (GDScript-shaped) for the page to show; the .gdrel
+          # shrubbery stays the interchange format. A program --to-gd cannot yet render stays shown as shrubbery.
+          for program in examples/*.gdrel models/*/*.gdrel; do
+            stem=$(basename "$program" .gdrel)
+            ../gdrel_to_json --to-gd "$program" "diagrams/$stem.gd" 2>/dev/null || rm -f "diagrams/$stem.gd"
+          done
           python3 tools/diagrams_page.py diagrams examples models
           # A model's program is shown as text only: its drawing is not published.
           for program in models/*/*.gdrel; do
