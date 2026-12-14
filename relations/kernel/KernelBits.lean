@@ -93,23 +93,4 @@ theorem popcount_roundtrip : parseMicroCFunc (microCFuncToString popcount) = som
 theorem popcount_spec (x : UInt32) :
     evalFuncS32 64 popcount [.val (.w x)] = some (.w (popcnt x), []) := by rfl
 
-/-- The array-mapped trie's sparse child index: how many set bits of `mask` lie below bit `i`
-    (`popcnt (mask & ((1<<i)-1))`), so a present child maps to a dense slot. -/
-def amtIndexSpec (mask i : UInt32) : UInt32 := popcnt (mask &&& ((1 <<< i) - 1))
-
-def amtIndex : MicroCFunc where
-  name := "amt_index"
-  ret := .u32
-  params := [("mask", .u32), ("i", .u32)]
-  locals := [("t", .u32)]
-  body := seqs (
-    [.assign "t" (bin .band (v "mask") (bin .sub (bin .bshl (k 1) (v "i")) (k 1)))] ++
-    popcntInto "t" (v "t") ++ [.return_ (some (v "t"))])
-
-theorem amtIndex_wf : WFFunc amtIndex := by decide
-theorem amtIndex_roundtrip : parseMicroCFunc (microCFuncToString amtIndex) = some amtIndex :=
-  master_func_roundtrip amtIndex amtIndex_wf
--- amtIndex_spec (evalFuncS32 amtIndex = amtIndexSpec, i.e. popcnt of the low-i mask) is the next proof obligation;
--- amtIndex is well-formed and emits through the proved printer, and amtIndexSpec records its intended semantics.
-
 end Kernel

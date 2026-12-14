@@ -19,18 +19,3 @@ uint32_t popcount(uint32_t x) {
 		return t;
 	}
 }
-
-uint32_t amt_index(uint32_t mask, uint32_t i) {
-	uint32_t t = 0u;
-	(void)t;
-	{
-		t = (mask & ((1u << i) - 1u));
-		t = (t - ((t >> 1u) & 1431655765u));
-		t = ((t & 858993459u) + ((t >> 2u) & 858993459u));
-		t = ((t + (t >> 4u)) & 252645135u);
-		t = (t + (t >> 8u));
-		t = (t + (t >> 16u));
-		t = (t & 63u);
-		return t;
-	}
-}
