@@ -1905,10 +1905,91 @@ String arm(const P &block) {
 	}
 	return r + "]";
 }
+void stmts(const P &block, const String &ind, String &r);
+// one flow statement -> valid GDScript lines (reusing the KHR operations underneath: on start is event/onStart,
+// := is variable/set, branch is flow/branch, while is flow/while, switch is flow/switch, a call is its operation).
+void stmt(const P &g, const String &ind, String &r) {
+	const auto &ks = g->kids;
+	auto alts_index = [&]() { for (int i = 0; i < (int)ks.size(); i++) { if (ks[i]->k == Node::ALTS) { return i; } } return -1; };
+	auto block_index = [&]() { for (int i = 0; i < (int)ks.size(); i++) { if (ks[i]->k == Node::BLOCK) { return i; } } return -1; };
+	if (ks[0]->k == Node::ID && ks[0]->t == "var") {
+		// var x = e  |  var x: T = e  (the type is a one-group block: (block (group T (op =) e)))
+		if (ks.size() >= 3 && ks[2]->k == Node::BLOCK) {
+			const auto &b = ks[2]->kids[0]->kids; // T (op =) e
+			r += ind + "var " + ks[1]->t + ": " + b[0]->t + " = " + term(b, 2, (int)b.size()) + "\n";
+		} else {
+			// (group var x (op =) e...)
+			r += ind + "var " + ks[1]->t + " = " + term(ks, 3, (int)ks.size()) + "\n";
+		}
+		return;
+	}
+	// x := e  -> x = e
+	for (int i = 0; i < (int)ks.size(); i++) {
+		if (ks[i]->k == Node::OP && ks[i]->t == ":=") {
+			r += ind + term(ks, 0, i) + " = " + term(ks, i + 1, (int)ks.size()) + "\n";
+			return;
+		}
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "branch") {
+		int a = alts_index();
+		r += ind + "if " + term(ks, 1, a) + ":\n";
+		stmts(ks[a]->kids[0], ind + "\t", r);
+		r += ind + "else:\n";
+		stmts(ks[a]->kids[1], ind + "\t", r);
+		return;
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "while") {
+		int a = block_index();
+		r += ind + "while " + term(ks, 1, a) + ":\n";
+		stmts(ks[a], ind + "\t", r);
+		return;
+	}
+	if (ks[0]->k == Node::ID && ks[0]->t == "switch") {
+		int a = alts_index();
+		r += ind + "match " + term(ks, 1, a) + ":\n";
+		for (const P &arm : ks[a]->kids) {
+			const P &ag = arm->kids[0]; // (group VAL (block CASE)) or (group else (block DEF))
+			bool is_else = ag->kids[0]->k == Node::ID && ag->kids[0]->t == "else";
+			int cb = -1;
+			for (int i = 0; i < (int)ag->kids.size(); i++) {
+				if (ag->kids[i]->k == Node::BLOCK) {
+					cb = i;
+				}
+			}
+			r += ind + "\t" + (is_else ? String("_") : term(ag->kids, 0, cb)) + ":\n";
+			stmts(ag->kids[cb], ind + "\t\t", r);
+		}
+		return;
+	}
+	// a bare call/goal statement (log(...), name(...), delay seconds, pointer ... := ...)
+	r += ind + goal(g) + "\n";
+}
+void stmts(const P &block, const String &ind, String &r) {
+	for (const P &g : block->kids) {
+		stmt(g, ind, r);
+	}
+}
 String document(const LocalVector<P> &doc) {
 	String r;
 	for (const P &g : doc) {
 		const auto &ks = g->kids;
+		if (ks[0]->k == Node::ID && ks[0]->t == "on") {
+			// on start/tick -> a GDScript handler func, its block as statements
+			String handler = "_ready";
+			int blk = -1;
+			for (int i = 0; i < (int)ks.size(); i++) {
+				if (ks[i]->k == Node::ID && ks[i]->t == "tick") {
+					handler = "_process";
+				}
+				if (ks[i]->k == Node::BLOCK) {
+					blk = i;
+				}
+			}
+			r += "func " + handler + (handler == "_process" ? String("(delta)") : String("()")) + ":\n";
+			stmts(ks[blk], "\t", r);
+			r += "\n";
+			continue;
+		}
 		if (ks[0]->k == Node::ID && ks[0]->t == "relation") {
 			String params;
 			for (size_t pi = 0; pi < ks[2]->kids.size(); pi++) {
