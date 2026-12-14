@@ -1642,6 +1642,12 @@ struct GdReader {
 			r_kids.push_back(node(Node::ID, g, g.t));
 			return;
 		}
+		if (g.k == GTok::AMP && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::STR) {
+			r_kids.push_back(node(Node::OP, g, "#'")); // &"name" is a symbol (a Godot StringName)
+			r_kids.push_back(node(Node::ID, ts[i + 1], ts[i + 1].t));
+			i += 2;
+			return;
+		}
 		if (g.k == GTok::LB) {
 			i++;
 			P br = node(Node::BRACKETS, g);
@@ -1977,7 +1983,7 @@ String term(const LocalVector<P> &ks, int from, int to);
 void one_term(const LocalVector<P> &ks, int &i, String &r) {
 	P x = ks[i];
 	if (x->k == Node::OP && x->t == "#'") {
-		r += "#'" + ks[i + 1]->t;
+		r += "&\"" + ks[i + 1]->t + "\""; // a symbol is a Godot StringName
 		i += 2;
 		return;
 	}
