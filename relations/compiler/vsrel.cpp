@@ -388,6 +388,9 @@ const KhrType kKhrTypes[] = {
 	{ "ref", TERM, 0, false },
 	{ "term", TERM, 0, false },
 };
+enum { KT_BOOL = 0,
+	KT_INT = 1,
+	KT_FLOAT = 2 }; // the first three kKhrTypes entries, the types a number or boolean literal has
 struct TypeHint {
 	const KhrType *khr = nullptr; // the reused KHR type, when the name is one
 	bool custom = false; // an uppercase named type: documentation only
@@ -435,12 +438,17 @@ String named_with_hint(const P &p_g, const char *p_what, TypeHint *p_hint) {
 	}
 	fail(p_g->line, p_g->col, String(p_what) + " is one name, optionally `name: type`");
 }
+// A hint is concrete (unboxed) when it names a KHR scalar or vector; term, ref and a custom type are not.
+int concrete_index(const TypeHint &p_h) {
+	return (p_h.khr && p_h.khr->store != TERM) ? (int)(p_h.khr - kKhrTypes) : -1;
+}
 
 struct Src {
 	String json;
 }; // a value-socket source: {"node": n, "socket": s} or an inline value
 struct RelInfo {
 	LocalVector<String> params;
+	LocalVector<int> param_concrete; // per parameter, its kKhrTypes index when the hint is concrete, else -1
 	int event = 0; // its custom event in the relational graph
 	bool tabled = false;
 };
@@ -896,6 +904,190 @@ struct Translator {
 	void khr_scan(const LocalVector<P> &p_doc, int next_event, LocalVector<P> &handlers);
 	void khr_build(GraphB &all, int next_event, const P &tick_group, const LocalVector<P> &handlers);
 
+	// ---- enforcing concrete type hints (notes/type-system.md) ----
+	// A logic variable with a concrete hint (a KHR scalar or vector, not term/ref/custom) is confined, for
+	// soundness, to the fragment the checker proves type-safe: a whole side of =~ or a whole argument of a
+	// relation call, matched to the same concrete type (or a matching literal). Every other occurrence is a
+	// compile error, so a concrete slot provably never meets a term. An untyped program has no such slot, so
+	// the pass is a no-op on it; KHR variables (var) keep their own typed sockets and are not confined here.
+	struct Cls {
+		enum K { TERM,
+			CONC,
+			LIT } k;
+		int idx; // a kKhrTypes index for CONC and LIT; -1 for TERM
+	};
+	static int scope_find(const LocalVector<Pair<String, int>> &p_scope, const String &p_n) {
+		for (const auto &e : p_scope) {
+			if (e.first == p_n) {
+				return e.second;
+			}
+		}
+		return -1;
+	}
+	void scan_reject(const P &p_n, const LocalVector<Pair<String, int>> &p_scope) {
+		if (p_n->k == Node::ID && scope_find(p_scope, p_n->t) >= 0) {
+			fail(p_n->line, p_n->col,
+					"the type-hinted variable '" + p_n->t + "' may appear only as a whole side of =~ or a whole relation-call argument, not inside a term");
+		}
+		for (const P &k : p_n->kids) {
+			scan_reject(k, p_scope);
+		}
+	}
+	Cls classify(const LocalVector<P> &p_kids, int p_from, int p_to, const LocalVector<Pair<String, int>> &p_scope) {
+		if (p_to - p_from == 1) {
+			const P &x = p_kids[p_from];
+			if (x->k == Node::ID) {
+				const int t = scope_find(p_scope, x->t);
+				if (t >= 0) {
+					return { Cls::CONC, t };
+				}
+				if (x->t == "true" || x->t == "false") {
+					return { Cls::LIT, KT_BOOL };
+				}
+				return { Cls::TERM, -1 };
+			}
+			if (x->k == Node::NUM) {
+				return { Cls::LIT, x->t.find_char('.') == -1 ? KT_INT : KT_FLOAT };
+			}
+		}
+		for (int i = p_from; i < p_to; i++) {
+			scan_reject(p_kids[i], p_scope);
+		}
+		return { Cls::TERM, -1 };
+	}
+	static const char *cls_name(const Cls &p_c) {
+		return p_c.k == Cls::TERM ? "term" : kKhrTypes[p_c.idx].name;
+	}
+	void check_unify(const LocalVector<P> &p_kids, int p_eq, const LocalVector<Pair<String, int>> &p_scope) {
+		const Cls l = classify(p_kids, 0, p_eq, p_scope);
+		const Cls r = classify(p_kids, p_eq + 1, (int)p_kids.size(), p_scope);
+		if (l.k != Cls::CONC && r.k != Cls::CONC) {
+			return;
+		}
+		bool good;
+		if (l.k == Cls::CONC && r.k == Cls::CONC) {
+			good = l.idx == r.idx;
+		} else if (l.k == Cls::CONC) {
+			good = r.k == Cls::LIT && r.idx == l.idx;
+		} else {
+			good = l.k == Cls::LIT && l.idx == r.idx;
+		}
+		if (!good) {
+			fail(p_kids[0]->line, p_kids[0]->col,
+					String("=~ joins a type-hinted variable with a different or untyped value ('") + cls_name(l) + "' and '" + cls_name(r) + "'); match the type or box it");
+		}
+	}
+	void check_call(const P &p_g, const LocalVector<Pair<String, int>> &p_scope) {
+		const RelInfo &r = rels[p_g->kids[0]->t];
+		const P &parens = p_g->kids[1];
+		for (int i = 0; i < (int)parens->kids.size() && i < (int)r.param_concrete.size(); i++) {
+			const P &arg = parens->kids[i];
+			const Cls a = classify(arg->kids, 0, (int)arg->kids.size(), p_scope);
+			const int pt = r.param_concrete[i];
+			const String pn = r.params[i];
+			if (a.k == Cls::CONC) {
+				if (a.idx != pt) {
+					fail(arg->line, arg->col, "argument of type '" + String(cls_name(a)) + "' does not match parameter " + pn + " of type '" + (pt >= 0 ? kKhrTypes[pt].name : "term") + "'");
+				}
+			} else if (a.k == Cls::LIT) {
+				if (pt >= 0 && a.idx != pt) {
+					fail(arg->line, arg->col, String("a '") + cls_name(a) + "' literal does not match parameter " + pn + " of type '" + kKhrTypes[pt].name + "'");
+				}
+			} else if (pt >= 0) {
+				fail(arg->line, arg->col, "parameter " + pn + " is '" + kKhrTypes[pt].name + "'; a term argument cannot fill it");
+			}
+		}
+	}
+	void check_goal(const P &p_g, const LocalVector<Pair<String, int>> &p_scope) {
+		bool block = false;
+		for (const P &k : p_g->kids) {
+			if (k->k == Node::BLOCK || k->k == Node::ALTS) {
+				block = true;
+			}
+		}
+		if (block) {
+			for (const P &k : p_g->kids) {
+				if (k->k == Node::BLOCK) {
+					check_goals(k, p_scope);
+				} else if (k->k == Node::ALTS) {
+					for (const P &b : k->kids) {
+						check_goals(b, p_scope);
+					}
+				} else {
+					scan_reject(k, p_scope);
+				}
+			}
+			return;
+		}
+		int eq = -1;
+		for (int i = 0; i < (int)p_g->kids.size(); i++) {
+			if (p_g->kids[i]->k == Node::OP && p_g->kids[i]->t == "=~") {
+				eq = i;
+			}
+		}
+		if (eq >= 0) {
+			check_unify(p_g->kids, eq, p_scope);
+			return;
+		}
+		if (p_g->kids[0]->k == Node::ID && rels.has(p_g->kids[0]->t) && p_g->kids.size() >= 2 && p_g->kids[1]->k == Node::PARENS) {
+			check_call(p_g, p_scope);
+			return;
+		}
+		for (const P &k : p_g->kids) {
+			scan_reject(k, p_scope);
+		}
+	}
+	void check_goals(const P &p_block, const LocalVector<Pair<String, int>> &p_scope) {
+		for (const P &g : p_block->kids) {
+			if (!g->kids.is_empty() && g->kids[0]->k == Node::ID && g->kids[0]->t == "var") {
+				continue; // a KHR variable declaration, not a goal
+			}
+			check_goal(g, p_scope);
+		}
+	}
+	void typecheck(const LocalVector<P> &p_doc) {
+		for (const auto &g : p_doc) {
+			const auto &it = g->kids;
+			if (it.is_empty() || it[0]->k != Node::ID) {
+				continue;
+			}
+			if (it[0]->t == "relation" && it.size() >= 4 && it[1]->k == Node::ID && rels.has(it[1]->t) && it[3]->k == Node::BLOCK) {
+				const RelInfo &r = rels[it[1]->t];
+				LocalVector<Pair<String, int>> scope;
+				for (int i = 0; i < (int)r.params.size() && i < (int)r.param_concrete.size(); i++) {
+					if (r.param_concrete[i] >= 0) {
+						scope.push_back({ r.params[i], r.param_concrete[i] });
+					}
+				}
+				check_goals(it[3], scope);
+			} else if (it[0]->t == "solve") {
+				int a = 1;
+				if (a < (int)it.size() && it[a]->k == Node::NUM) {
+					a++;
+				}
+				if (a + 1 < (int)it.size() && it[a]->k == Node::PARENS && it[a + 1]->k == Node::BLOCK) {
+					LocalVector<Pair<String, int>> scope;
+					for (const P &v : it[a]->kids) {
+						TypeHint h;
+						const String vn = named_with_hint(v, "a query variable", &h);
+						const int ci = concrete_index(h);
+						if (ci >= 0) {
+							scope.push_back({ vn, ci });
+						}
+					}
+					check_goals(it[a + 1], scope);
+				}
+			} else if (it[0]->t == "on") {
+				const LocalVector<Pair<String, int>> scope;
+				for (int i = (int)it.size() - 1; i >= 0; i--) {
+					if (it[i]->k == Node::BLOCK) {
+						check_goals(it[i], scope);
+						break;
+					}
+				}
+			}
+		}
+	}
 	String translate(const LocalVector<P> &p_doc) {
 		read_std();
 		// top-level lets, compiled where first used
@@ -930,11 +1122,11 @@ struct Translator {
 				for (auto &p : it[k + 2]->kids) {
 					TypeHint hint;
 					String pname = named_with_hint(p, "a parameter", &hint);
-					(void)hint; // the width documents intent; a relation argument unifies as a term
 					if (has(ri.params, pname)) {
 						fail(p->line, p->col, "parameter names in a relation must be distinct");
 					}
 					ri.params.push_back(pname);
+					ri.param_concrete.push_back(concrete_index(hint));
 					if (scheme_reserved(pname)) {
 						fail(p->line, p->col, "parameter " + pname + " is a Scheme keyword, reserved");
 					}
@@ -1147,6 +1339,7 @@ struct Translator {
 		if (mains > 1 || (mains == 0 && handlers.is_empty() && !has_tick)) {
 			fail(1, 1, "a file holds exactly one solve or on start, or handlers alone");
 		}
+		typecheck(p_doc);
 		all.finish();
 		main_graph = all.json();
 		graphs[0] = main_graph;
