@@ -211,3 +211,220 @@ uint32_t unify1(uint32_t u0, uint32_t w0, uint32_t *restrict sub) {
 		return 0u;
 	}
 }
+
+uint32_t fresh(uint32_t *restrict counter) {
+	uint32_t i = 0u;
+	(void)i;
+	{
+		i = counter[0u];
+		counter[0u] = (i + 1u);
+		return (i << 2u);
+	}
+}
+
+uint32_t solve(uint32_t root, uint32_t nvars, uint32_t cap, uint32_t *restrict goal, uint32_t *restrict sub, uint32_t *restrict tr, uint32_t *restrict cp, uint32_t *restrict kk, uint32_t *restrict out) {
+	uint32_t i = 0u;
+	(void)i;
+	uint32_t ans = 0u;
+	(void)ans;
+	uint32_t csp = 0u;
+	(void)csp;
+	uint32_t tsp = 0u;
+	(void)tsp;
+	uint32_t ksp = 0u;
+	(void)ksp;
+	uint32_t g = 0u;
+	(void)g;
+	uint32_t kp = 0u;
+	(void)kp;
+	uint32_t mark = 0u;
+	(void)mark;
+	uint32_t tag = 0u;
+	(void)tag;
+	uint32_t go = 0u;
+	(void)go;
+	uint32_t inner = 0u;
+	(void)inner;
+	uint32_t u = 0u;
+	(void)u;
+	uint32_t w = 0u;
+	(void)w;
+	uint32_t uu = 0u;
+	(void)uu;
+	uint32_t ww = 0u;
+	(void)ww;
+	uint32_t x = 0u;
+	(void)x;
+	uint32_t fl = 0u;
+	(void)fl;
+	uint32_t id = 0u;
+	(void)id;
+	uint32_t val = 0u;
+	(void)val;
+	uint32_t ok = 0u;
+	(void)ok;
+	{
+		i = 0u;
+		while (i < nvars) {
+			sub[i] = (i << 2u);
+			i = (i + 1u);
+		}
+		ans = 0u;
+		csp = 0u;
+		tsp = 0u;
+		ksp = 1u;
+		cp[0u] = root;
+		cp[1u] = 0u;
+		cp[2u] = 0u;
+		csp = 1u;
+		go = 1u;
+		while (go == 1u) {
+			if (csp == 0u) {
+				go = 0u;
+			} else {
+				csp = (csp - 1u);
+				g = cp[(csp * 3u)];
+				kp = cp[((csp * 3u) + 1u)];
+				mark = cp[((csp * 3u) + 2u)];
+				while (mark < tsp) {
+					tsp = (tsp - 1u);
+					id = tr[tsp];
+					sub[id] = (id << 2u);
+				}
+				inner = 1u;
+				while (inner == 1u) {
+					tag = goal[g];
+					if (tag == 0u) {
+						if (kp == 0u) {
+							val = 0u;
+							fl = 1u;
+							while (fl == 1u) {
+								if ((val & 3u) == 0u) {
+									x = sub[(val >> 2u)];
+									if (x == val) {
+										fl = 0u;
+									} else {
+										val = x;
+									}
+								} else {
+									fl = 0u;
+								}
+							}
+							if (ans < cap) {
+								out[ans] = val;
+								ans = (ans + 1u);
+							} else {
+								;
+							}
+							inner = 0u;
+						} else {
+							g = kk[(kp * 2u)];
+							kp = kk[((kp * 2u) + 1u)];
+						}
+					} else {
+						if (tag == 1u) {
+							u = goal[(g + 1u)];
+							w = goal[(g + 2u)];
+							uu = u;
+							fl = 1u;
+							while (fl == 1u) {
+								if ((uu & 3u) == 0u) {
+									x = sub[(uu >> 2u)];
+									if (x == uu) {
+										fl = 0u;
+									} else {
+										uu = x;
+									}
+								} else {
+									fl = 0u;
+								}
+							}
+							ww = w;
+							fl = 1u;
+							while (fl == 1u) {
+								if ((ww & 3u) == 0u) {
+									x = sub[(ww >> 2u)];
+									if (x == ww) {
+										fl = 0u;
+									} else {
+										ww = x;
+									}
+								} else {
+									fl = 0u;
+								}
+							}
+							if (uu == ww) {
+								ok = 1u;
+							} else {
+								if ((uu & 3u) == 0u) {
+									id = (uu >> 2u);
+									sub[id] = ww;
+									tr[tsp] = id;
+									tsp = (tsp + 1u);
+									ok = 1u;
+								} else {
+									if ((ww & 3u) == 0u) {
+										id = (ww >> 2u);
+										sub[id] = uu;
+										tr[tsp] = id;
+										tsp = (tsp + 1u);
+										ok = 1u;
+									} else {
+										ok = 0u;
+									}
+								}
+							}
+							if (ok == 1u) {
+								if (kp == 0u) {
+									val = 0u;
+									fl = 1u;
+									while (fl == 1u) {
+										if ((val & 3u) == 0u) {
+											x = sub[(val >> 2u)];
+											if (x == val) {
+												fl = 0u;
+											} else {
+												val = x;
+											}
+										} else {
+											fl = 0u;
+										}
+									}
+									if (ans < cap) {
+										out[ans] = val;
+										ans = (ans + 1u);
+									} else {
+										;
+									}
+									inner = 0u;
+								} else {
+									g = kk[(kp * 2u)];
+									kp = kk[((kp * 2u) + 1u)];
+								}
+							} else {
+								inner = 0u;
+							}
+						} else {
+							if (tag == 2u) {
+								w = goal[(g + 2u)];
+								kk[(ksp * 2u)] = w;
+								kk[((ksp * 2u) + 1u)] = kp;
+								kp = ksp;
+								ksp = (ksp + 1u);
+								g = goal[(g + 1u)];
+							} else {
+								w = goal[(g + 2u)];
+								cp[(csp * 3u)] = w;
+								cp[((csp * 3u) + 1u)] = kp;
+								cp[((csp * 3u) + 2u)] = tsp;
+								csp = (csp + 1u);
+								g = goal[(g + 1u)];
+							}
+						}
+					}
+				}
+			}
+		}
+		return ans;
+	}
+}

@@ -13,7 +13,7 @@ require «lean-anvil» from git
 
 @[default_target]
 lean_lib «Kernel» where
-  roots := #[`KernelBits, `KernelTerm, `KernelWalk, `KernelUnify, `KernelCore]
+  roots := #[`KernelBits, `KernelTerm, `KernelWalk, `KernelUnify, `KernelCore, `KernelSolve]
 
 -- Self-hosting check: lower proved MicroC leaves to amd64 (lean-anvil), JIT-run, and compare to
 -- evalFuncS32, with Capstone decoding the bytes. Not a proof target; a runnable demonstration.
