@@ -5,8 +5,8 @@ on start:
   var i = 0
   var j = 0
   var total = 0
-  fresh (k):
-    k == 7
+  given (k):
+    k =~ 7
     while lt(i, 4):
       j := 0
       while lt(j, 50000):

@@ -51,7 +51,7 @@ def runGoal (t : Tools) (extra goal : String) : IO (String × Nat × Nat × Nat)
   let dir := t.build ++ "/feed"
   IO.FS.createDirAll dir
   let base := dir ++ "/p"
-  IO.FS.writeFile (base ++ ".vsrel") (t.lib ++ extra ++ "\nrun 1 (q):\n" ++ goal)
+  IO.FS.writeFile (base ++ ".vsrel") (t.lib ++ extra ++ "\nsolve 1 (q):\n" ++ goal)
   let c1 ← run (t.build ++ "/vsrel_to_json") #[base ++ ".vsrel", base ++ ".json"]
   if c1.exitCode != 0 then throw <| IO.userError s!"vsrel_to_json: {c1.stderr}"
   let c2 ← run (t.build ++ "/vkrc") #[base ++ ".json", base ++ ".vkr"]
@@ -70,7 +70,7 @@ def feed (t : Tools) (rel : String) (items : Array String) (state : String) (pie
   let mut lo := 0
   while lo < items.size do
     let hi := min items.size (lo + piece)
-    let goal := s!"  fresh (st, evs):\n    {rel}({balanced items lo hi}, {state}, st, evs)\n    q == [st, evs]\n"
+    let goal := s!"  given (st, evs):\n    {rel}({balanced items lo hi}, {state}, st, evs)\n    q =~ [st, evs]\n"
     let (line, _, _, _) ← runGoal t "" goal
     match readSx line with
     | .list #[st, evs] =>

@@ -26,25 +26,25 @@ def runSizes : IO (List Nat) := do
 /-- The planted defect: one item a call, down a list. -/
 def planted : String := "
 relation lex_list(cs, s, s2, evs):
-  conde
-  | cs == []
-    s2 == s
-    evs == []
-  | fresh (c, r, s1, ev, more):
-      [c, & r] == cs
+  any
+  | cs =~ []
+    s2 =~ s
+    evs =~ []
+  | given (c, r, s1, ev, more):
+      [c, & r] =~ cs
       lex_feed(c, s, s1, ev)
-      evs == [ev, & more]
+      evs =~ [ev, & more]
       lex_list(r, s1, s2, more)
 
 relation group_list(ts, st, st2, evs):
-  conde
-  | ts == []
-    st2 == st
-    evs == []
-  | fresh (t, r, s1, ev, more):
-      [t, & r] == ts
+  any
+  | ts =~ []
+    st2 =~ st
+    evs =~ []
+  | given (t, r, s1, ev, more):
+      [t, & r] =~ ts
       group_feed(t, st, s1, ev)
-      evs == [ev, & more]
+      evs =~ [ev, & more]
       group_list(r, s1, st2, more)
 "
 
