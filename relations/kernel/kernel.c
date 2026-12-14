@@ -86,3 +86,10 @@ uint32_t walk(uint32_t t0, uint32_t *restrict sub) {
 		return t;
 	}
 }
+
+uint32_t ext(uint32_t var, uint32_t val, uint32_t *restrict sub) {
+	{
+		sub[(var >> 2u)] = val;
+		return 1u;
+	}
+}
