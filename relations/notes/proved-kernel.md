@@ -18,19 +18,25 @@ with `_spec`/`_wf`/`_roundtrip` theorems and `evalFunc_u32_correct`.
 So the kernel can be re-expressed as MicroC functions over its heap buffer and emitted by the proved printer, with
 `slangc` and Slang removed from the trusted base.
 
-## The one gap: two MicroC ops
+## No MicroC extension: emulate `^` and `popcount`, proved
 
-The kernel uses `& | << >> ^ countbits`. MicroC has `& | << >>` and the rest; it is missing exactly:
+The kernel uses `& | << >> ^ countbits`. MicroC has `& | << >>`, arith and compare. The two missing ops are not
+added natively; they are emulated over the existing ops and proved `bv_decide`-style, exactly like Morton's
+`spread`/`gather`:
 
-- `bxor` (`^`)
-- `popcount` (`countbits`), for the array-mapped tries (no hashing in the indexes).
+- `bxor`: `a ^ b = (a | b) & ~(a & b)`, with `~x = 0xFFFFFFFF - x` on `u32` — pure `bor`/`band`/`sub`.
+- `popcount`: the SWAR sequence (`v -= (v>>1)&0x55555555; v=(v&0x33..)+((v>>2)&0x33..); v=(v+(v>>4))&0x0f..;
+  (v*0x01010101)>>24`) — `band`/`bshr`/`sub`/`add`/`mul`, branchless, constant time.
 
-Each is a small addition: the op in the MicroC AST, the printer, the `evalFunc` semantics, and the `_correct`
-lemma relating the semantics to `UInt32`. No new control flow or memory model is needed.
+Emulation beats native ops here: the proved printer, semantics and `_correct` lemmas stay untouched (the trusted
+base does not grow), each identity is decided by `bv_decide` over 32 bits (no hand proof), and the C is portable
+(no hardware `POPCNT`). Native ops would buy only a single-instruction popcount on the AMT index path, which SWAR
+already handles branchlessly, at the cost of a larger proved printer. So the kernel moves onto the existing proved
+printer with no MicroC change at all.
 
 ## Stages (each a standalone win; soundness is the default gate, completeness optional)
 
-1. Add `bxor` and `popcount` to MicroC (printer + semantics + `_correct`). Routine.
+1. Emulate `bxor` and `popcount` as proved MicroC sequences over existing ops (`bv_decide`, no printer change). Routine.
 2. Port `Search.lean`'s engine to MicroC functions over the heap buffer; emit with `emitFile`; delete
    `EmitKanren`/`slangc` from the pipeline. The generated C is then proved-printer output, CI diff-gated.
 3. Prove unification is a most-general unifier (sound, complete, terminating). Routine.
