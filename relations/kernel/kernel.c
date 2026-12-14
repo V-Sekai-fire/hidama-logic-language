@@ -60,3 +60,29 @@ uint32_t walk1(uint32_t t, uint32_t *restrict sub) {
 		}
 	}
 }
+
+uint32_t walk(uint32_t t0, uint32_t *restrict sub) {
+	uint32_t t = 0u;
+	(void)t;
+	uint32_t x = 0u;
+	(void)x;
+	uint32_t go = 0u;
+	(void)go;
+	{
+		t = t0;
+		go = 1u;
+		while (go == 1u) {
+			if ((t & 3u) == 0u) {
+				x = sub[(t >> 2u)];
+				if (x == t) {
+					go = 0u;
+				} else {
+					t = x;
+				}
+			} else {
+				go = 0u;
+			}
+		}
+		return t;
+	}
+}

@@ -39,4 +39,27 @@ theorem walk1_unbound : ret (evalFunc_u32 1 walk1 [w 20, .buf [0, 0, 0, 0, 0, 20
 theorem walk1_atom : ret (evalFunc_u32 1 walk1 [w 37, .buf [0, 0, 0, 0, 0, 0]]) = some (.int 37) := by
   rw [evalFunc_u32_correct 1 walk1 _ walk1_wf]; decide
 
-end KernelWalk
+
+/-- walk: follow the substitution chain to its end -- a variable's binding, then that binding's, until a
+    non-variable or an unbound variable. The loop of walk1 over a local `t` (parameters are not assignable), with a
+    `go` flag (MicroC has no break). -/
+def walk : MicroCFunc where
+  name := "walk"; ret := .u32
+  params := [("t0", .u32), ("sub", .ptrU32)]
+  locals := [("t", .u32), ("x", .u32), ("go", .u32)]
+  body :=
+    .seq (.assign "t" (v "t0"))
+    (.seq (.assign "go" (.litU32 1))
+      (.seq
+        (.while_ (bin .eqOp (v "go") (k 1))
+          (.ite (bin .eqOp (bin .band (v "t") (k 3)) (k 0))
+            (.seq (.load "x" (v "sub") (bin .bshr (v "t") (k 2)))
+              (.ite (bin .eqOp (v "x") (v "t"))
+                (.assign "go" (.litU32 0))
+                (.assign "t" (v "x"))))
+            (.assign "go" (.litU32 0))))
+        (.return_ (some (v "t")))))
+
+theorem walk_wf : WFFunc walk := by decide
+theorem walk_roundtrip : parseMicroCFunc (microCFuncToString walk) = some walk :=
+  master_func_roundtrip walk walk_wf
