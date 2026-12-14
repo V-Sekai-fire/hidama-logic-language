@@ -1,0 +1,12 @@
+// microKanren's concat, and every way to split (1 2 3).
+relation concat(l, s, out):
+  any
+  | l =~ []
+    s =~ out
+  | given (a, d, res):
+      [a, & d] =~ l
+      pair(a, res) =~ out
+      concat(d, s, res)
+
+solve (x, y):
+  concat(x, y, [1, 2, 3])

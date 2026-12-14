@@ -14,6 +14,22 @@ namespace {
 [[noreturn]] void fail(int p_line, int p_col, const String &p_m) {
 	vkr_fail((itos(p_line) + ":" + itos(p_col) + ": " + p_m).get_data());
 }
+
+// Scheme's syntactic keywords: a vsrel name (relation or parameter) may not be one, so the S-expression tree a
+// program lowers to stays usable as Scheme (no identifier shadows a special form). R7RS, section 7.1.
+bool scheme_reserved(const String &n) {
+	static const char *kw[] = { "define", "define-syntax", "define-values", "define-record-type", "lambda",
+		"case-lambda", "let", "let*", "letrec", "letrec*", "let-values", "let*-values", "let-syntax", "letrec-syntax",
+		"if", "cond", "case", "and", "or", "when", "unless", "begin", "do", "delay", "delay-force", "quote",
+		"quasiquote", "unquote", "unquote-splicing", "set!", "else", "=>", "syntax-rules", "guard", "parameterize",
+		"dynamic-wind", "..._placeholder_" };
+	for (const char *k : kw) {
+		if (n == k) {
+			return true;
+		}
+	}
+	return false;
+}
 inline bool has(const LocalVector<String> &p_v, const String &p_k) {
 	for (const String &p_x : p_v) {
 		if (p_x == p_k) {
@@ -524,7 +540,7 @@ struct Translator {
 		if (rels.has(p_id->t) || custom_events.has(p_id->t)) {
 			fail(p_id->line, p_id->col, "'" + p_id->t + "' is a " + (rels.has(p_id->t) ? "relation" : "custom event") + ", called as a goal, not a value");
 		}
-		fail(p_id->line, p_id->col, "'" + p_id->t + "' is not a parameter, fresh variable or variable in scope");
+		fail(p_id->line, p_id->col, "'" + p_id->t + "' is not a parameter, logic variable or variable in scope");
 	}
 	static String lit(Ty p_t, const String &p_v) {
 		return "{\"value\":[" + p_v + "],\"type\":" + itos(p_t) + "}";
@@ -681,7 +697,7 @@ struct Translator {
 		const bool keyword = word(it, 0, "flow/branch") || word(it, 0, "flow/while") || word(it, 0, "flow/switch");
 		if (!keyword) {
 			for (size_t k = 1; k + 1 < it.size(); k++) {
-				if (it[k]->k == Node::OP && it[k]->t == "==") {
+				if (it[k]->k == Node::OP && it[k]->t == "=~") {
 					String a = expr(it, 0, k), b = expr(it, k + 1, it.size());
 					int eq = graph_builder->node(graph_builder->decl("type/match",
 														 ours + ",\"inputValueSockets\":{\"a\":{\"type\":3},\"b\":{\"type\":3}},"
@@ -698,9 +714,9 @@ struct Translator {
 		if (auto r = khr_goal(p_g); r.first != NOT_KHR) {
 			return r;
 		}
-		if (is(0, Node::ID, "conde")) {
+		if (is(0, Node::ID, "any")) {
 			if (it.size() != 2 || it[1]->k != Node::ALTS) {
-				fail(x->line, x->col, "conde takes alternatives: | goals ...");
+				fail(x->line, x->col, "any takes alternatives: | goals ...");
 			}
 			int ch = graph_builder->node(graph_builder->decl("flow/case", ours));
 			Exits ex;
@@ -714,23 +730,23 @@ struct Translator {
 			}
 			return { ch, ex };
 		}
-		if (is(0, Node::ID, "fresh")) {
+		if (is(0, Node::ID, "given")) {
 			if (it.size() != 3 || it[1]->k != Node::PARENS || it[2]->k != Node::BLOCK) {
-				fail(x->line, x->col, "fresh (a, b): goals");
+				fail(x->line, x->col, "given (a, b): goals");
 			}
 			// Names must be fresh: no shadowing of an outer parameter or a KHR custom var.
 			for (auto &v : it[1]->kids) {
 				if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
-					fail(v->line, v->col, "fresh names one variable per entry");
+					fail(v->line, v->col, "given names one variable per entry");
 				}
 				if (scopes.back().has(v->kids[0]->t) || khr_vars.has(v->kids[0]->t)) {
-					fail(v->line, v->col, "fresh variable " + v->kids[0]->t + " shadows a parameter or KHR variable");
+					fail(v->line, v->col, "given variable " + v->kids[0]->t + " shadows a parameter or KHR variable");
 				}
 			}
 			scopes.push_back({});
 			for (auto &v : it[1]->kids) {
 				if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
-					fail(v->line, v->col, "fresh names one variable per entry");
+					fail(v->line, v->col, "given names one variable per entry");
 				}
 				int n = graph_builder->node(graph_builder->decl("match/fresh", term_decl("match/fresh", "")));
 				scopes.back()[v->kids[0]->t] = node_src(n);
@@ -765,7 +781,7 @@ struct Translator {
 					",\"configuration\":{\"event\":{\"value\":[" + itos(r->event) + "]}},\"values\":{" + vals + "}");
 			return { n, { { n, "out" } } };
 		}
-		fail(x->line, x->col, "not a goal: expected a == b, conde, fresh, let, sequence, branch, log(...), name(...), v := e, delay seconds or pointer type \"path\" := e");
+		fail(x->line, x->col, "not a goal: expected a =~ b, any, given, let, sequence, branch, log(...), name(...), v := e, delay seconds or pointer type \"path\" := e");
 	}
 
 	void begin_graph(GraphB &p_g) {
@@ -843,12 +859,18 @@ struct Translator {
 						fail(p->line, p->col, "parameter names in a relation must be distinct");
 					}
 					ri.params.push_back(p->kids[0]->t);
+					if (scheme_reserved(p->kids[0]->t)) {
+						fail(p->line, p->col, "parameter " + p->kids[0]->t + " is a Scheme keyword, reserved");
+					}
 				}
 				if (rels.has(it[k + 1]->t)) {
 					fail(g->line, g->col, "relation " + it[k + 1]->t + " is defined twice");
 				}
 				if (top_lets.has(it[k + 1]->t)) {
 					fail(g->line, g->col, "relation " + it[k + 1]->t + " has the name of a let: one name, one meaning");
+				}
+				if (scheme_reserved(it[k + 1]->t)) {
+					fail(g->line, g->col, "relation " + it[k + 1]->t + " is a Scheme keyword, reserved");
 				}
 				rels[it[k + 1]->t] = ri;
 			}
@@ -902,27 +924,27 @@ struct Translator {
 				}
 				continue;
 			}
-			if (head->k == Node::ID && (head->t == "run" || head->t == "on")) {
+			if (head->k == Node::ID && (head->t == "solve" || head->t == "on")) {
 				GraphB &gb = all;
 				begin_scope();
 				mains++;
 				LocalVector<String> qv;
 				P body;
-				if (head->t == "run") {
+				if (head->t == "solve") {
 					size_t a = 1;
 					answers = 0;
 					if (a < it.size() && it[a]->k == Node::NUM) {
 						answers = (int)it[a++]->t.to_int();
 					}
 					if (it.size() != a + 2 || it[a]->k != Node::PARENS || it[a + 1]->k != Node::BLOCK) {
-						fail(head->line, head->col, "run [count] (vars): goals");
+						fail(head->line, head->col, "solve [count] (vars): goals");
 					}
 					for (auto &v : it[a]->kids) {
 						if (v->kids.size() != 1 || v->kids[0]->k != Node::ID) {
 							fail(v->line, v->col, "a query variable is one name");
 						}
 						if (has(qv, v->kids[0]->t)) {
-							fail(v->line, v->col, "query variable names in run must be distinct");
+							fail(v->line, v->col, "query variable names in solve must be distinct");
 						}
 						qv.push_back(v->kids[0]->t);
 						scopes.back()[qv.back()] =
@@ -981,12 +1003,12 @@ struct Translator {
 			if (head->k == Node::ID && head->t == "let") {
 				continue;
 			}
-			fail(g->line, g->col, "a top-level group is let, relation, tabled relation, run, on start or on a handler");
+			fail(g->line, g->col, "a top-level group is let, relation, solve, on start or on a handler");
 		}
 		khr_build(all, next_event, tick_group, handlers);
 		// One run or on start; a file of handlers alone (on select, on tick, on name) needs neither.
 		if (mains > 1 || (mains == 0 && handlers.is_empty() && !has_tick)) {
-			fail(1, 1, "a file holds exactly one run or on start, or handlers alone");
+			fail(1, 1, "a file holds exactly one solve or on start, or handlers alone");
 		}
 		all.finish();
 		main_graph = all.json();
