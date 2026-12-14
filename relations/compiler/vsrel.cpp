@@ -627,7 +627,17 @@ struct Translator {
 		fail(p_id->line, p_id->col, "'" + p_id->t + "' is not a parameter, logic variable or variable in scope");
 	}
 	static String lit(Ty p_t, const String &p_v) {
-		return "{\"value\":[" + p_v + "],\"type\":" + itos(p_t) + "}";
+		// One deterministic structural equality serves unification, math/eq and the tabling key, so a float term
+		// must be canonical: negative zero and positive zero are one value with two bit patterns, so the negative
+		// zero is normalised to the positive, the way FoundationDB's tuple layer canonicalises a value before its
+		// byte-equality. (A NaN literal has no source form; a NaN a future op computes is canonicalised where it
+		// is built.) This is the determinism-required choice; KHR's IEEE math/eq is rejected because it is neither
+		// reflexive (NaN) nor representation-consistent (signed zero), so it cannot key a tabled, deterministic run.
+		String v = p_v;
+		if (p_t == FLOAT && v.begins_with("-") && v.to_float() == 0.0) {
+			v = "0.0";
+		}
+		return "{\"value\":[" + v + "],\"type\":" + itos(p_t) + "}";
 	}
 	String node_src(int p_n) { return "{\"node\":" + itos(p_n) + "}"; }
 	String term_decl(const String &p_op, const String &p_ins) {
