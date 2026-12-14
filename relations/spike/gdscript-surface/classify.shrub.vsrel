@@ -1,0 +1,10 @@
+relation classify(c, k):
+  any
+  | k =~ math/eq(c, 10)
+  | k =~ #'other
+  | given (a, d):
+      pair(a, d) =~ c
+      k =~ [a, d]
+
+solve (q):
+  classify(5, q)

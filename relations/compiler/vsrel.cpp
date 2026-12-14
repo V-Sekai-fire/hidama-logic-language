@@ -1385,6 +1385,8 @@ namespace gd {
 struct GTok {
 	enum K { ID,
 		NUM,
+		STR,
+		SYM,
 		LP,
 		RP,
 		LB,
@@ -1413,6 +1415,17 @@ struct GdReader {
 			if (c == ' ' || c == '\t' || c == '\r') {
 				j++;
 				col++;
+				continue;
+			}
+			if (c == '#' && j + 1 < s.length() && s[j + 1] == '\'') {
+				int l0 = line, c0 = col;
+				int k = j + 2;
+				while (k < s.length() && (isalnum((unsigned char)s[k]) || s[k] == '_')) {
+					k++;
+				}
+				push(GTok::SYM, s.substr(j + 2, k - (j + 2)), l0, c0);
+				col += k - j;
+				j = k;
 				continue;
 			}
 			if (c == '#') {
@@ -1458,6 +1471,27 @@ struct GdReader {
 				col++;
 				continue;
 			}
+			if (c == '"') {
+				int k = j + 1;
+				String body;
+				while (k < s.length() && s[k] != '"') {
+					if (s[k] == '\\' && k + 1 < s.length()) {
+						body += s[k];
+						body += s[k + 1];
+						k += 2;
+					} else {
+						body += s[k];
+						k++;
+					}
+				}
+				if (k >= s.length()) {
+					fail(l, cc, "unterminated string");
+				}
+				push(GTok::STR, body, l, cc);
+				col += k + 1 - j;
+				j = k + 1;
+				continue;
+			}
 			if (c == '-' || (c >= '0' && c <= '9')) {
 				int k = j + 1;
 				while (k < s.length() && ((s[k] >= '0' && s[k] <= '9') || s[k] == '.')) {
@@ -1472,6 +1506,13 @@ struct GdReader {
 				int k = j + 1;
 				while (k < s.length() && (isalnum((unsigned char)s[k]) || s[k] == '_')) {
 					k++;
+				}
+				// a qualified operation name keeps its slash: math/eq, type/match
+				while (k + 1 < s.length() && s[k] == '/' && (isalpha((unsigned char)s[k + 1]) || s[k + 1] == '_')) {
+					k++;
+					while (k < s.length() && (isalnum((unsigned char)s[k]) || s[k] == '_')) {
+						k++;
+					}
 				}
 				push(GTok::ID, s.substr(j, k - j), l, cc);
 				col += k - j;
@@ -1501,11 +1542,10 @@ struct GdReader {
 	void term(LocalVector<P> &r_kids) {
 		const GTok &g = cur();
 		if (g.k == GTok::ID) {
-			if (g.t == "pair") {
+			i++;
+			if (cur().k == GTok::LP) { // an operation (or pair) applied to terms: name(args)
 				i++;
-				eat(GTok::LP, "'(' after pair");
-				P call = node(Node::GROUP, g, "pair"); // placeholder; emit as [ID pair, PARENS]
-				P idp = node(Node::ID, g, "pair");
+				r_kids.push_back(node(Node::ID, g, g.t));
 				P parens = node(Node::PARENS, g);
 				while (cur().k != GTok::RP) {
 					P arg = node(Node::GROUP, cur());
@@ -1516,18 +1556,26 @@ struct GdReader {
 					}
 				}
 				eat(GTok::RP, "')'");
-				(void)call;
-				r_kids.push_back(idp);
 				r_kids.push_back(parens);
 				return;
 			}
-			i++;
 			r_kids.push_back(node(Node::ID, g, g.t));
 			return;
 		}
 		if (g.k == GTok::NUM) {
 			i++;
 			r_kids.push_back(node(Node::NUM, g, g.t));
+			return;
+		}
+		if (g.k == GTok::STR) {
+			i++;
+			r_kids.push_back(node(Node::STR, g, g.t));
+			return;
+		}
+		if (g.k == GTok::SYM) {
+			i++;
+			r_kids.push_back(node(Node::OP, g, "#'"));
+			r_kids.push_back(node(Node::ID, g, g.t));
 			return;
 		}
 		if (g.k == GTok::LB) {
@@ -1545,7 +1593,7 @@ struct GdReader {
 			r_kids.push_back(br);
 			return;
 		}
-		fail(g.line, g.col, "expected a term (name, number, [list] or pair(a, b))");
+		fail(g.line, g.col, "expected a term (name, number, string, #symbol, [list] or op(a, ...))");
 	}
 
 	// A single goal -> one GROUP node.
