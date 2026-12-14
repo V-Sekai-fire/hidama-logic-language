@@ -4,7 +4,7 @@ func within(c, lo, hi, b):
 func has(xs, c, b):
 	return any([[type_match(xs, []), type_match(b, false)], given(func(x, r, e): [type_match([x, & r], xs), type_match(e, math/eq(x, c)), any([[type_match(e, true), type_match(b, true)], [type_match(e, false), has(r, c, b)]])])])
 
-func class(c, k):
+func char_class(c, k):
 	return given(func(b): [has([32, 13], c, b), any([[type_match(b, true), type_match(k, 0)], [type_match(b, false), class1(c, k)]])])
 
 func class1(c, k):
@@ -38,7 +38,7 @@ func class10(c, k):
 	return given(func(b): [has([33, 35, 36, 37, 38, 42, 43, 45, 46, 47, 60, 61, 62, 63, 64, 94, 126, 58, 124, 39], c, b), any([[type_match(b, true), type_match(k, 9)], [type_match(b, false), type_match(k, 10)]])])
 
 func lex_feed(tree, s, s2, evs):
-	return given(func(k, rest): [type_match([k, & rest], tree), any([[type_match(k, #'pair), given(func(l, r, s1, el, er): [type_match([l, r], rest), lex_feed(l, s, s1, el), lex_feed(r, s1, s2, er), type_match(evs, [el, er])])], [type_match(k, #'c), given(func(c, cls): [type_match([c], rest), class(c, cls), lex_char(s, c, cls, s2, evs)])], [type_match(k, #'eof), lex_end(s, evs), type_match(s2, [#'done])]])])
+	return given(func(k, rest): [type_match([k, & rest], tree), any([[type_match(k, #'pair), given(func(l, r, s1, el, er): [type_match([l, r], rest), lex_feed(l, s, s1, el), lex_feed(r, s1, s2, er), type_match(evs, [el, er])])], [type_match(k, #'c), given(func(c, cls): [type_match([c], rest), char_class(c, cls), lex_char(s, c, cls, s2, evs)])], [type_match(k, #'eof), lex_end(s, evs), type_match(s2, [#'done])]])])
 
 func lex_char(s, c, cls, s2, ev):
 	return given(func(mode, line, col, bol, after, first, n): [type_match([mode, line, col, bol, after, first, n], s), any([[type_match(mode, #'idle), lex_idle(line, col, bol, after, c, cls, s2, ev)], [type_match(mode, #'word), given(func(takes): [within(cls, 3, 4, takes), lex_run(takes, #'id, s, c, cls, s2, ev)])], [type_match(mode, #'num), given(func(digit): [type_match(digit, math/eq(cls, 4)), any([[type_match(digit, true), lex_run(true, #'num, s, c, cls, s2, ev)], [type_match(digit, false), given(func(dot): [type_match(dot, math/eq(c, 46)), lex_run(dot, #'num, s, c, cls, s2, ev)])]])])], [type_match(mode, #'str), lex_str(line, col, after, c, s2, ev)], [type_match(mode, #'esc), type_match(ev, [[c]]), type_match(s2, [#'str, line, add(col, 1), false, after, 0, 0])], [type_match(mode, #'op), lex_op(line, col, bol, after, first, n, c, cls, s2, ev)], [type_match(mode, #'slash), lex_slash(line, col, bol, after, first, n, c, cls, s2, ev)], [type_match(mode, #'minus), lex_minus(line, col, bol, after, c, cls, s2, ev)], [type_match(mode, #'comment), given(func(newline): [type_match(newline, math/eq(cls, 1)), any([[type_match(newline, true), lex_idle(line, col, bol, after, c, cls, s2, ev)], [type_match(newline, false), type_match(ev, []), type_match(s2, [#'comment, line, add(col, 1), bol, after, 0, 0])]])])]])])

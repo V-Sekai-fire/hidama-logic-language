@@ -14,12 +14,14 @@ check interleave.vsrel examples/interleave.vsrel
 # classify.vsrel (new surface) vs classify.shrub.vsrel (old surface) — same graph, exercising math/eq, #symbol, pair, list
 "$B/vsrel_to_json" --gd "$here/classify.vsrel" /tmp/_gd.json && "$B/vsrel_to_json" "$here/classify.shrub.vsrel" /tmp/_sh.json &&
 	cmp -s /tmp/_gd.json /tmp/_sh.json && echo "ok: classify.vsrel == classify.shrub.vsrel" || { echo "FAIL: classify"; exit 1; }
-# std/shrubbery.vsrel converted (--to-gd) compiles byte-identical with a lexer goal appended
-"$B/vsrel_to_json" --to-gd "$root/std/shrubbery.vsrel" /tmp/_s.gds
-printf '\nfunc solve(q):\n\tclass(65, q)\n' >> /tmp/_s.gds
-cp "$root/std/shrubbery.vsrel" /tmp/_s.vsrel
-printf '\nsolve (q):\n  class(65, q)\n' >> /tmp/_s.vsrel
+# The committed shrubbery.vsrel (std/shrubbery.vsrel converted by --to-gd, with its GDScript-reserved relation
+# `class` renamed to char_class) compiles byte-identical to the shrubbery original, renamed the same way, with a
+# lexer goal appended. A relation rename only changes its event-id label, so renaming both keeps the graph equal.
+sed -E 's/\bclass\b/char_class/g' "$root/std/shrubbery.vsrel" > /tmp/_s.vsrel
+printf '\nsolve (q):\n  char_class(65, q)\n' >> /tmp/_s.vsrel
+cp "$here/shrubbery.vsrel" /tmp/_s.gds
+printf '\nfunc solve(q):\n\tchar_class(65, q)\n' >> /tmp/_s.gds
 "$B/vsrel_to_json" --gd /tmp/_s.gds /tmp/_sg.json && "$B/vsrel_to_json" /tmp/_s.vsrel /tmp/_ss.json &&
-	cmp -s /tmp/_sg.json /tmp/_ss.json && echo "ok: shrubbery.vsrel --to-gd round-trips" || { echo "FAIL: shrubbery"; exit 1; }
+	cmp -s /tmp/_sg.json /tmp/_ss.json && echo "ok: shrubbery.vsrel == std/shrubbery.vsrel (class->char_class)" || { echo "FAIL: shrubbery"; exit 1; }
 
 exit $((fails>0))

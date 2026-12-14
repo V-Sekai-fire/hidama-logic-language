@@ -30,6 +30,20 @@ bool scheme_reserved(const String &n) {
 	}
 	return false;
 }
+// Godot GDScript's reserved words (gdscript_tokenizer.cpp): a name in the GDScript-shaped surface may not be one,
+// so the surface stays valid GDScript and a real-GDScript shim of the primitives can read it.
+bool gd_reserved(const String &n) {
+	static const char *kw[] = { "if", "elif", "else", "for", "while", "break", "continue", "pass", "return", "match",
+		"when", "as", "assert", "await", "breakpoint", "class", "class_name", "const", "enum", "extends", "func", "in",
+		"is", "namespace", "preload", "self", "signal", "static", "super", "trait", "var", "void", "yield", "and", "or",
+		"not", "true", "false", "null", "PI", "TAU", "INF", "NAN" };
+	for (const char *k : kw) {
+		if (n == k) {
+			return true;
+		}
+	}
+	return false;
+}
 inline bool has(const LocalVector<String> &p_v, const String &p_k) {
 	for (const String &p_x : p_v) {
 		if (p_x == p_k) {
@@ -1655,6 +1669,9 @@ struct GdReader {
 			P parens = node(Node::PARENS, g);
 			while (cur().k != GTok::RP) {
 				GTok v = eat(GTok::ID, "a fresh variable name");
+				if (gd_reserved(v.t)) {
+					fail(v.line, v.col, "'" + v.t + "' is a GDScript reserved word, not a variable name");
+				}
 				P vg = node(Node::GROUP, v);
 				vg->kids.push_back(node(Node::ID, v, v.t));
 				parens->kids.push_back(vg);
@@ -1714,10 +1731,16 @@ struct GdReader {
 				fail(kw.line, kw.col, "a top-level definition is a func");
 			}
 			GTok name = eat(GTok::ID, "a function name");
+			if (gd_reserved(name.t)) {
+				fail(name.line, name.col, "'" + name.t + "' is a GDScript reserved word, not a relation name");
+			}
 			eat(GTok::LP, "'(' after the name");
 			LocalVector<P> params;
 			while (cur().k != GTok::RP) {
 				GTok pn = eat(GTok::ID, "a parameter name");
+				if (gd_reserved(pn.t)) {
+					fail(pn.line, pn.col, "'" + pn.t + "' is a GDScript reserved word, not a parameter name");
+				}
 				P pg = node(Node::GROUP, pn);
 				pg->kids.push_back(node(Node::ID, pn, pn.t));
 				if (cur().k == GTok::COLON) { // name: Type hint
