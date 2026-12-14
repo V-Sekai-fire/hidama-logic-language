@@ -52,3 +52,25 @@ printer with no MicroC change at all.
 
 Trusted base after stages 1-5: Lean, the MicroC printer and semantics proofs, and the C compiler (gcc; CompCert
 would shrink the last link). Not `slangc`, not Slang, not an external solver.
+
+## Stage 2 in detail (the kernel port): sub-steps, each verifiable
+
+The kernel is ~1025 lines of LeanSlang (`slang/KanrenSlang/Search.lean`), a bytecode interpreter over shared int
+buffers (`B` bindings by Baker rerooting, `MP` copy-term map, `OC` occurs-check stack, `RS` resume), with
+`whileLoop` and no recursion. Porting it onto the proved MicroC printer is not one commit; it is:
+
+1. **Toolchain.** HLL today has only LeanSlang. Give it a Trust-Lean/MicroC lake lib (import `TrustLean.MicroC`,
+   Mathlib seeded as Garrison's `server/lean` does: `lean-seed-packages` + `lake exe cache get`). The proved
+   `popcount` (already in `garrison server/lean/GarrisonBits.lean`) moves here as the first MicroC function.
+2. **State layout.** Fix the int-buffer layout (`B`/`MP`/`OC`/`RS`/tables) as MicroC `ptrU32` params, matching the
+   LeanSlang buffers one-to-one, so the port is a transliteration, not a redesign.
+3. **Primitives, one proved MicroC function each** (`rfl` spec against a Lean reference, like `popcount`): the
+   substitution walk/reroot, unify, the occurs check, `whnf`, `mplus`/`bind`, and the tabling step. `bxor` is
+   native; `popcount` from step 1.
+4. **Emit and swap.** `emitFile` the functions to `runtime/kanren_search.c`; point `runtime/vkr_runtime.cpp` at it;
+   delete `EmitKanren.lean` and the `slangc` call from `slang/gen.sh`. The dual-runtime (native, FlowRV) and
+   fzn/Gecode checks must still pass — now the C is proved-printer output, not `slangc`'s.
+5. **Soundness proofs** (stages 3-5 above) land on these MicroC functions. Completeness stays the optional oracle.
+
+Until step 4 lands, `slangc` stays; the port runs alongside it so the working kernel is never broken. First bounded
+step: step 1 (the HLL MicroC toolchain + `popcount` emitted there), which proves the HLL -> MicroC -> C path.
