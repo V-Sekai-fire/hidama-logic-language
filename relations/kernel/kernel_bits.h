@@ -6,5 +6,6 @@
 #include <stdint.h>
 
 uint32_t popcount(uint32_t x);
+uint32_t amt_index(uint32_t mask, uint32_t i);
 
 #endif
