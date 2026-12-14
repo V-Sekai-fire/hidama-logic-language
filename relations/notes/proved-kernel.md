@@ -24,9 +24,13 @@ The kernel uses `& | << >> ^ countbits`. MicroC has `& | << >>`, arith and compa
 added natively; they are emulated over the existing ops and proved `bv_decide`-style, exactly like Morton's
 `spread`/`gather`:
 
-- `bxor`: `a ^ b = (a | b) & ~(a & b)`, with `~x = 0xFFFFFFFF - x` on `u32` — pure `bor`/`band`/`sub`.
+- `bxor` needs nothing: `MicroCBinOp.bxor` is already a native, proved op.
 - `popcount`: the SWAR sequence (`v -= (v>>1)&0x55555555; v=(v&0x33..)+((v>>2)&0x33..); v=(v+(v>>4))&0x0f..;
-  (v*0x01010101)>>24`) — `band`/`bshr`/`sub`/`add`/`mul`, branchless, constant time.
+  v+=v>>8; v+=v>>16; v&0x3f`) over `band`/`bshr`/`sub`/`add`, branchless. Done and proved in the Garrison entry
+  (`server/lean/GarrisonBits.lean`): `popcount_spec` shows the MicroC function computes the Lean `popcnt` by `rfl`,
+  and `popcnt_is_bitcount` proves `popcnt` equals the true set-bit count by `bv_decide`. Note: the bit-count
+  reference must be an explicit 32-term sum, not a `List.foldl`/`UInt32.ofNat` fold, or `bv_decide` abstracts the
+  fold and reports a spurious counterexample.
 
 Emulation beats native ops here: the proved printer, semantics and `_correct` lemmas stay untouched (the trusted
 base does not grow), each identity is decided by `bv_decide` over 32 bits (no hand proof), and the C is portable
