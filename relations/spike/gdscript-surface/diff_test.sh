@@ -9,6 +9,6 @@ check() { # <name.gd> <name.vsrel>
 	"$B/vsrel_to_json" --gd "$here/$1" /tmp/_gd.json && "$B/vsrel_to_json" "$root/$2" /tmp/_sh.json &&
 		cmp -s /tmp/_gd.json /tmp/_sh.json && echo "ok: $1 == $2" || { echo "FAIL: $1 != $2"; fails=$((fails+1)); }
 }
-check concat.gd examples/concat.vsrel
-check interleave.gd examples/interleave.vsrel
+check concat.vsrel examples/concat.vsrel
+check interleave.vsrel examples/interleave.vsrel
 exit $((fails>0))
