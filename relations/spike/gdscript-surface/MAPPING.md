@@ -25,14 +25,14 @@ with a boolean-reduce meaning, so reusing them for choice/conjunction would be a
 vsrel's reader is a front-end producing a P-tree AST that the translator turns into the graph; the P-tree has an
 S-expression form (`vsrel_to_json --shrubbery`). A GDScript-surface reader is a new front-end that produces the
 **same P-tree**, so the translator, the type enforcement, the `vkrc` default-deny purity and the tabled kernel
-are all unchanged. `concat.gd` above must lower to the P-tree of `examples/concat.vsrel`, which is in
+are all unchanged. `concat.vsrel` above must lower to the P-tree of `examples/concat.vsrel`, which is in
 `concat.ptree.sexp` here for reference (captured from the current compiler). Equal P-tree => equal graph => equal
 answers; that is the spike's contract and the differential test for the reader.
 
 ## What this is not, yet
 
 - The reader now exists: `compiler/vsrel.cpp` `--gd` mode (C++ allowed by the operator), a front-end producing the
-  P-tree the translator consumes. `diff_test.sh` proves concat.gd and interleave.gd give the byte-identical graph of
+  P-tree the translator consumes. `diff_test.sh` proves concat.vsrel and interleave.vsrel give the byte-identical graph of
   their shrubbery originals.
 - Dropping the old shrubbery form is a migration, not a delete: `std/shrubbery.vsrel` is the self-hosting lexer
   and the growth frontier (`vsrel_feed`) is built on the shrubbery surface, so both migrate before the old form
