@@ -244,6 +244,61 @@ int unify(int u0, int v0, inout int s) {
   return 1;
 }
 
+int same(int u0, int v0, int s) {
+  int sp = 1;
+  S[0] = u0;
+  S[1] = v0;
+  while (((sp > 0) && (R[1] == 0))) {
+    sp = (sp - 1);
+    int u = walk(S[(2 * sp)], s);
+    int w = walk(S[((2 * sp) + 1)], s);
+    int tu = H[u];
+    int tw = H[w];
+    if ((tu != tw)) {
+      return 0;
+    } else {
+      if ((tu == 1)) {
+        if ((H[(u + 1)] != H[(w + 1)])) {
+          return 0;
+        }
+      } else {
+        if ((tu == 2)) {
+          if (((H[(u + 2)] != H[(w + 2)]) || (H[(u + 3)] != H[(w + 3)]))) {
+            return 0;
+          }
+        } else {
+          if ((tu == 3)) {
+            double a = ldf((u + 2));
+            double b = ldf((w + 2));
+            if ((a != b)) {
+              return 0;
+            }
+          } else {
+            if (((tu == 4) || (tu == 5))) {
+              if ((H[(u + 1)] != H[(w + 1)])) {
+                return 0;
+              }
+            } else {
+              if ((tu == 7)) {
+                if ((((2 * sp) + 4) > R[16])) {
+                  die(1);
+                  return 0;
+                }
+                S[(2 * sp)] = H[(u + 2)];
+                S[((2 * sp) + 1)] = H[(w + 2)];
+                S[((2 * sp) + 2)] = H[(u + 3)];
+                S[((2 * sp) + 3)] = H[(w + 3)];
+                sp = (sp + 2);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return 1;
+}
+
 int konst_new(int i) {
   int k = ((5 + (3 * W[1])) + (3 * i));
   int kind = W[k];
@@ -359,12 +414,18 @@ int skip_goal(int pc0) {
               skip_term(pc);
               skip_term(pc);
             } else {
-              if (((op == 10) || (op == 11))) {
-                pc = (pc + 1);
+              if ((op == 12)) {
+                skip_term(pc);
+                skip_term(pc);
                 skip_term(pc);
               } else {
-                die(3);
-                return pc;
+                if (((op == 10) || (op == 11))) {
+                  pc = (pc + 1);
+                  skip_term(pc);
+                } else {
+                  die(3);
+                  return pc;
+                }
               }
             }
           }
@@ -1195,8 +1256,24 @@ int eval(int pc0, int frame, int st) {
                           res = 24;
                         }
                       } else {
-                        die(3);
-                        return 24;
+                        if ((op == 12)) {
+                          int x = inst(pc, frame);
+                          int y = inst(pc, frame);
+                          int z = inst(pc, frame);
+                          int r = same(x, y, H[st]);
+                          int bt = mk(4);
+                          H[(bt + 1)] = r;
+                          int sub = H[st];
+                          int ok = unify(z, bt, sub);
+                          if ((ok == 1)) {
+                            res = unit(with_sub(st, sub));
+                          } else {
+                            res = 24;
+                          }
+                        } else {
+                          die(3);
+                          return 24;
+                        }
                       }
                     }
                   }
@@ -2051,8 +2128,21 @@ int dfs(int resume) {
                               bt = 1;
                             }
                           } else {
-                            die(3);
-                            return 0;
+                            if ((op == 12)) {
+                              int x = inst(pc, frame);
+                              int y = inst(pc, frame);
+                              int z = inst(pc, frame);
+                              int r = same(x, y, 0);
+                              int teq = mk(4);
+                              H[(teq + 1)] = r;
+                              int ok = unify(z, teq, s0);
+                              if ((ok == 0)) {
+                                bt = 1;
+                              }
+                            } else {
+                              die(3);
+                              return 0;
+                            }
                           }
                         }
                       }
