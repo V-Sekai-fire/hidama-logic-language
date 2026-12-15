@@ -2124,6 +2124,32 @@ struct GdReader {
 			eat(GTok::RP, "')' closing given");
 			return grp;
 		}
+		if (g.k == GTok::ID && g.t == "sequence" && i + 2 < (int)ts.size() && ts[i + 1].k == GTok::LP && ts[i + 2].k == GTok::LB) {
+			// sequence([func(): <arm>, func(): <arm>]) -> (group sequence (alts (block arm) ...))
+			i += 3; // sequence ( [
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "sequence"));
+			P alts = node(Node::ALTS, g);
+			for (;;) {
+				if (!(cur().k == GTok::ID && cur().t == "func")) {
+					fail(cur().line, cur().col, "a sequence arm is func(): statements");
+				}
+				i++;
+				eat(GTok::LP, "'(' of the arm lambda");
+				eat(GTok::RP, "')'");
+				eat(GTok::COLON, "':' after the arm lambda");
+				alts->kids.push_back(flow_block(cur().col));
+				if (cur().k == GTok::COMMA) {
+					i++;
+					continue;
+				}
+				break;
+			}
+			eat(GTok::RB, "']'");
+			eat(GTok::RP, "')'");
+			grp->kids.push_back(alts);
+			return grp;
+		}
 		if (g.k == GTok::ID && g.t == "pointer_set" && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::LP) {
 			i += 2; // pointer_set (
 			GTok ty = eat(GTok::STR, "the pointer type string");
@@ -2578,10 +2604,13 @@ void stmt(const P &g, const String &ind, String &r) {
 		return;
 	}
 	if (ks[0]->k == Node::ID && ks[0]->t == "sequence") {
-		// sequence | A | B -> run A then B in order (sequential statements)
+		// sequence | A | B -> sequence([func(): <A stmts>, func(): <B stmts>]), each arm a lambda whose body
+		// is a statement sequence (the analog of any([goal, ...]) for ordered flow).
 		int a = alts_index();
-		for (const P &b : ks[a]->kids) {
-			stmts(b, ind, r);
+		r += ind + "sequence([func():\n";
+		for (size_t k = 0; k < ks[a]->kids.size(); k++) {
+			stmts(ks[a]->kids[k], ind + "\t", r);
+			r += ind + (k + 1 < ks[a]->kids.size() ? ", func():\n" : "])\n");
 		}
 		return;
 	}

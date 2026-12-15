@@ -49,8 +49,6 @@ and named `func Name(params)` custom events), `var`/assignment/`if`/`while`/`mat
 the Godot operators, `pair`, `&"sym"`, `pointer_get`/`pointer_set`, `ref`, `delay`, named-socket Dictionaries
 and `[N]` socket reads.
 
-The one program that does not byte-round-trip is the `calculator` model: it uses `flow/sequence`, for which
-GDScript has no construct, so `--to-gd` flattens a sequence's arms into ordered statements. That is the same
-ordered execution (CI's `same_behavior` holds), but it drops the explicit `flow/sequence` node, so the graph
-is not byte-identical. Everything else in calculator (named-socket `math_switch({...})`, `pointer_*`, `ref`,
-`delay`, named `Refresh` event) reads back; only the sequence wrapper is lost.
+Every program round-trips byte-identical, including the `calculator` model. `flow/sequence | A | B` is written
+`sequence([func(): <A>, func(): <B>])` -- each arm a lambda whose body is a statement sequence, the analog of
+`any([goal, ...])` for ordered flow -- which the reader reads back to the `flow/sequence` node.
