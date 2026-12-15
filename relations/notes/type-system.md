@@ -61,6 +61,12 @@ obligation, in the discipline of the unify and goal-algebra soundness theorems (
   `path`'s call key costs **19 heap words over three answers**, against a 1,673-word total — about **1.1%**. The
   key is dominated by its term structure; the scalar is noise, and a term-heavy relation (`concat`, `path`, the
   lexer and grouping) gains nothing at all, since its arguments stay `term` regardless.
+- **Re-measured on a scalar-heavy workload (2026-12-14).** `spike/type-unbox/scalar_heavy.gdrel` is a tabled
+  relation whose call key is three ints, not a term list (`sumto(8) = 36`). Its heap is 4155 words, within ~2% of
+  the term-heavy `walk(8)` at 4086; a boxed int is only one word more than unboxed (3 vs 2 at double precision),
+  and the heap is dominated by the binding array and the call-key tree, not scalar payload, so unboxing the key's
+  scalars would save well under 1% even here. The earlier decline was not an artefact of the term-heavy `path`;
+  it generalises. Type hints earn their place as *soundness* (the enforcement checker), not as a kernel speed-up.
 - **Decided: declined.** The unboxing round is **not worth its cost**. It would tax the language with the
   no-implicit-mixing rule and change the proved kernel's representation, for about 1% on a scalar-argument
   relation and zero on every term-heavy one. The hints stay **optional** (documentation, the KHR-reused
