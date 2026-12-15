@@ -267,20 +267,27 @@ Pair<int, Exits> Translator::khr_goal(const P &p_g) {
 		return { -1, {} };
 	}
 	if (it.size() == 2 && word(it, 0, "flow/sequence") && is(1, Node::ALTS)) {
-		// sequence | goals | goals ...: flow/sequence runs each arm in turn; the goals after it follow the last arm
-		int sq = graph_builder->node(graph_builder->decl("flow/sequence"));
+		// sequence | A | B is the conjunction of its arms (extension README: flow/sequence is the conjunction of
+		// its output flows). That is exactly a series of statements, so it lowers like one -- each arm chained to
+		// the previous arm's exits -- with no distinct flow/sequence node, so the GDScript-shaped surface writes
+		// it as a plain statement series and reads it back the same.
+		int head = -1;
 		Exits ex;
-		int k = 0;
 		for (auto &arm : it[1]->kids) {
 			auto [h, e] = goals(arm);
-			char id[12];
-			snprintf(id, sizeof id, "%03d", k++);
-			if (h >= 0) {
-				graph_builder->flows[sq][id] = h;
+			if (h < 0) {
+				continue;
+			}
+			if (head < 0) {
+				head = h;
+			} else {
+				for (auto &[n, sid] : ex) {
+					graph_builder->flows[n][sid] = h;
+				}
 			}
 			ex = e;
 		}
-		return { sq, ex };
+		return { head, ex };
 	}
 	if (it[0]->k == Node::ID && std_statements.has(it[0]->t) && std_shapes.has(std_statements[it[0]->t])) {
 		const String &op = std_statements[it[0]->t];
