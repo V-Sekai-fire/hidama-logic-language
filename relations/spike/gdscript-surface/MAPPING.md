@@ -37,3 +37,20 @@ answers; that is the spike's contract and the differential test for the reader.
 - Dropping the old shrubbery form is a migration, not a delete: `std/shrubbery.gdrel` is the self-hosting lexer
   and the growth frontier (`gdrel_feed`) is built on the shrubbery surface, so both migrate before the old form
   is removed, or CI's lexer-parity gate and the frontier break.
+
+
+## Reader round-trip: status
+
+The `--gd` reader reads every example back to the same graph: all ten `examples/*.gdrel` round-trip
+byte-identical through `--to-gd | --gd` (concat, interleave, path_tabled, fives_sixes with `answers = N`,
+hello, khr_state, khr_loops, khr_switch_loop, khr_bitwise with operators, khr_long_loop with `given` in a
+handler). The reader covers: relations, `solve [answers = N]`, flow handlers (`_ready`/`_process`/`_on_select_N`
+and named `func Name(params)` custom events), `var`/assignment/`if`/`while`/`match`, `given`, `type_match`,
+the Godot operators, `pair`, `&"sym"`, `pointer_get`/`pointer_set`, `ref`, `delay`, named-socket Dictionaries
+and `[N]` socket reads.
+
+The one program that does not byte-round-trip is the `calculator` model: it uses `flow/sequence`, for which
+GDScript has no construct, so `--to-gd` flattens a sequence's arms into ordered statements. That is the same
+ordered execution (CI's `same_behavior` holds), but it drops the explicit `flow/sequence` node, so the graph
+is not byte-identical. Everything else in calculator (named-socket `math_switch({...})`, `pointer_*`, `ref`,
+`delay`, named `Refresh` event) reads back; only the sequence wrapper is lost.
