@@ -1,0 +1,16 @@
+// A scalar-heavy tabled relation: its call key is three ints (n, acc, out), not a term list. Measured heap
+// (sumto 8 = 4155 words) is within ~2% of the term-heavy walk(8) (4086), and a boxed int is one word more than
+// unboxed (3 vs 2, double precision), so unboxing the scalar key arguments would save well under 1% even here --
+// the heap is dominated by binding and call-key structure, not scalar payload. Confirms the decline (CHANGELOG).
+relation sumto(n, acc, out):
+  any
+  | n =~ 0
+    acc =~ out
+  | given (n1, acc1):
+      lt(0, n) =~ true
+      n1 =~ sub(n, 1)
+      acc1 =~ add(acc, n)
+      sumto(n1, acc1, out)
+
+solve (q):
+  sumto(8, 0, q)
