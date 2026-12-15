@@ -1633,13 +1633,10 @@ struct GdReader {
 		if (p_t == "Vector4") {
 			return "float4";
 		}
-		if (p_t == "Transform2D") {
-			return "float2x2";
-		}
 		if (p_t == "Basis") {
 			return "float3x3";
 		}
-		if (p_t == "Transform3D") {
+		if (p_t == "Projection") {
 			return "float4x4";
 		}
 		if (p_t == "RefCounted") {
@@ -2652,15 +2649,13 @@ String gd_type(const String &p_t) {
 	if (p_t == "float4") {
 		return "Vector4";
 	}
-	if (p_t == "float2x2") {
-		return "Transform2D";
-	}
 	if (p_t == "float3x3") {
-		return "Basis";
+		return "Basis"; // 3x3, 9 floats (Godot 4.8 extension_api: 36 single / 72 double)
 	}
 	if (p_t == "float4x4") {
-		return "Transform3D";
+		return "Projection"; // a true 4x4, 16 floats (64 single / 128 double); Transform3D is 3x4, not 4x4
 	}
+	// float2x2 has no Godot type (Transform2D is 2x3, not 2x2), so it stays untyped (Variant)
 	if (p_t == "ref") {
 		return "RefCounted";
 	}
