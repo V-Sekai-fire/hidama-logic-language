@@ -1609,6 +1609,27 @@ struct GdReader {
 
 	// A term: ident, number, [] or [t, ...] list, or pair(a, b). Appends the node(s) to r_kids.
 	// math_eq -> math/eq when the slashed form is a known operation (GDScript ids cannot hold '/').
+	static String khr_type(const String &p_t) {
+		if (p_t == "Vector2") {
+			return "float2";
+		}
+		if (p_t == "Vector3") {
+			return "float3";
+		}
+		if (p_t == "Vector4") {
+			return "float4";
+		}
+		if (p_t == "Transform2D") {
+			return "float2x2";
+		}
+		if (p_t == "Basis") {
+			return "float3x3";
+		}
+		if (p_t == "Transform3D") {
+			return "float4x4";
+		}
+		return p_t;
+	}
 	static String op_name(const String &p_sym) {
 		if (p_sym == "+") {
 			return "add";
@@ -1939,7 +1960,7 @@ struct GdReader {
 				eat(GTok::EQ, "'=' after the type");
 				P blk = node(Node::BLOCK, ty);
 				P tg = node(Node::GROUP, ty);
-				tg->kids.push_back(node(Node::ID, ty, ty.t));
+				tg->kids.push_back(node(Node::ID, ty, khr_type(ty.t)));
 				tg->kids.push_back(node(Node::OP, ty, "="));
 				term(tg->kids);
 				blk->kids.push_back(tg);
@@ -2087,7 +2108,7 @@ struct GdReader {
 					GTok ty = eat(GTok::ID, "a type name");
 					P blk = node(Node::BLOCK, ty);
 					P tg = node(Node::GROUP, ty);
-					tg->kids.push_back(node(Node::ID, ty, ty.t));
+					tg->kids.push_back(node(Node::ID, ty, khr_type(ty.t)));
 					blk->kids.push_back(tg);
 					pg->kids.push_back(blk);
 				}
@@ -2462,6 +2483,43 @@ void stmts(const P &block, const String &ind, String &r) {
 		stmt(g, ind, r);
 	}
 }
+// A KHR type name as a GDScript type: the vectors become Godot's vector/matrix types, term/ref have no static
+// GDScript type (omitted -> Variant, GDScript's dynamic default), scalars and uppercase custom types pass through.
+String gd_type(const String &p_t) {
+	if (p_t == "float2") {
+		return "Vector2";
+	}
+	if (p_t == "float3") {
+		return "Vector3";
+	}
+	if (p_t == "float4") {
+		return "Vector4";
+	}
+	if (p_t == "float2x2") {
+		return "Transform2D";
+	}
+	if (p_t == "float3x3") {
+		return "Basis";
+	}
+	if (p_t == "float4x4") {
+		return "Transform3D";
+	}
+	if (p_t == "term" || p_t == "ref") {
+		return "";
+	}
+	return p_t; // int, float, bool, or a custom type
+}
+// name, or name: GDType when the parameter group carries a type hint (group (id name) (block (group (id T))))
+String param_text(const P &p_pg) {
+	String n = p_pg->kids[0]->t;
+	if (p_pg->kids.size() >= 2 && p_pg->kids[1]->k == Node::BLOCK && !p_pg->kids[1]->kids.is_empty()) {
+		String t = gd_type(p_pg->kids[1]->kids[0]->kids[0]->t);
+		if (!t.is_empty()) {
+			return n + ": " + t;
+		}
+	}
+	return n;
+}
 String document(const LocalVector<P> &doc) {
 	String r;
 	for (const P &g : doc) {
@@ -2493,7 +2551,7 @@ String document(const LocalVector<P> &doc) {
 		if (ks[0]->k == Node::ID && ks[0]->t == "relation") {
 			String params;
 			for (size_t pi = 0; pi < ks[2]->kids.size(); pi++) {
-				params += (pi ? ", " : "") + ks[2]->kids[pi]->kids[0]->t;
+				params += (pi ? ", " : "") + param_text(ks[2]->kids[pi]);
 			}
 			r += "func " + ks[1]->t + "(" + params + "):\n\treturn " + arm(ks[3]) + "\n\n";
 		} else if (ks[0]->k == Node::ID && ks[0]->t == "solve") {
@@ -2505,7 +2563,7 @@ String document(const LocalVector<P> &doc) {
 			}
 			String params;
 			for (size_t pi = 0; pi < ks[a]->kids.size(); pi++) {
-				params += (pi ? ", " : "") + ks[a]->kids[pi]->kids[0]->t;
+				params += (pi ? ", " : "") + param_text(ks[a]->kids[pi]);
 			}
 			if (!count.is_empty()) {
 				params += (params.is_empty() ? "" : ", ") + String("answers = ") + count;
