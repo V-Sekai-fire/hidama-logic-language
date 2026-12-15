@@ -5,6 +5,20 @@ was kept. The frontier is `gdrel_feed growth` (feed/Feed/Growth.lean): levels ar
 lexer and grouping, eight seeds each, sizes 128 to 1024 run in one piece; success is fixed before each round. The map
 of what to try is notes/complexity.md.
 
+## math/eq is value equality, IEEE on floats (a kernel op distinct from unification)
+
+math/eq lowered to the same unification (G_EQ) as type/match, so on floats it compared bit patterns:
+math/eq(0.0, -0.0) was false where IEEE (KHR) wants true. But math/eq is equality, not unification -- and the
+two cannot share one kernel op: unification must stay bitwise so a variable unifies with its own binding
+(x =~ NaN; x =~ NaN must hold, and NaN != NaN under IEEE), while equality on floats must be IEEE. So the kernel
+(slang/KanrenSlang/Search.lean) gains a `same` function -- structural equality, with IEEE equality on floats via
+ldf, no binding -- behind a new goal op G_SAME; vkrc lowers math/eq to it and type/match keeps unification.
+math/eq(0.0, -0.0) is now true and math/eq(NaN-ish, same) false; ints, symbols and booleans compare as before,
+so the self-hosted lexer and grouper (which use math/eq on character codes and symbols) are unchanged -- the
+lexer/grouper parity, the fzn problems, every example's answers and calculator's same_behavior all still hold.
+(kanren_search.cpp is regenerated from the Lean source via slangc, so its whole-file diff is slangc renumbering;
+the reviewable change is kanren_search.slang and Search.lean.) Fixes the math/eq float-equality bug.
+
 ## Type-system unboxing: measured and declined (not a round)
 
 The type-system plan (`notes/type-system.md`) proposed holding a statically-typed scalar argument inline in a

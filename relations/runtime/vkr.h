@@ -33,7 +33,8 @@ enum { G_SUCCEED = 1,
 	G_ARITH,
 	G_LOG,
 	G_SETVAR,
-	G_GETVAR };
+	G_GETVAR,
+	G_SAME };
 enum { T_SLOT = 1,
 	T_CONST,
 	T_PAIR,

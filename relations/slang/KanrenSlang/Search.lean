@@ -245,6 +245,27 @@ def unifyF :=
           sp ≔ sp + 2])] []],
     ret 1]
 
+def sameF :=
+  let sp := v "sp"; let u := v "u"; let w := v "w"; let tu := v "tu"; let tw := v "tw"; let s := v "s"
+  fn "same" [p "u0", p "v0", p "s"] [
+    int "sp" 1, S 0 ≔ v "u0", S 1 ≔ v "v0",
+    loop (sp >? 0 &&? ok0) [
+      sp ≔ sp - 1,
+      int "u" (c "walk" [S (2 * sp), s]), int "w" (c "walk" [S (2 * sp + 1), s]),
+      int "tu" (H u), int "tw" (H w),
+      cond [
+        (tu !=? tw, [ret 0]),
+        (tu =? TV, [when (H (u + 1) !=? H (w + 1)) [ret 0]]),
+        (tu =? TI, [when (H (u + 2) !=? H (w + 2) ||? H (u + 3) !=? H (w + 3)) [ret 0]]),
+        (tu =? TF, [.declare F64 "a" (some (c "ldf" [u + 2])), .declare F64 "b" (some (c "ldf" [w + 2])),
+          when (v "a" !=? v "b") [ret 0]]),
+        (tu =? TB ||? tu =? TS, [when (H (u + 1) !=? H (w + 1)) [ret 0]]),
+        (tu =? TP, [
+          when (2 * sp + 4 >? R 16) [die 1, ret 0],
+          S (2 * sp) ≔ H (u + 2), S (2 * sp + 1) ≔ H (w + 2), S (2 * sp + 2) ≔ H (u + 3), S (2 * sp + 3) ≔ H (w + 3),
+          sp ≔ sp + 2])] []],
+    ret 1]
+
 def konstF :=
   let k := v "k"; let t := v "t"; let kind := v "kind"
   fn "konst_new" [p "i"] [
@@ -294,6 +315,7 @@ def skipGoalF :=
         (op =? 5 ||? op =? 6, [pc ≔ pc + 1 + W pc, n ≔ n + 1]),
         (op =? 7 ||? op =? 9, [pc ≔ pc + 1, int "m" (W pc), pc ≔ pc + 1, loop (m >? 0) [m ≔ m - 1, sk]]),
         (op =? 8, [pc ≔ pc + 1, sk, sk, sk]),
+        (op =? 12, [sk, sk, sk]),
         (op =? 10 ||? op =? 11, [pc ≔ pc + 1, sk])]
         [die 3, ret pc]],
     ret pc]
@@ -642,7 +664,11 @@ def evalF :=
             int "i" (W pc), pc ≔ pc + 1, int "tt" (c "inst" [pc, frame]), int "bb" (H (st + 2)),
             loop (bb !=? 0 &&? H bb !=? i) [bb ≔ H (bb + 2)],
             int "x" NILT, when (bb !=? 0) [x ≔ H (bb + 1)],
-            int "sub" (H st), int "ok" (c "unify" [tt, x, sub])] ++ unitIf)]
+            int "sub" (H st), int "ok" (c "unify" [tt, x, sub])] ++ unitIf)
+          ,(op =? 12, [
+            int "x" (c "inst" [pc, frame]), int "y" (c "inst" [pc, frame]), int "z" (c "inst" [pc, frame]),
+            int "r" (c "same" [x, y, H st]), int "bt" (c "mk" [TB]), H (v "bt" + 1) ≔ r,
+            int "sub" (H st), int "ok" (c "unify" [z, v "bt", sub])] ++ unitIf)]
           [die 3, ret SNIL]]
         [when (sp =? 0) [ret res],
          sp ≔ sp - 2, int "fk" (EV sp), int "fv" (EV (sp + 1)),
@@ -972,7 +998,11 @@ def dfsF :=
               int "i" (W pc), pc ≔ pc + 1, int "tt" (c "inst" [pc, frame]), int "bb" vars,
               loop (bb !=? 0 &&? H bb !=? i) [bb ≔ H (bb + 2)],
               int "x" NILT, when (bb !=? 0) [x ≔ H (bb + 1)],
-              int "ok" (c "unify" [tt, x, v "s0"]), when (okv =? 0) [bt ≔ 1]])]
+              int "ok" (c "unify" [tt, x, v "s0"]), when (okv =? 0) [bt ≔ 1]]),
+            (op =? 12, [
+              int "x" (c "inst" [pc, frame]), int "y" (c "inst" [pc, frame]), int "z" (c "inst" [pc, frame]),
+              int "r" (c "same" [v "x", v "y", 0]), int "teq" (c "mk" [TB]), H (v "teq" + 1) ≔ v "r",
+              int "ok" (c "unify" [v "z", v "teq", v "s0"]), when (okv =? 0) [bt ≔ 1]])]
             [die 3, ret 0]]]],
     when (R 11 =? 2) [undo 0, R 28 ≔ 0, R 24 ≔ 0, R 0 ≔ R 36],
     R 25 ≔ gs, R 26 ≔ lg, R 27 ≔ vars,
@@ -1018,7 +1048,7 @@ def bnd (k : Nat) (name : String) : SlangBinding :=
 
 def searchModule : SlangShaderModule :=
   { globals := ["W", "H", "R", "S", "C", "EV", "K", "KV", "MP", "OC", "B", "RS", "CP", "TR"].zipIdx.map fun (n, k) => bnd k n
-    functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, konstF, konstSharedF, instF, skipTermF,
+    functions := [dieF, allocF, mkF, ld64F, st64F, ldfF, stfF, rerootF, walkF, extF, occursF, unifyF, sameF, konstF, konstSharedF, instF, skipTermF,
       skipGoalF, sszF, snF, cloneF, groundF, cpF, unitF, mplusF, bindF, immF, dupStateF, withSubF, kputF, keyTermF, keyArgsF, keyEqF,
       keyCopyF, answerEqF, copyTermF, qwordF, ewordF, trieGetF, trieSlotF, trieNodeNewF, keyNodeF, keyPutF, tableFindF, wait1F, waitResumeF, waitMergeF, waitMapF, arithF, evalF, whnfF, pushF, viableF, gcTermF, gcFrameF, gcGoalsF, gcLogF, gcVarsF, gcF, dfsF, mainF ()] }
 

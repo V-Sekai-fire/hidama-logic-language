@@ -429,7 +429,7 @@ struct Compiler {
 				p_goals = c;
 			}
 		};
-		if (op == "math/eq" || op == "type/match") {
+		if (op == "type/match") {
 			Words a = input(p_n, "a", p_goals), b = input(p_n, "b", p_goals);
 			uint32_t t = p.konst(K_BOOL, 1), f = p.konst(K_BOOL, 0);
 			Words g{ G_DISJ, G_CONJ, G_EQ };
@@ -439,6 +439,17 @@ struct Compiler {
 			g.insert(g.end(), a.begin(), a.end());
 			g.insert(g.end(), b.begin(), b.end());
 			g.insert(g.end(), { G_EQ, T_SLOT, out, T_CONST, f });
+			emit(g);
+			return o;
+		}
+		if (op == "math/eq") {
+			// value equality: structural, with IEEE equality on floats (+0.0 == -0.0, NaN != NaN) -- distinct
+			// from type/match's unification, which stays bitwise so a variable unifies with its own binding.
+			Words a = input(p_n, "a", p_goals), b = input(p_n, "b", p_goals);
+			Words g{ G_SAME };
+			g.insert(g.end(), a.begin(), a.end());
+			g.insert(g.end(), b.begin(), b.end());
+			g.insert(g.end(), { T_SLOT, out });
 			emit(g);
 			return o;
 		}
@@ -1159,6 +1170,10 @@ static std::vector<uint32_t> compile(const std::string &p_text) {
 				}
 			} else if (op == G_ARITH) {
 				out.push_back(p_in[pos++]);
+				copy_term();
+				copy_term();
+				copy_term();
+			} else if (op == G_SAME) {
 				copy_term();
 				copy_term();
 				copy_term();
