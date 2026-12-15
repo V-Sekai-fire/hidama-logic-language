@@ -49,6 +49,8 @@ and named `func Name(params)` custom events), `var`/assignment/`if`/`while`/`mat
 the Godot operators, `pair`, `&"sym"`, `pointer_get`/`pointer_set`, `ref`, `delay`, named-socket Dictionaries
 and `[N]` socket reads.
 
-Every program round-trips byte-identical, including the `calculator` model. `flow/sequence | A | B` is written
-`sequence([func(): <A>, func(): <B>])` -- each arm a lambda whose body is a statement sequence, the analog of
-`any([goal, ...])` for ordered flow -- which the reader reads back to the `flow/sequence` node.
+Every program round-trips byte-identical, including the `calculator` model. `flow/sequence | A | B` is the
+conjunction of its arms (the extension README: "flow/sequence is the conjunction of its output flows"), which is
+exactly a series of statements, so it is written as one -- the arms' statements in order, no wrapper -- and the
+compiler lowers it as a plain chained series (no distinct flow/sequence node). same_behavior confirms calculator
+still matches its glTF model over 100 selection sequences.
