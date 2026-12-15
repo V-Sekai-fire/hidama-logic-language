@@ -1499,6 +1499,10 @@ struct GdReader {
 					push(GTok::OPER, String(&c, 1) + "=", l, cc);
 					j += 2;
 					col += 2;
+				} else if (j + 1 < s.length() && s[j + 1] == c) {
+					push(GTok::OPER, String(&c, 1) + String(&c, 1), l, cc); // << or >>
+					j += 2;
+					col += 2;
 				} else {
 					push(GTok::OPER, String(&c, 1), l, cc);
 					j++;
@@ -1506,7 +1510,7 @@ struct GdReader {
 				}
 				continue;
 			}
-			if (c == '+' || c == '*' || c == '%') {
+			if (c == '+' || c == '*' || c == '%' || c == '|' || c == '^') {
 				push(GTok::OPER, String(&c, 1), l, cc);
 				j++;
 				col++;
@@ -1642,6 +1646,21 @@ struct GdReader {
 		if (p_sym == "==") {
 			return "math/eq";
 		}
+		if (p_sym == "&") {
+			return "math/and";
+		}
+		if (p_sym == "|") {
+			return "math/or";
+		}
+		if (p_sym == "^") {
+			return "math/xor";
+		}
+		if (p_sym == "<<") {
+			return "math/lsl";
+		}
+		if (p_sym == ">>") {
+			return "math/asr";
+		}
 		return p_sym;
 	}
 	static String op_slash(const String &p_n) {
@@ -1711,10 +1730,11 @@ struct GdReader {
 			P a = node(Node::GROUP, cur());
 			term(a->kids);
 			const bool is_word_op = cur().k == GTok::ID && (cur().t == "and" || cur().t == "or");
-			if (cur().k != GTok::OPER && !is_word_op) {
+			const bool is_amp_op = cur().k == GTok::AMP && !(i + 1 < (int)ts.size() && ts[i + 1].k == GTok::STR);
+			if (cur().k != GTok::OPER && !is_word_op && !is_amp_op) {
 				fail(cur().line, cur().col, "expected an operator inside ( ... )");
 			}
-			String opname = op_name(cur().t);
+			String opname = is_amp_op ? op_name("&") : op_name(cur().t);
 			GTok opt = cur();
 			i++;
 			P b = node(Node::GROUP, cur());
@@ -2045,6 +2065,7 @@ struct GdReader {
 			}
 			eat(GTok::LP, "'(' after the name");
 			LocalVector<P> params;
+			String solve_count;
 			while (cur().k != GTok::RP) {
 				GTok pn = eat(GTok::ID, "a parameter name");
 				if (gd_reserved(pn.t)) {
@@ -2052,6 +2073,15 @@ struct GdReader {
 				}
 				P pg = node(Node::GROUP, pn);
 				pg->kids.push_back(node(Node::ID, pn, pn.t));
+				if (cur().k == GTok::EQ) { // a default: solve's answer count, answers = N
+					i++;
+					GTok cnt = eat(GTok::NUM, "the answer count after '='");
+					solve_count = cnt.t;
+					if (cur().k == GTok::COMMA) {
+						i++;
+					}
+					continue;
+				}
 				if (cur().k == GTok::COLON) { // name: Type hint
 					i++;
 					GTok ty = eat(GTok::ID, "a type name");
@@ -2074,6 +2104,9 @@ struct GdReader {
 			P top = node(Node::GROUP, kw);
 			if (name.t == "solve") {
 				top->kids.push_back(node(Node::ID, name, "solve"));
+				if (!solve_count.is_empty()) {
+					top->kids.push_back(node(Node::NUM, name, solve_count));
+				}
 				P parens = node(Node::PARENS, name);
 				for (P pg : params) {
 					parens->kids.push_back(pg);
@@ -2104,33 +2137,37 @@ struct GdReader {
 namespace togd {
 String term(const LocalVector<P> &ks, int from, int to);
 const char *op_symbol(const String &p_name) {
-	// KHR operations that have a Godot operator. math_eq is the qualified math/eq reassembled by one_term.
-	if (p_name == "add") {
+	// KHR operations with a Godot operator. A name is bare (add) or the qualified math/x reassembled as math_x.
+	String n = p_name.begins_with("math_") ? p_name.substr(5) : p_name;
+	if (n == "add") {
 		return "+";
 	}
-	if (p_name == "sub") {
+	if (n == "sub") {
 		return "-";
 	}
-	if (p_name == "mul") {
+	if (n == "mul") {
 		return "*";
 	}
-	if (p_name == "div") {
+	if (n == "div") {
 		return "/";
 	}
-	if (p_name == "rem") {
+	if (n == "rem") {
 		return "%";
 	}
-	if (p_name == "lt") {
+	if (n == "lt") {
 		return "<";
 	}
-	if (p_name == "le") {
+	if (n == "le") {
 		return "<=";
 	}
-	if (p_name == "gt") {
+	if (n == "gt") {
 		return ">";
 	}
-	if (p_name == "ge") {
+	if (n == "ge") {
 		return ">=";
+	}
+	if (n == "eq") {
+		return "==";
 	}
 	if (p_name == "and") {
 		return "and";
@@ -2138,8 +2175,20 @@ const char *op_symbol(const String &p_name) {
 	if (p_name == "or") {
 		return "or";
 	}
-	if (p_name == "math_eq") {
-		return "==";
+	if (p_name == "math_and") {
+		return "&";
+	}
+	if (p_name == "math_or") {
+		return "|";
+	}
+	if (p_name == "math_xor") {
+		return "^";
+	}
+	if (p_name == "math_lsl") {
+		return "<<";
+	}
+	if (p_name == "math_asr") {
+		return ">>";
 	}
 	return nullptr;
 }
@@ -2449,12 +2498,17 @@ String document(const LocalVector<P> &doc) {
 			r += "func " + ks[1]->t + "(" + params + "):\n\treturn " + arm(ks[3]) + "\n\n";
 		} else if (ks[0]->k == Node::ID && ks[0]->t == "solve") {
 			int a = 1;
+			String count;
 			if (a < (int)ks.size() && ks[a]->k == Node::NUM) {
+				count = ks[a]->t; // solve N: find N answers
 				a++;
-			} // (count surface TODO; shrubbery.gdrel has none)
+			}
 			String params;
 			for (size_t pi = 0; pi < ks[a]->kids.size(); pi++) {
 				params += (pi ? ", " : "") + ks[a]->kids[pi]->kids[0]->t;
+			}
+			if (!count.is_empty()) {
+				params += (params.is_empty() ? "" : ", ") + String("answers = ") + count;
 			}
 			r += "func solve(" + params + "):\n\t" + arm(ks[a + 1]) + "\n\n";
 		}
