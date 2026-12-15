@@ -1404,6 +1404,8 @@ struct GTok {
 		AMP,
 		EQ,
 		OPER,
+		LBRACE,
+		RBRACE,
 		LP,
 		RP,
 		LB,
@@ -1478,6 +1480,18 @@ struct GdReader {
 			}
 			if (c == '&') {
 				push(GTok::AMP, "&", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '{') {
+				push(GTok::LBRACE, "{", l, cc);
+				j++;
+				col++;
+				continue;
+			}
+			if (c == '}') {
+				push(GTok::RBRACE, "}", l, cc);
 				j++;
 				col++;
 				continue;
@@ -1628,6 +1642,9 @@ struct GdReader {
 		if (p_t == "Transform3D") {
 			return "float4x4";
 		}
+		if (p_t == "RefCounted") {
+			return "ref";
+		}
 		return p_t;
 	}
 	static String op_name(const String &p_sym) {
@@ -1719,6 +1736,15 @@ struct GdReader {
 	}
 	int lvl() { return cur().col; } // a token's column is its indentation (one per space/tab)
 
+	void subscripts(LocalVector<P> &r_kids) {
+		// a socket read x[N] (emitted from x.N) -> the shrubbery form x (op .) N
+		while (cur().k == GTok::LB && i + 2 < (int)ts.size() && ts[i + 1].k == GTok::NUM && ts[i + 2].k == GTok::RB) {
+			GTok n = ts[i + 1];
+			r_kids.push_back(node(Node::OP, n, "."));
+			r_kids.push_back(node(Node::NUM, n, n.t));
+			i += 3;
+		}
+	}
 	void term(LocalVector<P> &r_kids) {
 		const GTok &g = cur();
 		if (g.k == GTok::LP) {
@@ -1769,6 +1795,56 @@ struct GdReader {
 			r_kids.push_back(pr);
 			return;
 		}
+		if (g.k == GTok::ID && g.t == "pointer_get" && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::LP) {
+			i += 2;
+			GTok ty = eat(GTok::STR, "the pointer type string");
+			eat(GTok::COMMA, "',' in pointer_get");
+			GTok path = eat(GTok::STR, "the pointer path string");
+			eat(GTok::RP, "')'");
+			r_kids.push_back(node(Node::ID, g, "pointer"));
+			r_kids.push_back(node(Node::ID, ty, ty.t));
+			r_kids.push_back(node(Node::STR, path, path.t));
+			return;
+		}
+		if (g.k == GTok::ID && g.t == "ref" && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::LP) {
+			i += 2;
+			GTok path = eat(GTok::STR, "the ref path string");
+			eat(GTok::RP, "')'");
+			r_kids.push_back(node(Node::ID, g, "ref"));
+			r_kids.push_back(node(Node::STR, path, path.t));
+			return;
+		}
+		if (g.k == GTok::ID && i + 2 < (int)ts.size() && ts[i + 1].k == GTok::LP && ts[i + 2].k == GTok::LBRACE) {
+			// a named-socket call: name({"socket": e, "0": e, ...})
+			i += 3; // name ( {
+			r_kids.push_back(node(Node::ID, g, op_slash(g.t)));
+			P parens = node(Node::PARENS, g);
+			while (cur().k != GTok::RBRACE) {
+				GTok key = eat(GTok::STR, "a socket name string");
+				eat(GTok::COLON, "':' after a socket name");
+				P kg = node(Node::GROUP, key);
+				bool num = key.t.length() > 0;
+				for (int c = 0; c < key.t.length(); c++) {
+					if (key.t[c] < '0' || key.t[c] > '9') {
+						num = false;
+					}
+				}
+				kg->kids.push_back(node(num ? Node::NUM : Node::ID, key, key.t));
+				P vb = node(Node::BLOCK, cur());
+				P vg = node(Node::GROUP, cur());
+				term(vg->kids);
+				vb->kids.push_back(vg);
+				kg->kids.push_back(vb);
+				parens->kids.push_back(kg);
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RBRACE, "'}'");
+			eat(GTok::RP, "')'");
+			r_kids.push_back(parens);
+			return;
+		}
 		if (g.k == GTok::ID) {
 			i++;
 			if (cur().k == GTok::LP) { // an operation (or pair) applied to terms: name(args)
@@ -1785,9 +1861,11 @@ struct GdReader {
 				}
 				eat(GTok::RP, "')'");
 				r_kids.push_back(parens);
+				subscripts(r_kids);
 				return;
 			}
 			r_kids.push_back(node(Node::ID, g, g.t));
+			subscripts(r_kids);
 			return;
 		}
 		if (g.k == GTok::NUM) {
@@ -2022,6 +2100,66 @@ struct GdReader {
 			grp->kids.push_back(alts);
 			return grp;
 		}
+		if (g.k == GTok::ID && g.t == "given") {
+			i++;
+			eat(GTok::LP, "'(' after given");
+			if (!(cur().k == GTok::ID && cur().t == "func")) {
+				fail(cur().line, cur().col, "given takes a lambda: given(func(vars):");
+			}
+			i++;
+			eat(GTok::LP, "'(' of the lambda parameters");
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "given"));
+			P parens = node(Node::PARENS, g);
+			while (cur().k != GTok::RP) {
+				GTok v = eat(GTok::ID, "a fresh variable name");
+				P vg = node(Node::GROUP, v);
+				vg->kids.push_back(node(Node::ID, v, v.t));
+				parens->kids.push_back(vg);
+				if (cur().k == GTok::COMMA) {
+					i++;
+				}
+			}
+			eat(GTok::RP, "')'");
+			eat(GTok::COLON, "':' after the lambda parameters");
+			grp->kids.push_back(parens);
+			grp->kids.push_back(flow_block(cur().col));
+			eat(GTok::RP, "')' closing given");
+			return grp;
+		}
+		if (g.k == GTok::ID && g.t == "pointer_set" && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::LP) {
+			i += 2; // pointer_set (
+			GTok ty = eat(GTok::STR, "the pointer type string");
+			eat(GTok::COMMA, "',' in pointer_set");
+			GTok path = eat(GTok::STR, "the pointer path string");
+			eat(GTok::COMMA, "',' before the pointer value");
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "pointer"));
+			grp->kids.push_back(node(Node::ID, ty, ty.t));
+			grp->kids.push_back(node(Node::STR, path, path.t));
+			grp->kids.push_back(node(Node::OP, g, ":="));
+			term(grp->kids);
+			eat(GTok::RP, "')'");
+			return grp;
+		}
+		if (g.k == GTok::ID && g.t == "delay" && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::LP) {
+			i += 2; // delay (
+			P grp = node(Node::GROUP, g);
+			grp->kids.push_back(node(Node::ID, g, "delay"));
+			term(grp->kids);
+			eat(GTok::RP, "')'");
+			return grp;
+		}
+		if (g.k == GTok::ID && g.t == "type_match" && i + 1 < (int)ts.size() && ts[i + 1].k == GTok::LP) {
+			i += 2; // consume type_match (
+			P grp = node(Node::GROUP, g);
+			term(grp->kids); // first arg
+			eat(GTok::COMMA, "',' between type_match arguments");
+			grp->kids.push_back(node(Node::OP, g, "=~"));
+			term(grp->kids); // second arg
+			eat(GTok::RP, "')'");
+			return grp;
+		}
 		P grp = node(Node::GROUP, g);
 		term(grp->kids);
 		if (cur().k == GTok::EQ) {
@@ -2119,7 +2257,8 @@ struct GdReader {
 			}
 			eat(GTok::RP, "')'");
 			eat(GTok::COLON, "':' after the parameters");
-			if (cur().k == GTok::ID && cur().t == "return") {
+			const bool has_return = cur().k == GTok::ID && cur().t == "return";
+			if (has_return) {
 				i++;
 			}
 			P top = node(Node::GROUP, kw);
@@ -2134,7 +2273,7 @@ struct GdReader {
 				}
 				top->kids.push_back(parens);
 				top->kids.push_back(goal_block());
-			} else {
+			} else if (has_return) {
 				top->kids.push_back(node(Node::ID, kw, "relation"));
 				top->kids.push_back(node(Node::ID, name, name.t));
 				P parens = node(Node::PARENS, name);
@@ -2143,6 +2282,24 @@ struct GdReader {
 				}
 				top->kids.push_back(parens);
 				top->kids.push_back(goal_block());
+			} else {
+				// a named custom event handler: on NAME(params): statements (no return). Event params are the
+				// two-id form (group name type), not the relation block form.
+				top->kids.push_back(node(Node::ID, kw, "on"));
+				top->kids.push_back(node(Node::ID, name, name.t));
+				if (!params.is_empty()) {
+					P parens = node(Node::PARENS, name);
+					for (P pg : params) {
+						P ep = node(Node::GROUP, name);
+						ep->kids.push_back(node(Node::ID, name, pg->kids[0]->t));
+						if (pg->kids.size() >= 2 && pg->kids[1]->k == Node::BLOCK) {
+							ep->kids.push_back(node(Node::ID, name, pg->kids[1]->kids[0]->kids[0]->t));
+						}
+						parens->kids.push_back(ep);
+					}
+					top->kids.push_back(parens);
+				}
+				top->kids.push_back(flow_block(cur().col));
 			}
 			doc.push_back(top);
 		}
@@ -2504,7 +2661,10 @@ String gd_type(const String &p_t) {
 	if (p_t == "float4x4") {
 		return "Transform3D";
 	}
-	if (p_t == "term" || p_t == "ref") {
+	if (p_t == "ref") {
+		return "RefCounted";
+	}
+	if (p_t == "term") {
 		return "";
 	}
 	return p_t; // int, float, bool, or a custom type
@@ -2530,20 +2690,32 @@ String document(const LocalVector<P> &doc) {
 			continue;
 		}
 		if (ks[0]->k == Node::ID && ks[0]->t == "on") {
-			// on start/tick/select -> a GDScript handler func, its block as statements
-			String handler = "_ready";
+			// on start/tick/select -> _ready/_process/_on_select_N; on NAME(params) -> func NAME(params). A
+			// handler's body is statements (no `return`), which the reader uses to tell it from a relation.
+			String handler = "_ready", params;
 			int blk = -1;
+			const P &nm = ks[1];
+			if (nm->t == "tick") {
+				handler = "_process";
+				params = "delta";
+			} else if (nm->t == "select" && ks.size() > 2 && ks[2]->k == Node::NUM) {
+				handler = "_on_select_" + ks[2]->t;
+			} else if (nm->t != "start") {
+				handler = nm->t; // a named custom event
+			}
 			for (int i = 1; i < (int)ks.size(); i++) {
-				if (ks[i]->k == Node::ID && ks[i]->t == "tick") {
-					handler = "_process";
-				} else if (ks[i]->k == Node::ID && ks[i]->t == "select" && i + 1 < (int)ks.size() && ks[i + 1]->k == Node::NUM) {
-					handler = "_on_select_" + ks[i + 1]->t;
+				if (ks[i]->k == Node::PARENS) {
+					for (size_t a = 0; a < ks[i]->kids.size(); a++) {
+						const auto &pg = ks[i]->kids[a]->kids; // (id name) (id type)
+						String pt = pg.size() >= 2 ? gd_type(pg[1]->t) : String();
+						params += (params.is_empty() ? "" : ", ") + pg[0]->t + (pt.is_empty() ? "" : ": " + pt);
+					}
 				}
 				if (ks[i]->k == Node::BLOCK) {
 					blk = i;
 				}
 			}
-			r += "func " + handler + (handler == "_process" ? String("(delta)") : String("()")) + ":\n";
+			r += "func " + handler + "(" + params + "):\n";
 			stmts(ks[blk], "\t", r);
 			r += "\n";
 			continue;
